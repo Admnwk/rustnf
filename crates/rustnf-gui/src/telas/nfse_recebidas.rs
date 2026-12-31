@@ -66,7 +66,7 @@ pub(super) enum EventoNfseRecebidas {
 /// A tela das NFS-e recebidas.
 pub(super) struct TelaNfseRecebidas {
     servicos: Arc<Servicos>,
-    config: Config,
+    pub(super) config: Config,
     /// A configuracao esta completa: sem isso a tela explica o que falta.
     pronta: bool,
     pub(super) carga: Carga,
@@ -81,6 +81,8 @@ pub(super) struct TelaNfseRecebidas {
     pub(super) ultima_resposta: Option<DesfechoBuscaNfse>,
     /// A busca esta rodando.
     pub(super) buscando: Option<Etapa>,
+    /// Quantas vezes a empresa, a pasta ou o ambiente mudou: a busca que sai de um nao responde no outro.
+    trocas: u64,
     ajustando: bool,
     busca: Entity<InputState>,
     /// A chave da nota escolhida.
@@ -95,7 +97,7 @@ pub(super) struct TelaNfseRecebidas {
     danfse: detalhe::EstadoDoDanfse,
     erro: Option<String>,
     chave_copiada: bool,
-    senha_da_sessao: Option<Segredo>,
+    pub(super) senha_da_sessao: Option<Segredo>,
     senha_pedida: Option<Entity<DialogoSenha>>,
     sub_senha: Option<Subscription>,
     _subs: Vec<Subscription>,
@@ -139,6 +141,7 @@ impl TelaNfseRecebidas {
             aviso: None,
             ultima_resposta: None,
             buscando: None,
+            trocas: 0,
             ajustando: false,
             busca,
             escolhida: None,
@@ -167,15 +170,29 @@ impl TelaNfseRecebidas {
 
     /// A janela entrega a configuracao (a efetiva) quando ela chega ou muda. `pronta`: a configuracao esta completa.
     pub(super) fn definir_config(&mut self, config: Config, pronta: bool, cx: &mut Context<Self>) {
-        let mudou = self.config.notas.pasta != config.notas.pasta
+        let mudou = self.config.emitente.cnpj != config.emitente.cnpj
+            || self.config.emitente.cpf != config.emitente.cpf
+            || self.config.notas.pasta != config.notas.pasta
             || self.config.sefin.ambiente != config.sefin.ambiente;
         self.config = config;
         self.pronta = pronta;
-        if pronta && (self.carga == Carga::Nova || mudou) {
+        if mudou {
+            // as leituras e a busca em andamento, e a senha digitada, sao da empresa de antes
+            self.versao += 1;
+            self.versao_do_detalhe += 1;
+            self.danfse = detalhe::EstadoDoDanfse::Parado;
+            self.senha_da_sessao = None;
+            self.trocas += 1;
+            self.carga = Carga::Nova;
             self.lista = ListaNfseRecebidas::default();
+            // a espera e a numeracao sao da empresa de antes
+            self.fila = FilaNfse::default();
+            self.aviso = None;
             self.escolhida = None;
             self.detalhe = detalhe::Conteudo::Vazio;
             self.ultima_resposta = None;
+        }
+        if pronta && self.carga == Carga::Nova {
             self.recarregar(cx);
         }
         cx.notify();

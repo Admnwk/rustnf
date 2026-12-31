@@ -113,6 +113,41 @@ async fn sincronizar_devolve_as_faixas_irrecuperaveis_de_todos_os_lotes() {
     assert_eq!(r.irrecuperaveis, vec![faixa(11, 8999), faixa(9001, 19999)]);
 }
 
+/// O `consNSU` recusado nao se repete a cada lote da mesma chamada, e o motivo chega ao fim.
+#[tokio::test]
+async fn o_que_falta_e_foi_recusado_so_se_pede_uma_vez_por_chamada() {
+    let (_, chave) = nfe(5, 2);
+    let um = |n: u64, max: u64| (DIST, lote(n, max, &[resumo_no(n, &chave)]));
+    let f = Gravador::novo(vec![
+        um(12, 14),
+        // o 11, que faltou
+        (
+            DIST,
+            ok_dist(&ret_dist("999", "Rejeicao: Erro nao catalogado", 0, 0, &[])),
+        ),
+        um(13, 14),
+        um(14, 14),
+    ]);
+    let (c, _) = cliente_dist(f.clone());
+    let r = c
+        .sincronizar(
+            CNPJ,
+            &cursor_em(10),
+            |_: &[Doc], _: &Cursor| Ok::<(), String>(()),
+            20,
+        )
+        .await
+        .unwrap();
+    assert_eq!((r.desfecho, r.lotes), (DesfechoDfe::EmDia, 3));
+    assert_eq!(r.cursor.lacunas, vec![faixa(11, 11)]);
+    assert!(
+        r.parou_no_que_falta.contains("999"),
+        "{}",
+        r.parou_no_que_falta
+    );
+    assert_eq!(f.restantes(), 0);
+}
+
 #[tokio::test]
 async fn sincronizar_fecha_a_lacuna_por_consnsu_e_grava_cada_passo() {
     let (_, chave) = nfe(5, 2);
@@ -432,6 +467,56 @@ async fn erro_ao_gravar_depois_de_faixa_perdida_leva_a_faixa() {
             );
         }
         outro => panic!("{outro:?}"),
+    }
+}
+
+#[tokio::test]
+async fn o_656_da_busca_de_uma_lacuna_grava_a_espera_e_e_o_desfecho() {
+    let (_, chave) = nfe(14, 2);
+    // o lote pula o 12, e o consNSU dele bate no limite de consultas: com mais na fila ou com ela em dia
+    for max in [40, 13] {
+        let docs = [resumo_no(11, &chave), resumo_no(13, &chave)];
+        let f = Gravador::novo(vec![
+            (DIST, lote(13, max, &docs)),
+            (
+                DIST,
+                ok_dist(&ret_dist("656", "Rejeicao: Consumo Indevido", 0, 0, &[])),
+            ),
+        ]);
+        let (c, _) = cliente_dist(f.clone());
+        let mut gravado = Cursor::novo();
+        let r = c
+            .sincronizar(
+                CNPJ,
+                &cursor_em(10),
+                |_: &[Doc], cur: &Cursor| -> Result<(), String> {
+                    gravado = cur.clone();
+                    Ok(())
+                },
+                20,
+            )
+            .await
+            .unwrap();
+        assert!(matches!(r.desfecho, DesfechoDfe::ConsumoIndevido { .. }));
+        assert_eq!(r.documentos.len(), 2, "o lote de antes nao se perde");
+        assert_eq!(gravado, r.cursor);
+        assert_eq!(
+            gravado.espera.unwrap().motivo,
+            MotivoEspera::ConsumoIndevido
+        );
+        assert_eq!(gravado.lacunas, vec![faixa(12, 12)]);
+        // com o cursor gravado, nada mais sai antes da hora
+        let de_novo = c
+            .sincronizar(
+                CNPJ,
+                &gravado,
+                |_: &[Doc], _: &Cursor| Ok::<(), String>(()),
+                20,
+            )
+            .await
+            .unwrap();
+        assert!(matches!(de_novo.desfecho, DesfechoDfe::Aguarde { .. }));
+        assert_eq!(f.chamadas().len(), 2);
     }
 }
 

@@ -230,17 +230,23 @@ impl NotasRecebidas {
 
     /// Quando o cursor foi gravado pela ultima vez (a hora do arquivo): e' a ultima vez que uma busca andou ou parou na
     /// espera. `None` se o interessado nunca buscou neste ambiente.
-    #[must_use]
+    ///
+    /// # Errors
+    ///
+    /// [`ErroNotas::Leitura`] se a pasta nao responde: nao se sabe se ja houve busca.
     pub fn cursor_gravado_em(
         &self,
         ambiente: &str,
         documento: &str,
-    ) -> Option<chrono::DateTime<chrono::Utc>> {
-        let caminho = self.arquivo_do_cursor(ambiente, documento).ok()?;
-        let feita = crate::disco::metadata(caminho)
-            .and_then(|m| m.modified())
-            .ok()?;
-        Some(feita.into())
+    ) -> Result<Option<chrono::DateTime<chrono::Utc>>, ErroNotas> {
+        let caminho = self.arquivo_do_cursor(ambiente, documento)?;
+        let feita = crate::disco::se_ha(&caminho, |c| crate::disco::metadata(c)?.modified())
+            .map_err(|_| ErroNotas::Leitura)?;
+        if feita.is_none() {
+            // sem a pasta, o que falta nao e' a busca
+            crate::disco::metadata(&self.pasta).map_err(|_| ErroNotas::Leitura)?;
+        }
+        Ok(feita.map(Into::into))
     }
 
     /// A trava da busca deste interessado neste ambiente (veja [`BuscaExclusiva`]): segure-a do ler do cursor ate' o

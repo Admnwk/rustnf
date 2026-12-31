@@ -187,6 +187,7 @@ pub(crate) fn emitida(desfecho: Desfecho, situacao: Option<Situacao>) -> Emitida
         desconhecidos: Vec::new(),
         situacao,
         duas_notas: None,
+        recusa_nao_gravada: false,
     }
 }
 

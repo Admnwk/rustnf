@@ -39,7 +39,7 @@ impl Etapa {
 
 impl TelaNfseRecebidas {
     /// "Buscar notas novas". Antes da hora (o Ambiente Nacional mandou esperar), nada sai.
-    pub(super) fn buscar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::telas) fn buscar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.pronta
             || self.buscando.is_some()
             || self.fila.esperando(self.servicos.agora()).is_some()
@@ -60,6 +60,7 @@ impl TelaNfseRecebidas {
         let servicos = Arc::clone(&self.servicos);
         let fabrica = servicos.fabrica();
         let config = self.config.clone();
+        let trocas = self.trocas;
         let usada = digitada.or_else(|| {
             self.senha_da_sessao
                 .as_ref()
@@ -77,21 +78,25 @@ impl TelaNfseRecebidas {
                 Credencial::PedirSenha(erro) => {
                     this.update_in(cx, |this, window, cx| {
                         this.buscando = None;
-                        this.pedir_senha(erro, window, cx);
+                        // com a empresa trocada nada saiu, e a senha a pedir seria a da outra
+                        if this.trocas == trocas {
+                            this.pedir_senha(erro, window, cx);
+                        }
+                        cx.notify();
                     })
                     .ok();
                     return;
                 }
                 Credencial::Falhou(texto) => {
-                    this.update(cx, |this, cx| {
-                        this.terminar(DesfechoBuscaNfse::Recusado { texto }, cx);
+                    this.update_in(cx, |this, window, cx| {
+                        this.terminar(DesfechoBuscaNfse::Recusado { texto }, trocas, window, cx);
                     })
                     .ok();
                     return;
                 }
             };
             this.update(cx, |this, cx| {
-                if para_guardar.is_some() {
+                if para_guardar.is_some() && this.trocas == trocas {
                     this.senha_da_sessao = para_guardar;
                 }
                 this.buscando = Some(Etapa::Enviando);
@@ -108,15 +113,36 @@ impl TelaNfseRecebidas {
                     texto: "Não foi possível preparar a chamada de rede.".into(),
                 },
             };
-            this.update(cx, |this, cx| this.terminar(resultado, cx))
-                .ok();
+            this.update_in(cx, |this, window, cx| {
+                this.terminar(resultado, trocas, window, cx);
+            })
+            .ok();
         })
         .detach();
     }
 
-    /// A busca terminou: a tela mostra o resultado ate a proxima acao e, se a pasta mudou, le de novo.
-    fn terminar(&mut self, d: DesfechoBuscaNfse, cx: &mut Context<Self>) {
+    /// A busca terminou: a tela mostra o resultado ate a proxima acao e, se a pasta mudou, le de novo. `trocas`: as da hora em
+    /// que ela saiu; se a empresa mudou depois, a resposta nao e' desta tela: ela vai num aviso que diz de quem e' e nao some
+    /// sozinho, e a pasta se le de novo (a pessoa pode ter voltado a' empresa da busca).
+    fn terminar(
+        &mut self,
+        d: DesfechoBuscaNfse,
+        trocas: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.buscando = None;
+        if self.trocas != trocas {
+            window.push_notification(
+                Notification::info(d.texto())
+                    .title(format!("Busca da empresa de antes: {}", d.titulo()))
+                    .autohide(false),
+                cx,
+            );
+            self.recarregar(cx);
+            cx.notify();
+            return;
+        }
         if d.mexeu_na_pasta() {
             self.recarregar(cx);
         }
@@ -149,7 +175,7 @@ impl TelaNfseRecebidas {
         let Some(a) = self.aviso.clone() else {
             return;
         };
-        let tela = cx.entity();
+        let (tela, trocas) = (cx.entity(), self.trocas);
         window.open_alert_dialog(cx, move |alerta, _, _| {
             let (tela, proximo) = (tela.clone(), a.proximo);
             alerta
@@ -159,7 +185,12 @@ impl TelaNfseRecebidas {
                 .ok_text(a.botao())
                 .cancel_text("Cancelar")
                 .on_ok(move |_, window, cx| {
-                    tela.update(cx, |t, cx| t.ajustar_a_numeracao(proximo, window, cx));
+                    tela.update(cx, |t, cx| {
+                        // o numero e' da empresa em que a pergunta se abriu
+                        if t.trocas == trocas {
+                            t.ajustar_a_numeracao(proximo, window, cx);
+                        }
+                    });
                     true
                 })
         });
@@ -177,6 +208,7 @@ impl TelaNfseRecebidas {
         self.ajustando = true;
         cx.notify();
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
+        let desta = config.clone();
         cx.spawn_in(window, async move |this, cx| {
             let r = cx
                 .background_spawn(async move { servicos.definir_proximo(&config, proximo) })
@@ -184,6 +216,17 @@ impl TelaNfseRecebidas {
             this.update_in(cx, |this, window, cx| {
                 this.ajustando = false;
                 match r {
+                    // a janela ja usa outra pasta de notas (ou outra serie): o numero nao e' o dela
+                    Ok(n) if !this.servicos.mesma_numeracao(&desta, &this.config) => {
+                        window.push_notification(
+                            Notification::success(format!(
+                                "Na pasta de notas de antes, a próxima DPS será a nº {n}."
+                            ))
+                            .title("Numeração alterada"),
+                            cx,
+                        );
+                        this.recarregar(cx);
+                    }
                     Ok(n) => {
                         this.aviso = None;
                         window.push_notification(

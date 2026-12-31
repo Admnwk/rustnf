@@ -53,7 +53,7 @@ pub(super) enum EventoRecebidas {
 /// A tela das NF-e recebidas.
 pub(super) struct TelaRecebidas {
     servicos: Arc<Servicos>,
-    config: Config,
+    pub(super) config: Config,
     /// A configuracao da NF-e esta completa (a comum mais a UF): sem isso a tela explica o que falta.
     pronta: bool,
     pub(super) carga: Carga,
@@ -169,15 +169,26 @@ impl TelaRecebidas {
 
     /// A janela entrega a configuracao (a efetiva) quando ela chega ou muda. `pronta`: a NF-e pode ser usada.
     pub(super) fn definir_config(&mut self, config: Config, pronta: bool, cx: &mut Context<Self>) {
-        let mudou = self.config.notas.pasta != config.notas.pasta
+        let mudou = self.config.emitente.cnpj != config.emitente.cnpj
+            || self.config.emitente.cpf != config.emitente.cpf
+            || self.config.notas.pasta != config.notas.pasta
             || self.config.nfe.ambiente != config.nfe.ambiente;
         self.config = config;
         self.pronta = pronta;
-        if pronta && (self.carga == Carga::Nova || mudou) {
+        if mudou {
+            // a leitura em andamento e' da empresa de antes, e a do detalhe tambem
+            self.versao += 1;
+            self.versao_do_detalhe += 1;
+            self.danfe = detalhe::EstadoDoDanfe::Parado;
+            self.aviso_do_danfe = None;
+            self.carga = Carga::Nova;
             self.lista = ListaRecebidas::default();
+            self.fila = FilaDaTela::default();
             self.escolhida = None;
             self.detalhe = detalhe::Conteudo::Vazio;
             self.ultima_resposta = None;
+        }
+        if pronta && self.carga == Carga::Nova {
             self.recarregar(cx);
         }
         cx.notify();
@@ -204,7 +215,7 @@ impl TelaRecebidas {
         cx.spawn(async move |this, cx| {
             let r = cx
                 .background_spawn(async move {
-                    let fila = servicos.fila_das_recebidas(&config).unwrap_or_default();
+                    let fila = servicos.fila_das_recebidas(&config);
                     servicos.listar_recebidas(&config).map(|l| (l, fila))
                 })
                 .await;
@@ -220,7 +231,11 @@ impl TelaRecebidas {
                 match r {
                     Ok((registros, fila)) => {
                         this.lista = this.lista.recarregada(&registros);
-                        this.fila = fila;
+                        match fila {
+                            Ok(fila) => this.fila = fila,
+                            // a espera ja lida ainda vale, e a busca le o cursor de novo antes de sair
+                            Err(_) => this.fila.nao_lida = true,
+                        }
                         this.carga = Carga::Pronta;
                         this.marcar_o_fim_da_espera(cx);
                     }

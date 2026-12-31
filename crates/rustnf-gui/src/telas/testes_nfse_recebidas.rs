@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Entity, TestAppContext, WindowHandle};
 use rustnf_app::cofre::{Cofre, CofreEmMemoria};
@@ -277,6 +278,118 @@ fn buscar_traz_as_notas_novas_para_a_lista_e_o_aviso_da_numeracao_vem_antes_dela
             .situacao
     });
     assert_eq!(situacao, SituacaoRecebida::Cancelada);
+    // a numeracao e a espera sao desta empresa: ao trocar, a tela nao as oferece a' outra nem enquanto le a pasta
+    cx.update(|cx| {
+        c.tela.update(cx, |t, cx| {
+            let mut outra = t.config.clone();
+            outra.emitente.cnpj = "11222333000262".into();
+            // a configuracao pela metade no meio da troca nao segura o que era da outra
+            t.definir_config(outra.clone(), false, cx);
+            t.definir_config(outra, true, cx);
+            assert!(t.aviso.is_none() && t.fila.espera_ate.is_none());
+            assert!(t.ultima_resposta.is_none() && t.escolhida.is_none());
+        });
+    });
+}
+
+/// O detalhe e a senha que estavam em andamento quando a empresa mudou nao valem para a nova. A numeracao e' da pasta de notas:
+/// o ajuste vale para quem usa a mesma, e nao para quem foi a outra.
+#[gpui_kit::test]
+fn o_que_estava_em_andamento_na_empresa_de_antes_nao_vale_para_a_nova(cx: &mut TestAppContext) {
+    for outra_pasta in [false, true] {
+        a_troca_com_tudo_em_andamento(cx, outra_pasta);
+    }
+}
+
+fn a_troca_com_tudo_em_andamento(cx: &mut TestAppContext, outra_pasta: bool) {
+    let c = normal(cx);
+    mostrar(cx, &c, 2);
+    buscar(cx, &c);
+    esperar_a_lista(cx, &c, 4);
+    let na_raiz = cx.update(|cx| c.raiz.read(cx).proximo_dps);
+    let proximo = c.chaves.numero_fora + 1;
+    assert_ne!(na_raiz, Some(proximo));
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.tela.update(cx, |t, cx| {
+            t.senha_da_sessao = Some(Segredo::novo("da-empresa-de-antes".into()));
+            t.abrir(0, window, cx);
+            t.ajustar_a_numeracao(proximo, window, cx);
+            let mut outra = t.config.clone();
+            outra.emitente.cnpj = "11222333000262".into();
+            if outra_pasta {
+                outra.notas.pasta.push_str("-da-outra");
+            }
+            t.definir_config(outra, true, cx);
+            assert!(t.senha_da_sessao.is_none());
+        });
+    })
+    .unwrap();
+    // o ajuste foi feito na pasta em que se pediu
+    let (servicos, config) = (c.servicos.clone(), c.config.clone());
+    esperar_ate(cx, "o ajuste", move |_| {
+        servicos.proximo_numero(&config).ok() == Some(proximo)
+    });
+    esperar_a_lista(cx, &c, if outra_pasta { 0 } else { 4 });
+    for _ in 0..10 {
+        std::thread::sleep(Duration::from_millis(20));
+        cx.run_until_parked();
+    }
+    let esperado = if outra_pasta { na_raiz } else { Some(proximo) };
+    assert_eq!(
+        cx.update(|cx| c.raiz.read(cx).proximo_dps),
+        esperado,
+        "{outra_pasta}"
+    );
+    assert!(!cx.update(|cx| c.tela.read(cx).detalhe_pronto()));
+}
+
+/// Trocar de empresa e voltar com a busca no ar: a resposta dela nao aparece, e as notas que ela gravou sim.
+#[gpui_kit::test]
+fn quem_troca_de_empresa_e_volta_ve_as_notas_da_busca_que_terminou_depois(cx: &mut TestAppContext) {
+    let c = normal(cx);
+    mostrar(cx, &c, 2);
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.tela.update(cx, |t, cx| {
+            t.buscar(window, cx);
+            let desta = t.config.clone();
+            let mut outra = desta.clone();
+            outra.emitente.cnpj = "11222333000262".into();
+            t.definir_config(outra, true, cx);
+            t.definir_config(desta, true, cx);
+        });
+    })
+    .unwrap();
+    esperar_a_lista(cx, &c, 4);
+    assert!(cx.update(|cx| c.tela.read(cx).fila.espera_ate.is_some()));
+    assert_eq!(resposta(cx, &c), None);
+}
+
+/// A busca que estava no ar quando a empresa mudou nao responde na tela da nova: um aviso diz o que houve e de quem e'.
+#[gpui_kit::test]
+fn a_busca_da_empresa_de_antes_nao_responde_na_tela_da_nova(cx: &mut TestAppContext) {
+    let c = normal(cx);
+    mostrar(cx, &c, 2);
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.tela.update(cx, |t, cx| {
+            t.buscar(window, cx);
+            assert!(t.buscando.is_some());
+            let mut outra = t.config.clone();
+            outra.emitente.cnpj = "11222333000262".into();
+            t.definir_config(outra, true, cx);
+        });
+    })
+    .unwrap();
+    let tela = c.tela.clone();
+    esperar_ate(cx, "o fim da busca de antes", move |cx| {
+        cx.update(|cx| tela.read(cx).buscando.is_none())
+    });
+    assert_eq!(resposta(cx, &c), None);
+    let avisos = cx
+        .update_window(c.janela.into(), |_, window, cx| {
+            window.notifications(cx).len()
+        })
+        .unwrap();
+    assert_eq!(avisos, 1);
 }
 
 #[gpui_kit::test]

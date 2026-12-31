@@ -40,6 +40,8 @@ mod retomada;
 #[cfg(test)]
 mod testes;
 #[cfg(test)]
+mod testes_ambiente_nacional;
+#[cfg(test)]
 mod testes_com_estado;
 #[cfg(test)]
 pub(crate) mod testes_comuns;
@@ -53,6 +55,8 @@ mod testes_entrega;
 mod testes_eventos;
 #[cfg(test)]
 mod testes_falha_da_pasta;
+#[cfg(test)]
+mod testes_falha_recebidas;
 #[cfg(test)]
 mod testes_perdidos;
 #[cfg(test)]

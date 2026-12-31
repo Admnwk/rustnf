@@ -14,6 +14,7 @@ use super::{
     cancelar, emitir, epec, epec_substituindo, erro_da_retomada, inutilizar, pendentes_json,
     retomar, separar_substitui, Contexto, DuasNotas,
 };
+use crate::disco::falha::{self, Defeito};
 use crate::notas::nfe::{NotasNfe, Registro, Situacao};
 
 const NAO_CONSTA: &str = "Rejeicao: NF-e nao consta na base de dados da SEFAZ";
@@ -1329,6 +1330,77 @@ async fn a_resposta_que_a_pasta_nao_gravou_nao_manda_cancelar_a_original() {
         aviso.contains("nao gravou") && !aviso.contains("cancele"),
         "{aviso}"
     );
+}
+
+/// A SEFAZ recusa a NF-e do EPEC e a pasta nao anota a recusa: a linha da original, autorizada na mesma retomada, manda retomar
+/// antes de corrigir, porque a correcao ainda nao e' aceita.
+#[tokio::test]
+async fn a_recusa_que_a_pasta_nao_gravou_nao_manda_corrigir_pela_linha_da_original() {
+    let mut vistas = 0;
+    for n in 1..200 {
+        let (c, original, novo) = com_a_original_trocada("nfe-recusa-sem-gravar").await;
+        c.roteiro(vec![
+            (CON, consulta("100", "Autorizado", NPROT)),
+            (AUT, envio("611", "Rejeicao: GTIN invalido", "")),
+        ]);
+        falha::ligar(Defeito::SoLeitura, n);
+        let feitos = retomar(&depois(&c, 5)).await;
+        if falha::desligar().is_none() {
+            break;
+        }
+        let Ok(feitos) = feitos else { continue };
+        let de = |k: &str| feitos.iter().find(|f| f.chave == k);
+        let (Some(da_original), Some(do_epec)) = (de(&original), de(&novo)) else {
+            continue;
+        };
+        if do_epec.recusa_sem_gravar() && da_original.situacao == Some(Situacao::Autorizada) {
+            let aviso = da_original.aviso_inteiro().unwrap();
+            assert!(aviso.contains("retome de novo antes"), "{n}: {aviso}");
+            let do_lote = erro_da_retomada(&feitos).unwrap().mensagem();
+            assert!(
+                do_lote.contains("retome de novo e so' entao"),
+                "{n}: {do_lote}"
+            );
+            // com outra nota do lote ainda sem resposta, as duas coisas se dizem
+            let mut muda = do_epec.clone();
+            (muda.status, muda.resultado) = ("sem_resposta", Value::Null);
+            let do_lote = erro_da_retomada(&[do_epec.clone(), muda]).unwrap();
+            assert_eq!(do_lote.codigo_saida(), 4);
+            let do_lote = do_lote.mensagem();
+            assert!(
+                do_lote.contains("retome de novo e so' entao"),
+                "{n}: {do_lote}"
+            );
+            vistas += 1;
+        }
+    }
+    assert!(vistas > 0);
+}
+
+/// A original ja estava autorizada antes, e a pasta nao anota a recusa da NF-e do EPEC: a linha, a unica desta retomada, lembra da
+/// original e manda retomar.
+#[tokio::test]
+async fn a_recusa_que_a_pasta_nao_gravou_ainda_diz_da_original() {
+    let mut vistas = 0;
+    for n in 1..200 {
+        let (c, original, novo) = com_a_original_trocada("nfe-recusa-sem-original").await;
+        c.notas
+            .concluir(&original, Situacao::Autorizada, None, NPROT, "100")
+            .unwrap();
+        c.roteiro(vec![(AUT, envio("611", "Rejeicao: GTIN invalido", ""))]);
+        falha::ligar(Defeito::SoLeitura, n);
+        let feitos = retomar(&depois(&c, 5)).await;
+        if falha::desligar().is_none() {
+            break;
+        }
+        let Ok(feitos) = feitos else { continue };
+        let Some(f) = (feitos.iter()).find(|f| f.chave == novo && f.recusa_sem_gravar()) else {
+            continue;
+        };
+        assert_eq!(f.duas_notas, Some(DuasNotas::RetomeEstaAntes), "{n}");
+        vistas += 1;
+    }
+    assert!(vistas > 0);
 }
 
 /// As duas saem autorizadas na mesma retomada: a linha da original ja manda cancela-la, e a do EPEC nao repete.

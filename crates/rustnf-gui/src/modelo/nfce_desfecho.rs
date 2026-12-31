@@ -166,7 +166,7 @@ impl DesfechoCaixa {
                 corrigida: false,
             },
             Desfecho::Denegada { cstat, motivo, .. } => Self::Denegada {
-                motivo: frase(motivo),
+                motivo: super::nfe_emissao::denegada(motivo, e.sem_gravar()),
                 guia: GuiaSefaz::de(cstat, motivo),
             },
             Desfecho::NumeroJaUsado { motivo, .. } if e.cupom_fora_da_lista() => {

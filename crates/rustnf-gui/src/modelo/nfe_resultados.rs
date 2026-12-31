@@ -918,6 +918,15 @@ mod testes {
             "{ficou:?}"
         );
         assert!(!ficou.texto.contains("livre"), "{ficou:?}");
+        // com a recusa que a pasta nao gravou, ela e a do EPEC se retomam antes: sem a anotacao, a correcao e' recusada
+        let mut epec = feita("rejeitada", "transmitiu", Some(Situacao::Epec));
+        assert!(linha(&epec).texto.contains("Corrigir e transmitir"));
+        for f in [&mut off_line, &mut epec] {
+            f.resultado = serde_json::json!({"recusa_nao_gravada": true});
+            let texto = linha(f).texto;
+            assert!(texto.contains("use Retomar"), "{texto}");
+            assert!(!texto.contains("orrij"), "{texto}");
+        }
     }
 
     #[test]

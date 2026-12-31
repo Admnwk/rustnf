@@ -10,6 +10,7 @@ use rustnf::nfe::sefaz::evento::TipoManifestacao;
 use super::testes_comuns::*;
 use super::testes_dfe::*;
 use super::{baixar, danfe_da_recebida, fila, listar, manifestar, sincronizar, FiltroRecebidas};
+use crate::disco::falha::{self, Defeito};
 use crate::erro::Erro;
 use crate::notas::nfe::SituacaoRecebida;
 
@@ -249,6 +250,169 @@ async fn documento_que_nao_abre_e_guardado_e_relido_na_vez_seguinte() {
             .unwrap()
             .situacao,
         SituacaoRecebida::Completa
+    );
+}
+
+/// O cursor ja passou pela faixa que o Ambiente Nacional nao guarda mais: a falha de depois ainda a diz.
+#[tokio::test]
+async fn a_faixa_perdida_se_diz_mesmo_que_a_releitura_falhe() {
+    let mut ditas = 0;
+    for n in 1..400 {
+        let c = base();
+        let notas = notas_de_teste(&c);
+        let ruim = doc_zip_bruto(2, "procNFe_v4.00.xsd", "bm9wZQ==");
+        c.roteiro(vec![(
+            DIST,
+            lote(2, 900, &[doc_resumo(1, &notas[0].1), ruim]),
+        )]);
+        sincronizar(&c.ctx(), Some(1)).await.unwrap();
+        // do 2 para o 900, e a releitura do 2 bate no limite de consultas
+        c.roteiro(vec![
+            (DIST, lote(900, 900, &[doc_resumo(900, &notas[1].1)])),
+            (DIST, bloqueio(0)),
+        ]);
+        falha::ligar(Defeito::SoLeitura, n);
+        let r = sincronizar(&c.ctx(), None).await;
+        let falhou = falha::desligar().is_some();
+        if c.gravador.restantes() == 0 {
+            let texto = match r {
+                Ok(r) => r.para_json().to_string(),
+                Err(e) => {
+                    ditas += 1;
+                    e.mensagem()
+                }
+            };
+            assert!(texto.contains("000000000000003"), "{n}: {texto}");
+        }
+        if !falhou {
+            break;
+        }
+    }
+    assert!(ditas > 0);
+}
+
+/// A busca do documento que faltava falha: a fila em dia, e a espera de depois, ainda dizem que falta um.
+#[tokio::test]
+async fn o_que_falta_no_meio_da_fila_se_diz_ate_chegar() {
+    let c = base();
+    let notas = notas_de_teste(&c);
+    let recusa = || envelope(&ret_dist("999", "Rejeicao: Erro nao catalogado", 0, 0, &[]));
+    c.roteiro(vec![
+        (DIST, lote(1, 9, &[doc_resumo(1, &notas[0].1)])),
+        (DIST, lote(3, 3, &[doc_resumo(3, &notas[2].1)])),
+        (DIST, recusa()),
+    ]);
+    let r = sincronizar(&c.ctx(), None).await.unwrap();
+    assert_eq!(r.para_json()["status"], "em_dia");
+    assert!(r.frase.contains("Ainda falta"), "{}", r.frase);
+    // e por que a busca dele parou
+    assert!(r.frase.contains("Erro nao catalogado"), "{}", r.frase);
+    // na espera a fila nao anda, mas o que falta ja se busca
+    c.roteiro(vec![(DIST, recusa())]);
+    let r = sincronizar(&c.ctx(), None).await.unwrap();
+    assert_eq!(r.para_json()["status"], "aguarde");
+    assert!(r.frase.contains("Ainda falta"), "{}", r.frase);
+    // sem resposta, o motivo nao diz "nada foi gravado": o lote desta busca pode ter sido
+    c.roteiro(vec![(DIST, tempo())]);
+    let r = sincronizar(&c.ctx(), None).await.unwrap();
+    assert!(r.frase.contains("nao respondeu"), "{}", r.frase);
+    assert!(!r.frase.contains("nada foi gravado"), "{}", r.frase);
+    // o bloqueio na releitura de outro nao apaga o motivo deste
+    let dois = base();
+    let ruim = doc_zip_bruto(1, "procNFe_v4.00.xsd", "bm9wZQ==");
+    dois.roteiro(vec![(DIST, lote(1, 9, &[ruim]))]);
+    sincronizar(&dois.ctx(), Some(1)).await.unwrap();
+    dois.roteiro(vec![
+        (DIST, lote(3, 3, &[doc_resumo(3, &notas[2].1)])),
+        (DIST, recusa()),
+        (DIST, bloqueio(0)),
+    ]);
+    let r = sincronizar(&dois.ctx(), None).await.unwrap();
+    assert_eq!(r.para_json()["status"], "consumo_indevido");
+    assert!(r.frase.contains("Erro nao catalogado"), "{}", r.frase);
+    // no bloqueio nada sai: o que falta se diz sem motivo proprio
+    let bloqueada = base();
+    bloqueada.roteiro(vec![
+        (DIST, lote(1, 9, &[doc_resumo(1, &notas[0].1)])),
+        (DIST, lote(3, 3, &[doc_resumo(3, &notas[2].1)])),
+        (DIST, bloqueio(0)),
+    ]);
+    sincronizar(&bloqueada.ctx(), None).await.unwrap();
+    let r = sincronizar(&bloqueada.ctx(), None).await.unwrap();
+    assert_eq!(r.para_json()["status"], "aguarde");
+    assert!(r.frase.contains("Ainda falta"), "{}", r.frase);
+    assert!(!r.frase.contains("parou nele"), "{}", r.frase);
+    c.roteiro(vec![(DIST, lote(2, 3, &[doc_resumo(2, &notas[1].1)]))]);
+    let r = sincronizar(&c.ctx(), None).await.unwrap();
+    assert_eq!(r.contagem.total(), 1);
+    assert!(!r.frase.contains("Ainda falta"), "{}", r.frase);
+}
+
+/// A hora que so' a frase sabe nunca vem antes da espera: os segundos vao para o minuto seguinte.
+#[test]
+fn a_hora_que_a_pasta_nao_guardou_vai_para_o_minuto_seguinte() {
+    for (ate, dita) in [
+        ("2026-10-03T13:00:59Z", "10:01"),
+        ("2026-10-03T13:00:01Z", "10:01"),
+        ("2026-10-03T13:00:00Z", "10:00"),
+    ] {
+        let e = super::recebidas::sem_guardar_a_espera(
+            crate::notas::ErroNotas::Gravacao,
+            Some(ate.parse().unwrap()),
+        );
+        assert!(e.mensagem().contains(dita), "{ate}: {}", e.mensagem());
+    }
+}
+
+/// A rede que cai na releitura segue falha de rede (saida 4), mesmo com a faixa perdida na frase.
+#[tokio::test]
+async fn a_rede_que_cai_depois_da_faixa_perdida_segue_erro_de_rede() {
+    let e = super::recebidas::com_as_faixas(
+        &Erro::Rede("sem resposta".into()),
+        &[rustnf::nfe::sefaz::dfe::FaixaNsu {
+            inicio: rustnf::nfe::sefaz::dfe::Nsu::ler("3").unwrap(),
+            fim: rustnf::nfe::sefaz::dfe::Nsu::ler("899").unwrap(),
+        }],
+    );
+    assert_eq!(e.codigo_saida(), 4, "{e:?}");
+    assert!(e.mensagem().contains("000000000000003"), "{e:?}");
+}
+
+/// A falha ao gravar o NSU que faltava so' manda guardar a hora de cabeca se a pasta nao a tem.
+#[tokio::test]
+async fn a_falha_na_lacuna_nao_diz_que_a_hora_ja_gravada_se_perdeu() {
+    let (mut com_a_hora, mut sem_a_hora) = (0, 0);
+    for n in 1..400 {
+        let c = base();
+        let notas = notas_de_teste(&c);
+        c.roteiro(vec![(DIST, lote(1, 9, &[doc_resumo(1, &notas[0].1)]))]);
+        sincronizar(&c.ctx(), Some(1)).await.unwrap();
+        // o lote pula o 2 e poe a fila em dia; o 2 vem depois, sozinho
+        c.roteiro(vec![
+            (DIST, lote(3, 3, &[doc_resumo(3, &notas[2].1)])),
+            (DIST, lote(2, 3, &[doc_resumo(2, &notas[1].1)])),
+        ]);
+        falha::ligar(Defeito::SoLeitura, n);
+        let r = sincronizar(&c.ctx(), None).await;
+        let falhou = falha::desligar().is_some();
+        if let Err(e) = &r {
+            let cursor = (c.notas.recebidas().unwrap())
+                .cursor("homologacao", "11222333000181")
+                .unwrap();
+            let diz = e.mensagem().contains("nao guardou a hora");
+            if cursor.espera.is_some() {
+                assert!(!diz, "{n}: {}", e.mensagem());
+                com_a_hora += 1;
+            }
+            sem_a_hora += usize::from(diz);
+        }
+        if !falhou {
+            break;
+        }
+    }
+    assert!(
+        com_a_hora > 0 && sem_a_hora > 0,
+        "{com_a_hora} {sem_a_hora}"
     );
 }
 
@@ -514,7 +678,7 @@ async fn a_ciencia_registrada_nao_se_esconde_na_falha_de_depois() {
     let j = b.para_json();
     let frase = j["frase"].as_str().unwrap();
     assert!(
-        frase.contains("NAO repita") && frase.contains("10:00"),
+        frase.contains("MESMA manifestacao") && frase.contains("10:00"),
         "{frase}"
     );
     assert_eq!(b.erro().unwrap().codigo_saida(), 3);
@@ -530,7 +694,7 @@ async fn a_ciencia_registrada_nao_se_esconde_na_falha_de_depois() {
     ]);
     let b = baixar(&c.ctx(), &chave, true).await.unwrap();
     assert!(
-        b.frase.contains("proxima sincronizacao") && b.frase.contains("NAO repita"),
+        b.frase.contains("proxima sincronizacao") && b.frase.contains("MESMA manifestacao"),
         "{}",
         b.frase
     );
@@ -550,7 +714,7 @@ async fn a_ciencia_registrada_nao_se_esconde_na_falha_de_depois() {
     assert_eq!(j["status"], "registrado");
     let aviso = j["aviso"].as_str().unwrap();
     assert!(
-        aviso.contains("NAO repita")
+        aviso.contains("MESMA manifestacao")
             && aviso.contains("Motivo: nao foi possivel gravar na pasta de notas"),
         "{aviso}"
     );

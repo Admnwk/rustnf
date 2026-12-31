@@ -139,8 +139,8 @@ impl Retomada {
                 || (self.situacao == Some(Situacao::Pendente) && self.off_line()))
     }
 
-    /// A pasta nao gravou a recusa: a nota comum, que sairia dela, segue pendente. Na do EPEC (`registrou`), ela segue porque
-    /// a recusa nao prova que nao ha' EPEC.
+    /// A pasta nao gravou a recusa: a nota comum, que sairia dela, segue pendente, e a off-line e a do EPEC, que ficam, so' se
+    /// corrigem com a recusa anotada. Na do EPEC (`registrou`), ela segue porque a recusa nao prova que nao ha' EPEC.
     #[must_use]
     pub fn recusa_sem_gravar(&self) -> bool {
         // com o numero de outra nota (539), a off-line tambem sairia
@@ -149,7 +149,7 @@ impl Retomada {
             "rejeitada" => self.acao != "registrou" && !self.off_line(),
             _ => false,
         };
-        sairia && self.situacao == Some(Situacao::Pendente)
+        self.resultado[NAO_GRAVADA] == true || (sairia && self.situacao == Some(Situacao::Pendente))
     }
 
     /// O `tpEmis` esta na chave.
@@ -217,6 +217,11 @@ impl Retomada {
     /// A SEFAZ da UF recusou a transmissao da nota em EPEC: ela sai de novo, corrigida, com a mesma chave.
     #[must_use]
     pub fn corrige_em_epec(&self) -> bool {
+        self.recusada_em_epec() && !self.recusa_sem_gravar()
+    }
+
+    /// A SEFAZ da UF recusou a transmissao da nota em EPEC, anotada ou nao na pasta.
+    fn recusada_em_epec(&self) -> bool {
         self.acao == "transmitiu"
             && self.status == "rejeitada"
             && self.situacao == Some(Situacao::Epec)
@@ -415,14 +420,16 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             aviso = juntos(aviso, Some(de_outro_conteudo(&r.chave)));
         }
         let (situacao, resultado, status) = match &passo.resultado {
-            Some(res) => (
-                aplicar_resultado(notas, r, res, false).unwrap_or_else(|e| {
+            Some(res) => {
+                let status = nome_do_desfecho(&res.desfecho);
+                let mut resultado = json_do_resultado(res);
+                let situacao = aplicar_resultado(notas, r, res, false).unwrap_or_else(|e| {
                     aviso = juntos(aviso.take(), Some(nao_gravou(&r.chave, &e)));
+                    marcar_a_recusa(&mut resultado, status);
                     Some(r.situacao)
-                }),
-                json_do_resultado(res),
-                nome_do_desfecho(&res.desfecho),
-            ),
+                });
+                (situacao, resultado, status)
+            }
             None => (Some(r.situacao), Value::Null, ""),
         };
         if let Some((_, a, tem_xml)) = sem_gravar.iter().find(|(c, ..)| *c == r.chave) {
@@ -549,7 +556,8 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
     for f in &mut saida {
         let Some(situacao) = f
             .situacao
-            .filter(|_| !nao_gravadas.contains(&f.chave.as_str()))
+            // a recusa que nao se gravou deixa a nota em EPEC, como a pasta diz: a original segue na resposta
+            .filter(|_| f.recusada_em_epec() || !nao_gravadas.contains(&f.chave.as_str()))
         else {
             continue;
         };
@@ -559,29 +567,46 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         };
         // a linha e' a de antes da transmissao: a recusa de agora vai junto
         let mut antes = r.clone();
-        if f.corrige_em_epec() {
+        if f.recusada_em_epec() {
             // CALADO-OK: sem o cStat, a nota so' consta como recusada
             let cstat = f.cstat_da_recusa().unwrap_or(f.status);
-            antes.recusa = format!("cStat {cstat}");
+            // sem a anotacao na pasta, ela se retoma antes de corrigir
+            antes.recusa = if f.recusa_sem_gravar() {
+                String::new()
+            } else {
+                format!("cStat {cstat}")
+            };
             antes.ja_recusada = true;
         }
         f.duas_notas = DuasNotas::depois_do_evento(notas, &antes, situacao).filter(|d| {
             *d != DuasNotas::CanceleAOriginal || !ja_mandam_cancelar.contains(&r.substitui)
         });
     }
-    let recusadas: Vec<(String, String, bool)> = saida
+    let recusadas: Vec<(String, String, bool, bool)> = saida
         .iter()
-        .filter(|f| f.corrige_em_epec())
-        .map(|f| (f.chave.clone(), f.numero.clone(), f.segue_inutilizada()))
+        .filter(|f| f.recusada_em_epec())
+        .map(|f| {
+            (
+                f.chave.clone(),
+                f.numero.clone(),
+                f.segue_inutilizada(),
+                f.recusa_sem_gravar(),
+            )
+        })
         .collect();
     for f in saida.iter_mut().filter(|f| f.a_fazer() == "cancelar") {
-        if let Some((_, epec, inutilizada)) =
+        if let Some((_, epec, inutilizada, sem_anotar)) =
             recusadas.iter().find(|(c, ..)| c == f.substituida_por())
         {
             f.aviso = Some(if *inutilizada {
                 format!(
                     "a SEFAZ autorizou esta nota, e a NF-e {epec}, do EPEC no lugar dela, nao sera autorizada, com o numero \
                      inutilizado: nao cancele esta, e fale com o contador"
+                )
+            } else if *sem_anotar {
+                format!(
+                    "a SEFAZ autorizou esta nota e recusou a NF-e {epec}, do EPEC no lugar dela, e a pasta nao gravou a \
+                     recusa: retome de novo antes de corrigir a {epec}, e so' cancele esta depois que ela for autorizada"
                 )
             } else {
                 format!(
@@ -1174,14 +1199,26 @@ async fn consultar_substituida<T: Transporte>(
 
 /// A linha da nota cuja resposta a pasta nao gravou: o que a SEFAZ disse, com a situacao de antes.
 fn sem_gravar(base: Retomada, res: &Resultado, e: &ErroNotas) -> Retomada {
+    let status = nome_do_desfecho(&res.desfecho);
+    let mut resultado = json_do_resultado(res);
+    marcar_a_recusa(&mut resultado, status);
     Retomada {
         aviso: juntos(
             Some(nao_gravou(&base.chave, e)),
             res.outro_conteudo.then(|| de_outro_conteudo(&base.chave)),
         ),
-        resultado: json_do_resultado(res),
-        status: nome_do_desfecho(&res.desfecho),
+        resultado,
+        status,
         ..base
+    }
+}
+
+/// O campo do `resultado` da recusa que a pasta nao gravou ([`Retomada::recusa_sem_gravar`]).
+const NAO_GRAVADA: &str = "recusa_nao_gravada";
+
+fn marcar_a_recusa(resultado: &mut Value, status: &str) {
+    if matches!(status, "rejeitada" | "numero_ja_usado") {
+        resultado[NAO_GRAVADA] = json!(true);
     }
 }
 
@@ -1338,16 +1375,25 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
         "nota foi recusada ou denegada",
         "notas foram recusadas ou denegadas",
     );
+    let sem_anotar = feitos.iter().any(Retomada::recusa_sem_gravar).then_some(
+        "a pasta nao gravou a recusa, e a que segue nela ainda pode valer: acerte a pasta, retome de novo e so' entao corrija o \
+         que a SEFAZ apontou, sem emitir outra no lugar",
+    );
     let inutilizada = feitos.iter().any(Retomada::segue_inutilizada).then_some(
         "a que tem o numero inutilizado nao sera autorizada com ele: fale com o contador antes de emitir outra",
     );
     if sem > 0 {
         let recusas = (recusadas > 0).then(|| format!("{as_recusadas} pela SEFAZ"));
-        let resto: String = [recusas, inutilizada.map(Into::into), venceu]
-            .into_iter()
-            .flatten()
-            .map(|v| format!("; {v}"))
-            .collect();
+        let resto: String = [
+            recusas,
+            sem_anotar.map(Into::into),
+            inutilizada.map(Into::into),
+            venceu,
+        ]
+        .into_iter()
+        .flatten()
+        .map(|v| format!("; {v}"))
+        .collect();
         return Some(Erro::Rede(format!(
             "{} sem resultado: tente de novo mais tarde e nao emita outra no lugar{resto}",
             rustnf::texto::quantas(sem, "nota segue", "notas seguem")
@@ -1358,25 +1404,30 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
     }
     // a que segue na pasta (em EPEC, off-line, ou recusada sem prova de que nao saiu) ainda pode valer
     let ficou = feitos.iter().any(|f| {
-        f.recusa_sem_gravar()
-            || (f.status == "rejeitada"
-                && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))
-                && !f.segue_inutilizada())
+        f.status == "rejeitada"
+            && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))
+            && !f.segue_inutilizada()
     });
     Some(Erro::recusa(
         "",
         format!(
             "{as_recusadas} pela SEFAZ{}{}",
-            if ficou {
+            if sem_anotar.is_some() {
+                ""
+            } else if ficou {
                 "; a que segue na pasta ainda pode valer: corrija o que a SEFAZ apontou, retome, e nao emita outra no lugar"
             } else {
                 ""
             },
-            [inutilizada.map(String::from), venceu]
-                .into_iter()
-                .flatten()
-                .map(|v| format!("; {v}"))
-                .collect::<String>()
+            [
+                sem_anotar.map(String::from),
+                inutilizada.map(String::from),
+                venceu
+            ]
+            .into_iter()
+            .flatten()
+            .map(|v| format!("; {v}"))
+            .collect::<String>()
         ),
     ))
 }

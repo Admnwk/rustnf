@@ -59,6 +59,7 @@ impl Servicos {
             Ok(f) => Ok(FilaDaTela {
                 ultima_busca: f.ultima_busca,
                 espera_ate: f.espera.map(|e| e.ate),
+                nao_lida: false,
             }),
             Err(rustnf_app::erro::Erro::Uso(t)) => Err(ErroTela::Valor(frase(&t))),
             Err(_) => Err(ErroTela::LeituraDaPasta),

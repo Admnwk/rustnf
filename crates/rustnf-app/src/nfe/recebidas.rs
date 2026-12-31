@@ -16,7 +16,7 @@
 use chrono::{DateTime, Utc};
 use rustnf::nfe::sefaz::dfe::SituacaoResumo;
 use rustnf::nfe::sefaz::dfe::{
-    Conteudo, Cursor, DesfechoDfe, Doc, ErroSincronizacao, Espera, ResultadoDfe,
+    Conteudo, Cursor, DesfechoDfe, Doc, ErroSincronizacao, Espera, FaixaNsu, ResultadoDfe,
 };
 use rustnf::nfe::sefaz::evento::{Manifestacao, TipoManifestacao};
 use rustnf::nfe::sefaz::{ResultadoEvento, Transporte};
@@ -156,6 +156,43 @@ fn hora_de_brasilia(t: DateTime<Utc>) -> String {
         .to_string()
 }
 
+/// O erro da pasta que nao guardou a espera mandada pelo Ambiente Nacional: sem a hora na pasta, so' esta frase a sabe, e
+/// quem busca antes dela bloqueia o CNPJ.
+pub(super) fn sem_guardar_a_espera(e: ErroNotas, ate: Option<DateTime<Utc>>) -> Erro {
+    let e = Erro::from(e);
+    match ate {
+        None => e,
+        Some(ate) => Erro::Entrada(format!(
+            "{}. O Ambiente Nacional mandou esperar, e a pasta nao guardou a hora: nao busque de novo antes das {} (horario de \
+             Brasilia), ou ele bloqueia o CNPJ por uma hora.",
+            e.mensagem().trim_end_matches('.'),
+            // a frase nao tem segundos: o minuto seguinte, para nunca mandar antes da hora
+            hora_de_brasilia(ate + chrono::Duration::seconds(59))
+        )),
+    }
+}
+
+/// O erro que veio depois de o cursor passar por faixas que o Ambiente Nacional ja nao guarda: so' ele ainda as conhece.
+#[allow(clippy::wildcard_enum_match_arm)] // o `Erro` da aplicacao, nao uma resposta da SEFAZ
+pub(super) fn com_as_faixas(e: &Erro, irrecuperaveis: &[FaixaNsu]) -> Erro {
+    if irrecuperaveis.is_empty() {
+        return e.clone();
+    }
+    let faixas: Vec<String> = (irrecuperaveis.iter())
+        .map(|f| format!("{} a {}", f.inicio, f.fim))
+        .collect();
+    let frase = format!(
+        "{}. Antes da falha, o Ambiente Nacional ja nao guardava os NSU {}: o que estava neles nao pode mais ser baixado.",
+        e.mensagem().trim_end_matches('.'),
+        faixas.join(", ")
+    );
+    match e {
+        Erro::Rede(_) => Erro::Rede(frase),
+        Erro::Recusa { campo, .. } => Erro::recusa(campo.clone(), frase),
+        _ => Erro::Entrada(frase),
+    }
+}
+
 /// O erro do resultado da distribuicao: `None` se deu certo (inclusive "ainda nao e' hora", que nao e' falha).
 fn erro_da_distribuicao(r: &ResultadoDfe, frase: &str) -> Option<Erro> {
     match &r.desfecho {
@@ -264,7 +301,17 @@ fn frase_da_sincronizacao(r: &ResultadoDfe, c: &Contagem) -> String {
         | DesfechoDfe::Indisponivel
         | _ => r.frase.clone(),
     };
-    format!("{corpo}{aviso_irrecuperavel}")
+    let falta = if !r.cursor.tem_lacunas() {
+        String::new()
+    } else if r.parou_no_que_falta.is_empty() {
+        " Ainda falta documento no meio da fila, que esta busca nao trouxe: a proxima o pede de novo.".into()
+    } else {
+        format!(
+            " Ainda falta documento no meio da fila, e a proxima busca o pede de novo. A de agora parou nele: {}.",
+            r.parou_no_que_falta.trim_end_matches('.')
+        )
+    };
+    format!("{corpo}{aviso_irrecuperavel}{falta}")
 }
 
 /// Baixa o que ha de novo: do ultimo NSU ate o fim da fila, respeitando a espera de uma hora e o bloqueio (656). Cada lote
@@ -292,39 +339,57 @@ pub async fn sincronizar<T: Transporte>(
     let pasta = pasta_de(ctx)?;
     let _so_esta = pasta.busca_exclusiva(ambiente, &documento)?;
     let cursor = pasta.cursor(ambiente, &documento)?;
-    let r = ctx
+    // a hora que a pasta ja tem nao se perde com a falha de depois
+    let mut na_pasta = cursor.espera;
+    let mut r = ctx
         .cliente
         .sincronizar(
             &documento,
             &cursor,
-            |docs: &[Doc], novo: &Cursor| pasta.gravar_lote(ambiente, &documento, docs, novo),
+            |docs: &[Doc], novo: &Cursor| {
+                pasta
+                    .gravar_lote(ambiente, &documento, docs, novo)
+                    .map_err(|e| {
+                        let nova = novo.espera.filter(|x| na_pasta != Some(*x));
+                        sem_guardar_a_espera(e, nova.map(|x| x.ate))
+                    })?;
+                na_pasta = novo.espera;
+                Ok(())
+            },
             lotes,
         )
         .await
         .map_err(|e| match e {
-            ErroSincronizacao::Gravar(e) => Erro::from(e),
-            ErroSincronizacao::GravarComFaixasPerdidas { erro, irrecuperaveis } => Erro::Entrada(format!(
-                "{} Antes da falha, o Ambiente Nacional ja nao guardava os NSU {}: o que estava neles nao pode mais ser \
-                 baixado.",
-                Erro::from(erro).mensagem(),
-                irrecuperaveis
-                    .iter()
-                    .map(|f| format!("{} a {}", f.inicio, f.fim))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )),
+            ErroSincronizacao::Gravar(e) => e,
+            ErroSincronizacao::GravarComFaixasPerdidas {
+                erro,
+                irrecuperaveis,
+            } => com_as_faixas(&erro, &irrecuperaveis),
             ErroSincronizacao::Sefaz(e) => Erro::from(e),
             _ => Erro::Interno,
         })?;
     let mut contagem = Contagem::de(&r.documentos);
-    let relidos = reler_ilegiveis(ctx, &pasta, &documento, ambiente, &r).await?;
+    let (relidos, bloqueio) = reler_ilegiveis(ctx, &pasta, &documento, ambiente, &r)
+        .await
+        .map_err(|e| com_as_faixas(&e, &r.irrecuperaveis))?;
+    if let Some(b) = bloqueio {
+        // o bloqueio vale para toda consulta: e' ele o fim desta chamada, com o que veio antes
+        r = ResultadoDfe {
+            lotes: r.lotes,
+            documentos: r.documentos,
+            repetidos: r.repetidos,
+            irrecuperaveis: r.irrecuperaveis,
+            parou_no_que_falta: r.parou_no_que_falta,
+            ..b
+        };
+    }
     contagem.resumos += relidos.resumos;
     contagem.notas += relidos.notas;
     contagem.eventos += relidos.eventos;
     contagem.outros += relidos.outros;
     let frase = frase_da_sincronizacao(&r, &contagem);
     Ok(Sincronizada {
-        ilegiveis: pasta.ilegiveis()?,
+        ilegiveis: (pasta.ilegiveis()).map_err(|e| com_as_faixas(&e.into(), &r.irrecuperaveis))?,
         relidos: relidos.total(),
         resultado: r,
         contagem,
@@ -332,14 +397,15 @@ pub async fn sincronizar<T: Transporte>(
     })
 }
 
-/// Tenta reler (`consNSU`) os documentos que nao abriram numa sincronizacao anterior. Nao toca no cursor.
+/// Tenta reler (`consNSU`) os documentos que nao abriram numa sincronizacao anterior. O `ultNSU` nao mexe; o bloqueio (656), se
+/// vier, fica no cursor da pasta e volta com o que se leu antes dele.
 async fn reler_ilegiveis<T: Transporte>(
     ctx: &Contexto<'_, T>,
     pasta: &NotasRecebidas,
     documento: &str,
     ambiente: &str,
     feito: &ResultadoDfe,
-) -> Result<Contagem, Erro> {
+) -> Result<(Contagem, Option<ResultadoDfe>), Erro> {
     let parado = matches!(
         feito.desfecho,
         DesfechoDfe::ConsumoIndevido { .. }
@@ -348,7 +414,7 @@ async fn reler_ilegiveis<T: Transporte>(
     );
     let mut lidos = Contagem::default();
     if parado {
-        return Ok(lidos);
+        return Ok((lidos, None));
     }
     // os que chegaram NESTA sincronizacao ja foram tentados agora: ficam para a proxima
     let desta_vez: Vec<String> = feito
@@ -370,8 +436,14 @@ async fn reler_ilegiveis<T: Transporte>(
             .cliente
             .distribuir_nsu(documento, &feito.cursor, nsu)
             .await?;
+        if let DesfechoDfe::ConsumoIndevido { ate } = r.desfecho {
+            pasta
+                .gravar_lote(ambiente, documento, &[], &r.cursor)
+                .map_err(|e| sem_guardar_a_espera(e, Some(ate)))?;
+            return Ok((lidos, Some(r)));
+        }
         if !matches!(r.desfecho, DesfechoDfe::Localizado) {
-            // espera, bloqueio ou falha: o resto fica para a proxima vez
+            // espera ou falha: o resto fica para a proxima vez
             break;
         }
         let abertos: Vec<Doc> = r
@@ -386,7 +458,7 @@ async fn reler_ilegiveis<T: Transporte>(
         lidos.eventos += c.eventos;
         lidos.outros += c.outros;
     }
-    Ok(lidos)
+    Ok((lidos, None))
 }
 
 /// O resultado de [`baixar`].
@@ -496,7 +568,13 @@ async fn consultar_chave<T: Transporte>(
         r.desfecho,
         DesfechoDfe::Localizado | DesfechoDfe::ConsumoIndevido { .. }
     ) {
-        pasta.gravar_lote(ambiente, documento, &r.documentos, &r.cursor)?;
+        // so' o 656 traz espera nova; a que ja estava na pasta segue nela
+        let nova = (r.cursor.espera != cursor.espera)
+            .then_some(r.cursor.espera)
+            .flatten();
+        pasta
+            .gravar_lote(ambiente, documento, &r.documentos, &r.cursor)
+            .map_err(|e| sem_guardar_a_espera(e, nova.map(|x| x.ate)))?;
     }
     Ok(r)
 }
@@ -653,8 +731,9 @@ pub struct Manifestada {
 
 /// O aviso da manifestacao registrada que a pasta nao guardou.
 pub(crate) const AVISO_MANIFESTACAO_SEM_PASTA: &str =
-    "a SEFAZ registrou a manifestacao, mas a pasta de notas nao pode ser \
-     atualizada: NAO repita o pedido; a nota na pasta ainda mostra a situacao de antes";
+    "a SEFAZ registrou a manifestacao, e ela vale, mas a pasta de notas nao pode ser atualizada e ainda mostra a situacao de \
+     antes: quando a pasta voltar, peca a MESMA manifestacao de novo (a SEFAZ nao registra outra, e a pasta se acerta se ela \
+     devolver a registrada)";
 
 impl Manifestada {
     /// O JSON: o do evento mais `guardado`, `situacao` e, se houver, `aviso`.
@@ -831,7 +910,7 @@ pub fn fila(
     let pasta = notas.recebidas()?;
     let cursor = pasta.cursor(ambiente, &documento)?;
     Ok(Fila {
-        ultima_busca: pasta.cursor_gravado_em(ambiente, &documento),
+        ultima_busca: pasta.cursor_gravado_em(ambiente, &documento)?,
         espera: cursor.espera.filter(|e| e.ate > agora),
         ilegiveis: pasta.ilegiveis()?.len(),
     })

@@ -37,7 +37,7 @@ pub(crate) fn doc_zip_bruto(nsu: u64, esquema: &str, base64: &str) -> String {
     format!("<docZip NSU=\"{nsu:015}\" schema=\"{esquema}\">{base64}</docZip>")
 }
 
-fn ret_dist(cstat: &str, motivo: &str, ult: u64, max: u64, docs: &[String]) -> String {
+pub(super) fn ret_dist(cstat: &str, motivo: &str, ult: u64, max: u64, docs: &[String]) -> String {
     let lote = if docs.is_empty() {
         String::new()
     } else {
@@ -50,17 +50,19 @@ fn ret_dist(cstat: &str, motivo: &str, ult: u64, max: u64, docs: &[String]) -> S
     )
 }
 
-fn envelope(ret: &str) -> Resp {
-    Resp::R(
-        200,
-        format!(
-            "<?xml version=\"1.0\" encoding=\"utf-8\"?><soap:Envelope xmlns:soap=\"http://www.w3.org/2003/05/soap-envelope\">\
-             <soap:Body><nfeDistDFeInteresseResponse xmlns=\"{NS}/wsdl/{DIST}\">\
-             <nfeDistDFeInteresseResult>{ret}</nfeDistDFeInteresseResult></nfeDistDFeInteresseResponse>\
-             </soap:Body></soap:Envelope>"
-        )
-        .into_bytes(),
+pub(super) fn envelope(ret: &str) -> Resp {
+    Resp::R(200, no_envelope(ret))
+}
+
+/// A resposta do servico de distribuicao com o retorno dentro.
+pub(super) fn no_envelope(ret: &str) -> Vec<u8> {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?><soap:Envelope xmlns:soap=\"http://www.w3.org/2003/05/soap-envelope\">\
+         <soap:Body><nfeDistDFeInteresseResponse xmlns=\"{NS}/wsdl/{DIST}\">\
+         <nfeDistDFeInteresseResult>{ret}</nfeDistDFeInteresseResult></nfeDistDFeInteresseResponse>\
+         </soap:Body></soap:Envelope>"
     )
+    .into_bytes()
 }
 
 /// 138 com os documentos dados.

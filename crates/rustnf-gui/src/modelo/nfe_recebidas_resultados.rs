@@ -15,7 +15,7 @@
 //!   `crates/rustnf/src/nfe/sefaz/evento/manifestacao.rs:20-22`), e a tela so' repete o que ele responde.
 
 use chrono::{DateTime, Utc};
-use rustnf::nfe::sefaz::dfe::{DesfechoDfe, ResultadoDfe};
+use rustnf::nfe::sefaz::dfe::{DesfechoDfe, MotivoEspera, ResultadoDfe};
 use rustnf::nfe::sefaz::evento::TipoManifestacao;
 use rustnf::nfe::sefaz::DesfechoEvento;
 use rustnf_app::erro::Erro;
@@ -75,6 +75,8 @@ pub enum DesfechoBusca {
     Bloqueada {
         /// Ate quando.
         ate: Option<DateTime<Utc>>,
+        /// O que veio antes de parar (vazio = nada).
+        antes: String,
     },
     /// O Ambiente Nacional recusou a busca.
     Recusada {
@@ -82,10 +84,17 @@ pub enum DesfechoBusca {
         codigo: String,
         /// O motivo, como ele escreveu.
         descricao: String,
+        /// O que veio antes de parar (vazio = nada).
+        antes: String,
     },
     /// Sem resposta que sirva (rede, servico parado): nada foi perdido, o cursor nao andou.
     SemResposta {
         /// A frase.
+        texto: String,
+    },
+    /// A pasta de notas falhou no meio: a busca pode ter saido, e o que ela gravou antes fica.
+    Interrompida {
+        /// A frase, com o que veio antes.
         texto: String,
     },
     /// Nada saiu: configuracao, certificado ou senha.
@@ -106,34 +115,73 @@ impl DesfechoBusca {
                 espera_do(&s.resultado),
                 s.contagem,
                 !s.resultado.irrecuperaveis.is_empty(),
+                (s.resultado.cursor.tem_lacunas())
+                    .then_some(s.resultado.parou_no_que_falta.as_str()),
                 &s.resultado.frase,
                 novas,
             ),
-            Err(Erro::Rede(t)) => Self::SemResposta { texto: frase(&t) },
-            Err(e) => Self::Recusado {
-                texto: frase(&e.mensagem()),
-            },
+            Err(e) => {
+                let texto = format!("{} {}", frase(&e.mensagem()), Self::antes("", novas));
+                let texto = texto.trim_end().to_string();
+                match e {
+                    Erro::Rede(_) => Self::SemResposta { texto },
+                    Erro::Entrada(_) | Erro::Interno => Self::Interrompida { texto },
+                    _ if novas > 0 => Self::Interrompida { texto },
+                    _ => Self::Recusado { texto },
+                }
+            }
         }
     }
 
     /// O desfecho a partir das partes do resultado: o que a biblioteca disse, a espera que ficou no cursor, quantos
-    /// documentos de cada tipo vieram, se ha NSU que ja nao se recupera e a frase dela.
+    /// documentos de cada tipo vieram, se ha NSU que ja nao se recupera, se ainda falta algum no meio da fila (com
+    /// a frase de por que a busca dele parou, ou vazia) e a frase dela.
     #[must_use]
     pub fn de_partes(
         desfecho: &DesfechoDfe,
         espera: Option<DateTime<Utc>>,
         contagem: Contagem,
         irrecuperaveis: bool,
+        falta: Option<&str>,
         frase_da_biblioteca: &str,
         novas: usize,
     ) -> Self {
-        let extra = Self::extra(contagem, irrecuperaveis, novas);
+        let mut extra = Self::extra(contagem, irrecuperaveis, novas);
+        if let Some(parou) = falta {
+            extra.push_str(" Ainda falta documento no meio da fila, que esta busca não trouxe: a próxima o pede de novo.");
+            if !parou.is_empty() {
+                extra.push_str(" O motivo: ");
+                extra.push_str(&frase(parou));
+            }
+            extra = extra.trim_start().into();
+        }
+        let antes = Self::antes(&extra, novas);
         match desfecho {
+            // a espera e' da fila: o que faltava no meio ainda se busca, e pode ter chegado
+            DesfechoDfe::Aguarde { ate, .. } if novas > 0 => Self::Novas {
+                novas,
+                mais_na_fila: false,
+                proxima: Some(*ate),
+                extra,
+            },
+            // no bloqueio do CNPJ nem o que falta se busca: nada saiu
+            DesfechoDfe::Aguarde {
+                ate,
+                motivo: MotivoEspera::ConsumoIndevido,
+            } => Self::Espera { ate: *ate },
+            DesfechoDfe::Aguarde { ate, .. } if !extra.is_empty() => Self::NadaNovo {
+                proxima: Some(*ate),
+                extra,
+            },
             DesfechoDfe::Aguarde { ate, .. } => Self::Espera { ate: *ate },
-            DesfechoDfe::ConsumoIndevido { ate } => Self::Bloqueada { ate: Some(*ate) },
+            DesfechoDfe::ConsumoIndevido { ate } => Self::Bloqueada {
+                ate: Some(*ate),
+                antes,
+            },
             DesfechoDfe::Rejeitada { cstat, motivo } => Self::Recusada {
                 codigo: cstat.clone(),
                 descricao: frase(motivo),
+                antes,
             },
             DesfechoDfe::Parcial if novas > 0 => Self::Novas {
                 novas,
@@ -159,13 +207,30 @@ impl DesfechoBusca {
                     }
                 }
             }
-            DesfechoDfe::Indisponivel => Self::SemResposta {
+            DesfechoDfe::Indisponivel if antes.is_empty() => Self::SemResposta {
                 texto: "O Ambiente Nacional não respondeu. Nada foi perdido: a próxima busca continua de onde parou.".into(),
             },
+            DesfechoDfe::Indisponivel => Self::SemResposta {
+                texto: format!(
+                    "O Ambiente Nacional não respondeu. {antes} A próxima busca continua de onde parou."
+                ),
+            },
             _ => Self::SemResposta {
-                texto: frase(frase_da_biblioteca),
+                texto: format!("{} {antes}", frase(frase_da_biblioteca)).trim_end().into(),
             },
         }
+    }
+
+    /// O que chegou antes de a busca parar: as notas novas e o `extra`; vazio = nada.
+    fn antes(extra: &str, novas: usize) -> String {
+        let chegaram = match novas {
+            0 => String::new(),
+            _ => format!(
+                "Antes disso, {}.",
+                contagem(novas, "nota nova chegou", "notas novas chegaram")
+            ),
+        };
+        format!("{chegaram} {extra}").trim().into()
     }
 
     fn extra(c: Contagem, irrecuperaveis: bool, novas: usize) -> String {
@@ -198,9 +263,10 @@ impl DesfechoBusca {
         match self {
             Self::Novas { .. } => Gravidade::Ok,
             Self::NadaNovo { .. } => Gravidade::Neutro,
-            Self::Espera { .. } | Self::Bloqueada { .. } | Self::SemResposta { .. } => {
-                Gravidade::Aviso
-            }
+            Self::Espera { .. }
+            | Self::Bloqueada { .. }
+            | Self::SemResposta { .. }
+            | Self::Interrompida { .. } => Gravidade::Aviso,
             Self::Recusada { .. } | Self::Recusado { .. } => Gravidade::Erro,
         }
     }
@@ -217,6 +283,7 @@ impl DesfechoBusca {
             ),
             Self::Bloqueada { .. } => "Busca bloqueada por uma hora".into(),
             Self::Recusada { .. } => "O Ambiente Nacional recusou a busca".into(),
+            Self::Interrompida { .. } => "A busca não terminou".into(),
             Self::SemResposta { .. } => "Sem resposta do Ambiente Nacional".into(),
             Self::Recusado { .. } => "Nada foi enviado".into(),
         }
@@ -270,21 +337,37 @@ impl DesfechoBusca {
                 "Para não consultar demais, o programa não busca antes disso. O botão volta a funcionar às {} (horário de Brasília).",
                 hora_de_brasilia(*ate)
             ),
-            Self::Bloqueada { ate } => format!(
-                "O Ambiente Nacional bloqueou novas buscas deste CNPJ por consultar demais. Nada foi perdido. {}",
+            Self::Bloqueada { ate, antes } => format!(
+                "O Ambiente Nacional bloqueou novas buscas deste CNPJ por consultar demais. {} {}",
+                if antes.is_empty() {
+                    "Nada foi perdido."
+                } else {
+                    antes
+                },
                 depois_das(*ate)
             ),
-            Self::Recusada { codigo, descricao } => {
-                format!("{descricao} (código {codigo}). Nada foi baixado e nada mudou na pasta.")
-            }
-            Self::SemResposta { texto } | Self::Recusado { texto } => texto.clone(),
+            Self::Recusada {
+                codigo,
+                descricao,
+                antes,
+            } => format!(
+                "{descricao} (código {codigo}). {}",
+                if antes.is_empty() {
+                    "Nada foi baixado e nada mudou na pasta."
+                } else {
+                    antes
+                }
+            ),
+            Self::SemResposta { texto }
+            | Self::Interrompida { texto }
+            | Self::Recusado { texto } => texto.clone(),
         }
     }
 
     /// A pasta pode ter mudado (a lista le de novo).
     #[must_use]
     pub fn mexeu_na_pasta(&self) -> bool {
-        matches!(self, Self::Novas { .. } | Self::NadaNovo { .. })
+        !matches!(self, Self::Espera { .. } | Self::Recusado { .. })
     }
 }
 
@@ -335,7 +418,7 @@ pub enum DesfechoBaixa {
 }
 
 /// A resposta registrada que a pasta nao gravou.
-const RESPOSTA_FORA_DA_PASTA: &str = "A SEFAZ registrou a resposta, mas a pasta de notas não pôde ser atualizada. Não repita o pedido: a lista ainda mostra a situação de antes.";
+const RESPOSTA_FORA_DA_PASTA: &str = "A SEFAZ registrou a resposta, e ela vale, mas a pasta de notas não pôde ser atualizada, e a lista ainda mostra a situação de antes. Quando a pasta voltar, dê a MESMA resposta de novo: a SEFAZ não registra outra, e a lista se acerta se ela devolver a registrada.";
 
 /// O que falhou depois da ciencia registrada: a pasta que nao a gravou e a busca da nota completa.
 fn aviso_da_baixa(b: &Baixada) -> Option<String> {
@@ -349,7 +432,13 @@ fn aviso_da_baixa(b: &Baixada) -> Option<String> {
                 frase(&e.mensagem()).trim_end_matches('.')
             )
         }))
-        .chain(b.nao_leu.as_ref().map(|_| PASTA_NAO_LIDA.to_string()))
+        .chain(b.nao_leu.as_ref().map(|_| {
+            // com a ciencia fora da pasta, a ordem de cima ja e' dar a mesma resposta de novo
+            match pasta {
+                Some(_) => "Também não deu para ver na pasta se a nota completa chegou.".into(),
+                None => PASTA_NAO_LIDA.to_string(),
+            }
+        }))
         .collect();
     (!partes.is_empty()).then(|| partes.join(" "))
 }
@@ -683,7 +772,6 @@ pub fn resposta_registrada(tipo: TipoManifestacao) -> RespostaDada {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use rustnf::nfe::sefaz::dfe::MotivoEspera;
 
     #[test]
     fn depois_da_ciencia_a_tela_diz_o_motivo_e_nao_esconde_a_espera() {
@@ -707,7 +795,7 @@ mod testes {
         ] {
             let t = depois_da_ciencia(&d, Some(RESPOSTA_FORA_DA_PASTA), false);
             assert!(
-                t.contains("Não repita") && t.contains("foi registrada"),
+                t.contains("MESMA resposta") && t.contains("foi registrada"),
                 "{t}"
             );
             let so_resumo = matches!(d, DesfechoDfe::Localizado);
@@ -719,7 +807,7 @@ mod testes {
             aviso: Some(RESPOSTA_FORA_DA_PASTA.into()),
         }
         .texto();
-        assert!(t.contains("Não repita"), "{t}");
+        assert!(t.contains("MESMA resposta"), "{t}");
     }
 
     /// A ciencia que saiu e nao teve resposta segue em aberto ate' a SEFAZ dizer algo dela; a consulta que falhou antes, nao.
@@ -824,6 +912,7 @@ mod testes {
                 ..Contagem::default()
             },
             false,
+            None,
             "frase da biblioteca",
             novas,
         )
@@ -889,6 +978,68 @@ mod testes {
         assert!(bloqueio.texto().contains("Nada foi perdido"));
     }
 
+    /// O que parou a busca nao esconde as notas que chegaram antes, nem as que ja nao se baixam.
+    #[test]
+    fn o_que_para_a_busca_ainda_diz_o_que_chegou_antes() {
+        let ate = instante("2026-10-03T13:00:00Z");
+        let parou = |d: &DesfechoDfe, novas, perdidas| {
+            let c = Contagem {
+                resumos: novas,
+                ..Contagem::default()
+            };
+            let biblioteca = "frase da biblioteca.";
+            DesfechoBusca::de_partes(d, Some(ate), c, perdidas, None, biblioteca, novas)
+        };
+        // no bloqueio do CNPJ nada saiu: e' espera, e nao "nada novo"
+        let bloqueado = DesfechoDfe::Aguarde {
+            ate,
+            motivo: MotivoEspera::ConsumoIndevido,
+        };
+        let c = Contagem::default();
+        let r = DesfechoBusca::de_partes(&bloqueado, Some(ate), c, false, Some(""), "x", 0);
+        assert_eq!(r, DesfechoBusca::Espera { ate });
+        // o que ainda falta tambem se diz, com a fila em dia ou na espera
+        for d in [
+            DesfechoDfe::EmDia,
+            DesfechoDfe::Aguarde {
+                ate,
+                motivo: MotivoEspera::FilaEmDia,
+            },
+        ] {
+            let c = Contagem::default();
+            let parou = Some("rejeicao 999.");
+            let r = DesfechoBusca::de_partes(&d, Some(ate), c, false, parou, "x", 0);
+            assert!(r.texto().contains("999"), "{r:?}");
+            assert!(r.texto().contains("Ainda falta documento"), "{r:?}");
+            assert!(r.texto().contains("10:00"), "{r:?}");
+        }
+        for d in [
+            DesfechoDfe::ConsumoIndevido { ate },
+            DesfechoDfe::Rejeitada {
+                cstat: "999".into(),
+                motivo: "rejeicao de teste".into(),
+            },
+            DesfechoDfe::Indisponivel,
+            DesfechoDfe::Aguarde {
+                ate,
+                motivo: MotivoEspera::FilaEmDia,
+            },
+        ] {
+            let r = parou(&d, 2, true);
+            let tudo = format!("{} {}", r.titulo(), r.texto());
+            assert!(tudo.contains("2 notas novas"), "{tudo}");
+            assert!(tudo.contains("já não guarda"), "{tudo}");
+            assert!(!tudo.contains("Nada foi"), "{tudo}");
+            assert!(r.mexeu_na_pasta());
+            // sem nota nova, a faixa perdida ainda se diz
+            let r = parou(&d, 0, true);
+            assert!(r.texto().contains("já não guarda"), "{}", r.texto());
+        }
+        assert!(parou(&DesfechoDfe::ConsumoIndevido { ate }, 1, false)
+            .texto()
+            .contains("10:00"));
+    }
+
     #[test]
     fn recusa_do_ambiente_nacional_sem_resposta_e_erro_antes_de_enviar() {
         let rec = busca(
@@ -905,6 +1056,17 @@ mod testes {
         assert!(sem.texto().contains("Nada foi perdido"));
         let rede = DesfechoBusca::da_busca(Err(Erro::Rede("tempo esgotado".into())), 0);
         assert!(matches!(rede, DesfechoBusca::SemResposta { .. }));
+        // a falha de depois das primeiras notas nao as esconde
+        for e in [
+            Erro::Rede("tempo esgotado".into()),
+            Erro::Entrada("notas: nao foi possivel gravar".into()),
+        ] {
+            let d = DesfechoBusca::da_busca(Err(e), 2);
+            assert!(d.texto().contains("2 notas novas"), "{d:?}");
+            assert_ne!(d.titulo(), "Nada foi enviado");
+        }
+        let pasta = DesfechoBusca::da_busca(Err(Erro::Entrada("notas: x".into())), 0);
+        assert_eq!(pasta.titulo(), "A busca não terminou");
         let uso = DesfechoBusca::da_busca(Err(Erro::Uso("informe o CNPJ".into())), 0);
         assert!(matches!(uso, DesfechoBusca::Recusado { .. }));
         assert_eq!(uso.titulo(), "Nada foi enviado");

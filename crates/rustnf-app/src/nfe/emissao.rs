@@ -45,6 +45,8 @@ pub struct Emitida {
     pub situacao: Option<Situacao>,
     /// A nota e' a de um EPEC, corrigida, e a que ela substituiu pede uma providencia.
     pub duas_notas: Option<DuasNotas>,
+    /// A SEFAZ recusou, e a pasta de notas nao gravou a recusa: a nota se retoma antes de se corrigir.
+    pub recusa_nao_gravada: bool,
 }
 
 impl Emitida {
@@ -67,22 +69,24 @@ impl Emitida {
             && self.chave.as_bytes().get(34) == Some(&b'9')
     }
 
-    /// A SEFAZ autorizou, e a pasta de notas nao gravou o resultado: a nota segue pendente nela.
+    /// A SEFAZ resolveu a nota (autorizou, denegou ou ja a tem cancelada), e a pasta de notas nao gravou o resultado: a nota
+    /// segue pendente nela.
     #[must_use]
     pub fn sem_gravar(&self) -> bool {
-        matches!(self.resultado.desfecho, Desfecho::Autorizada { .. })
+        resolveu(&self.resultado.desfecho)
             && matches!(self.situacao, Some(Situacao::Pendente | Situacao::Epec))
     }
 
-    /// A SEFAZ recusou, e a nota comum, que sairia da pasta, segue pendente nela: a pasta nao gravou a recusa, ou outra janela
-    /// ja a tinha retomado (daqui nao se distingue, e o caminho e' o mesmo: Retomar). A off-line fica mesmo.
+    /// A SEFAZ recusou, e a pasta nao gravou a recusa ou outra janela ja tinha retomado a nota (daqui nao se distingue, e o
+    /// caminho e' o mesmo: Retomar). A nota comum sairia da pasta; a off-line e a do EPEC ficam, e so' se corrigem com a recusa
+    /// anotada.
     #[must_use]
     pub fn recusa_sem_gravar(&self) -> bool {
         // com o numero de outra nota (539), a off-line tambem sairia
         let off_line = self.chave.as_bytes().get(34) == Some(&b'9');
         let sairia = matches!(self.resultado.desfecho, Desfecho::NumeroJaUsado { .. })
             || (matches!(self.resultado.desfecho, Desfecho::Rejeitada { .. }) && !off_line);
-        sairia && self.situacao == Some(Situacao::Pendente)
+        self.recusa_nao_gravada || (sairia && self.situacao == Some(Situacao::Pendente))
     }
 
     fn frase_da_nota(&self) -> String {
@@ -92,8 +96,8 @@ impl Emitida {
             (Desfecho::NumeroJaUsado { .. }, None) if self.cupom_fora_da_lista() => {
                 format!("{} {}.", r.frase, o_cupom_saiu_da_lista(&self.chave, true))
             }
-            // a autorizada que segue pendente na pasta: o resultado nao foi gravado
-            (Desfecho::Autorizada { .. }, Some(Situacao::Pendente | Situacao::Epec)) => format!(
+            // a resolvida que segue pendente na pasta: o resultado nao foi gravado
+            _ if self.sem_gravar() => format!(
                 "{} MAS a pasta de notas nao gravou o resultado, e a nota (chave {}) segue pendente nela: retome os pendentes \
                  para guarda-la, e NAO emita outra no lugar.",
                 r.frase, self.chave
@@ -191,6 +195,14 @@ impl Emitida {
             outro => outro,
         })
     }
+}
+
+/// A resposta final da SEFAZ sobre a nota: nada mais a transmitir com esta chave.
+fn resolveu(d: &Desfecho) -> bool {
+    matches!(
+        d,
+        Desfecho::Autorizada { .. } | Desfecho::Denegada { .. } | Desfecho::Cancelada { .. }
+    )
 }
 
 /// O que dizer do cupom que saiu da lista com o 539; `guardado` = o XML dele esta em `recusadas/`.
@@ -524,7 +536,19 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
     // a SEFAZ ja respondeu: a pasta que nao grava nao apaga o que ela disse. A nota segue pendente, e a retomada a acerta
     let (ficou, gravou) = match aplicar_e_ler(notas, &registro, &resultado, true) {
         Ok(ficou) => (ficou, true),
-        Err(_) => (Some(registro.clone()), false),
+        // a corrigida segue na linha da recusada (a do EPEC em EPEC, com a nota que ela substituiu), sem a recusa de antes: o
+        // envio a limpou
+        Err(_) => {
+            let segue = match corrige {
+                Some(c) => Registro {
+                    recusa: String::new(),
+                    ja_recusada: true,
+                    ..c.registro.clone()
+                },
+                None => registro.clone(),
+            };
+            (Some(segue), false)
+        }
     };
     let situacao = ficou.as_ref().map(|n| n.situacao);
     let recusada = matches!(
@@ -539,9 +563,11 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
         resultado.desfecho = Desfecho::SemResposta;
         resultado.frase = em_outra_janela(&resultado.frase, situacao, &ficou.substituida_por);
     }
+    // a resposta final que a pasta nao gravou deixa a linha como era antes dela: o que fazer com a outra nota, a retomada diz
+    let velha = !gravou && resolveu(&resultado.desfecho);
     let duas_notas = ficou
         .as_ref()
-        .filter(|_| corrige.is_some())
+        .filter(|_| corrige.is_some() && !velha)
         .and_then(|atual| DuasNotas::da_nota(notas, atual));
     if let Some(atual) = ficou {
         // outra janela trocou esta nota por um EPEC enquanto a resposta nao vinha
@@ -570,6 +596,7 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
         desconhecidos: p.desconhecidos,
         situacao,
         duas_notas,
+        recusa_nao_gravada: recusada && !gravou,
     })
 }
 

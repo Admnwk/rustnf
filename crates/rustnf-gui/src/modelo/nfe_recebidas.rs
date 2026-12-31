@@ -423,12 +423,17 @@ pub struct FilaDaTela {
     pub ultima_busca: Option<DateTime<Utc>>,
     /// Ate quando esperar; `None` se pode buscar.
     pub espera_ate: Option<DateTime<Utc>>,
+    /// A pasta nao se leu agora: a hora da ultima busca nao se sabe, e a espera e' a da leitura anterior.
+    pub nao_lida: bool,
 }
 
 impl FilaDaTela {
     /// "Última busca: 03/10/2026 09:00" ou "Ainda não buscou."
     #[must_use]
     pub fn texto_da_ultima_busca(&self) -> String {
+        if self.nao_lida {
+            return "Não foi possível ler na pasta de notas quando foi a última busca.".into();
+        }
         match self.ultima_busca {
             Some(t) => format!(
                 "Última busca: {} (horário de Brasília).",
@@ -690,6 +695,7 @@ mod testes {
         let f = FilaDaTela {
             ultima_busca: Some("2026-10-03T12:00:00Z".parse().unwrap()),
             espera_ate: Some(ate),
+            nao_lida: false,
         };
         let antes: DateTime<Utc> = "2026-10-03T12:30:00Z".parse().unwrap();
         assert!(f.esperando(antes).is_some());
