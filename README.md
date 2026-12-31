@@ -35,6 +35,8 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.62, da 0.61, da 0.60, da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.62.3: a pasta de notas em rede, pendrive ou HD externo que some por um instante não é mais lida como pasta nova.** Antes a lista de NF-e e NFC-e podia
+  encolher, e a mesma venda podia sair em duas notas. Agora o programa confere se a pasta responde e, se não, para com aviso.
 * **0.62.2: a empresa sem inscrição estadual do Rio Grande do Sul emite pela SEFAZ-RS.** A SVRS recusava a nota dela. A nota emitida antes de a empresa tirar a
   inscrição se consulta e se cancela onde foi autorizada.
 * **0.62.1: a nota de um ambiente não se consulta nem se cancela com a configuração no outro.** Consultar uma nota de produção com o programa em homologação

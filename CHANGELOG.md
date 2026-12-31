@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.62.3 - 2026-12-30
+
+* **Pasta de notas em rede, pendrive ou HD externo que some por um instante.** O programa entendia "pasta nova": a lista de NF-e e de NFC-e podia ser regravada só
+  com a nota do momento, e uma venda repetida com a mesma chave de idempotência podia sair em duas notas. Agora ele confere se a pasta responde antes de aceitar que
+  um arquivo não existe. Se ela não responde, a operação para com aviso e nada se perde. Vale também para a numeração, a NFS-e, as notas recebidas,
+  os cadastros de clientes e produtos, o limite diário e as vendas da Stripe sem nota. Se a sua lista encurtou sem motivo, `rustnf nfe notas reindexar` (ou `rustnf notas reindexar`, na NFS-e) a recupera
+  dos XML guardados.
+* **NF-e em contingência (EPEC) transmitida e a pasta não gravou:** o Retomar não dizia que a SEFAZ autorizou. Agora diz, com o protocolo.
+* **Inutilização:** com o disco cheio, o programa podia dizer que a faixa não ficou na pasta quando ela tinha ficado.
+* **Arquivo que existe e não se lê (preso pelo antivírus, pasta fora do ar) agora é erro, e não "não existe".** Exportar, o pacote do mês, refazer o índice, o faturamento
+  do MEI e a nota do mês pela competência podiam sair menores, sem aviso. Consultar, cancelar ou corrigir com o índice ilegível dizia que "a nota não está na pasta".
+  Quem informa o protocolo ou a sequência continua podendo cancelar ou corrigir assim mesmo.
+* **Baixar nota recebida com ciência:** se a pasta falha depois da ciência registrada, a tela diz isso, em vez de dizer que a nota não veio.
+* **JSON:** a baixa de nota recebida ganhou o campo `pasta_nao_lida`.
+
 ## 0.62.2 - 2026-12-30
 
 * **Emitente do Rio Grande do Sul sem inscrição estadual: a NF-e vai à SEFAZ-RS.** A NT 2026.007 v1.12 diz isso numa nota, e a homologação confirmou em
