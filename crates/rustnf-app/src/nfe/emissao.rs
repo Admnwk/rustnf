@@ -69,10 +69,11 @@ impl Emitida {
             && self.chave.as_bytes().get(34) == Some(&b'9')
     }
 
-    /// A SEFAZ autorizou, e a pasta de notas nao gravou o resultado: a nota segue pendente nela.
+    /// A SEFAZ resolveu a nota (autorizou, denegou ou ja a tem cancelada), e a pasta de notas nao gravou o resultado: a nota
+    /// segue pendente nela.
     #[must_use]
     pub fn sem_gravar(&self) -> bool {
-        matches!(self.resultado.desfecho, Desfecho::Autorizada { .. })
+        resolveu(&self.resultado.desfecho)
             && matches!(self.situacao, Some(Situacao::Pendente | Situacao::Epec))
     }
 
@@ -95,8 +96,8 @@ impl Emitida {
             (Desfecho::NumeroJaUsado { .. }, None) if self.cupom_fora_da_lista() => {
                 format!("{} {}.", r.frase, o_cupom_saiu_da_lista(&self.chave, true))
             }
-            // a autorizada que segue pendente na pasta: o resultado nao foi gravado
-            (Desfecho::Autorizada { .. }, Some(Situacao::Pendente | Situacao::Epec)) => format!(
+            // a resolvida que segue pendente na pasta: o resultado nao foi gravado
+            _ if self.sem_gravar() => format!(
                 "{} MAS a pasta de notas nao gravou o resultado, e a nota (chave {}) segue pendente nela: retome os pendentes \
                  para guarda-la, e NAO emita outra no lugar.",
                 r.frase, self.chave
@@ -194,6 +195,14 @@ impl Emitida {
             outro => outro,
         })
     }
+}
+
+/// A resposta final da SEFAZ sobre a nota: nada mais a transmitir com esta chave.
+fn resolveu(d: &Desfecho) -> bool {
+    matches!(
+        d,
+        Desfecho::Autorizada { .. } | Desfecho::Denegada { .. } | Desfecho::Cancelada { .. }
+    )
 }
 
 /// O que dizer do cupom que saiu da lista com o 539; `guardado` = o XML dele esta em `recusadas/`.
@@ -555,11 +564,7 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
         resultado.frase = em_outra_janela(&resultado.frase, situacao, &ficou.substituida_por);
     }
     // a resposta final que a pasta nao gravou deixa a linha como era antes dela: o que fazer com a outra nota, a retomada diz
-    let velha = !gravou
-        && matches!(
-            resultado.desfecho,
-            Desfecho::Autorizada { .. } | Desfecho::Denegada { .. } | Desfecho::Cancelada { .. }
-        );
+    let velha = !gravou && resolveu(&resultado.desfecho);
     let duas_notas = ficou
         .as_ref()
         .filter(|_| corrige.is_some() && !velha)

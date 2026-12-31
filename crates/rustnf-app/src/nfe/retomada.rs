@@ -576,19 +576,31 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             *d != DuasNotas::CanceleAOriginal || !ja_mandam_cancelar.contains(&r.substitui)
         });
     }
-    let recusadas: Vec<(String, String, bool)> = saida
+    let recusadas: Vec<(String, String, bool, bool)> = saida
         .iter()
         .filter(|f| f.recusada_em_epec())
-        .map(|f| (f.chave.clone(), f.numero.clone(), f.segue_inutilizada()))
+        .map(|f| {
+            (
+                f.chave.clone(),
+                f.numero.clone(),
+                f.segue_inutilizada(),
+                f.recusa_sem_gravar(),
+            )
+        })
         .collect();
     for f in saida.iter_mut().filter(|f| f.a_fazer() == "cancelar") {
-        if let Some((_, epec, inutilizada)) =
+        if let Some((_, epec, inutilizada, sem_anotar)) =
             recusadas.iter().find(|(c, ..)| c == f.substituida_por())
         {
             f.aviso = Some(if *inutilizada {
                 format!(
                     "a SEFAZ autorizou esta nota, e a NF-e {epec}, do EPEC no lugar dela, nao sera autorizada, com o numero \
                      inutilizado: nao cancele esta, e fale com o contador"
+                )
+            } else if *sem_anotar {
+                format!(
+                    "a SEFAZ autorizou esta nota e recusou a NF-e {epec}, do EPEC no lugar dela, e a pasta nao gravou a \
+                     recusa: retome de novo antes de corrigir a {epec}, e so' cancele esta depois que ela for autorizada"
                 )
             } else {
                 format!(

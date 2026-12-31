@@ -172,18 +172,24 @@ fn sem_guardar_a_espera(e: ErroNotas, ate: Option<DateTime<Utc>>) -> Erro {
 }
 
 /// O erro que veio depois de o cursor passar por faixas que o Ambiente Nacional ja nao guarda: so' ele ainda as conhece.
-fn com_as_faixas(e: &Erro, irrecuperaveis: &[FaixaNsu]) -> Erro {
+#[allow(clippy::wildcard_enum_match_arm)] // o `Erro` da aplicacao, nao uma resposta da SEFAZ
+pub(super) fn com_as_faixas(e: &Erro, irrecuperaveis: &[FaixaNsu]) -> Erro {
     if irrecuperaveis.is_empty() {
         return e.clone();
     }
     let faixas: Vec<String> = (irrecuperaveis.iter())
         .map(|f| format!("{} a {}", f.inicio, f.fim))
         .collect();
-    Erro::Entrada(format!(
+    let frase = format!(
         "{}. Antes da falha, o Ambiente Nacional ja nao guardava os NSU {}: o que estava neles nao pode mais ser baixado.",
         e.mensagem().trim_end_matches('.'),
         faixas.join(", ")
-    ))
+    );
+    match e {
+        Erro::Rede(_) => Erro::Rede(frase),
+        Erro::Recusa { campo, .. } => Erro::recusa(campo.clone(), frase),
+        _ => Erro::Entrada(frase),
+    }
 }
 
 /// O erro do resultado da distribuicao: `None` se deu certo (inclusive "ainda nao e' hora", que nao e' falha).

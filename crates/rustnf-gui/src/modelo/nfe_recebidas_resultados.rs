@@ -92,6 +92,11 @@ pub enum DesfechoBusca {
         /// A frase.
         texto: String,
     },
+    /// A pasta de notas falhou no meio: a busca pode ter saido, e o que ela gravou antes fica.
+    Interrompida {
+        /// A frase, com o que veio antes.
+        texto: String,
+    },
     /// Nada saiu: configuracao, certificado ou senha.
     Recusado {
         /// A frase.
@@ -113,10 +118,16 @@ impl DesfechoBusca {
                 &s.resultado.frase,
                 novas,
             ),
-            Err(Erro::Rede(t)) => Self::SemResposta { texto: frase(&t) },
-            Err(e) => Self::Recusado {
-                texto: frase(&e.mensagem()),
-            },
+            Err(e) => {
+                let texto = format!("{} {}", frase(&e.mensagem()), Self::antes("", novas));
+                let texto = texto.trim_end().to_string();
+                match e {
+                    Erro::Rede(_) => Self::SemResposta { texto },
+                    Erro::Entrada(_) | Erro::Interno => Self::Interrompida { texto },
+                    _ if novas > 0 => Self::Interrompida { texto },
+                    _ => Self::Recusado { texto },
+                }
+            }
         }
     }
 
@@ -235,9 +246,10 @@ impl DesfechoBusca {
         match self {
             Self::Novas { .. } => Gravidade::Ok,
             Self::NadaNovo { .. } => Gravidade::Neutro,
-            Self::Espera { .. } | Self::Bloqueada { .. } | Self::SemResposta { .. } => {
-                Gravidade::Aviso
-            }
+            Self::Espera { .. }
+            | Self::Bloqueada { .. }
+            | Self::SemResposta { .. }
+            | Self::Interrompida { .. } => Gravidade::Aviso,
             Self::Recusada { .. } | Self::Recusado { .. } => Gravidade::Erro,
         }
     }
@@ -254,6 +266,7 @@ impl DesfechoBusca {
             ),
             Self::Bloqueada { .. } => "Busca bloqueada por uma hora".into(),
             Self::Recusada { .. } => "O Ambiente Nacional recusou a busca".into(),
+            Self::Interrompida { .. } => "A busca não terminou".into(),
             Self::SemResposta { .. } => "Sem resposta do Ambiente Nacional".into(),
             Self::Recusado { .. } => "Nada foi enviado".into(),
         }
@@ -328,7 +341,9 @@ impl DesfechoBusca {
                     antes
                 }
             ),
-            Self::SemResposta { texto } | Self::Recusado { texto } => texto.clone(),
+            Self::SemResposta { texto }
+            | Self::Interrompida { texto }
+            | Self::Recusado { texto } => texto.clone(),
         }
     }
 
@@ -400,7 +415,13 @@ fn aviso_da_baixa(b: &Baixada) -> Option<String> {
                 frase(&e.mensagem()).trim_end_matches('.')
             )
         }))
-        .chain(b.nao_leu.as_ref().map(|_| PASTA_NAO_LIDA.to_string()))
+        .chain(b.nao_leu.as_ref().map(|_| {
+            // com a ciencia fora da pasta, a ordem de cima ja e' dar a mesma resposta de novo
+            match pasta {
+                Some(_) => "Também não deu para ver na pasta se a nota completa chegou.".into(),
+                None => PASTA_NAO_LIDA.to_string(),
+            }
+        }))
         .collect();
     (!partes.is_empty()).then(|| partes.join(" "))
 }
@@ -994,6 +1015,17 @@ mod testes {
         assert!(sem.texto().contains("Nada foi perdido"));
         let rede = DesfechoBusca::da_busca(Err(Erro::Rede("tempo esgotado".into())), 0);
         assert!(matches!(rede, DesfechoBusca::SemResposta { .. }));
+        // a falha de depois das primeiras notas nao as esconde
+        for e in [
+            Erro::Rede("tempo esgotado".into()),
+            Erro::Entrada("notas: nao foi possivel gravar".into()),
+        ] {
+            let d = DesfechoBusca::da_busca(Err(e), 2);
+            assert!(d.texto().contains("2 notas novas"), "{d:?}");
+            assert_ne!(d.titulo(), "Nada foi enviado");
+        }
+        let pasta = DesfechoBusca::da_busca(Err(Erro::Entrada("notas: x".into())), 0);
+        assert_eq!(pasta.titulo(), "A busca não terminou");
         let uso = DesfechoBusca::da_busca(Err(Erro::Uso("informe o CNPJ".into())), 0);
         assert!(matches!(uso, DesfechoBusca::Recusado { .. }));
         assert_eq!(uso.titulo(), "Nada foi enviado");

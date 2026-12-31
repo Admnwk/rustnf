@@ -463,9 +463,19 @@ pub const OUTRO_CONTEUDO: &str = "A SEFAZ já tinha esta chave autorizada com OU
 /// O mesmo, para a nota em qualquer situacao.
 pub const XML_DE_OUTRO: &str = "O XML que está na pasta não é o que a SEFAZ registrou com esta chave: baixe o que vale no portal da SEFAZ com o certificado.";
 
-const SEM_GRAVAR: &str = "O programa não conseguiu gravar o resultado na pasta das notas, e a nota segue nela como pendente: use Retomar.";
+pub(super) const SEM_GRAVAR: &str = "O programa não conseguiu gravar o resultado na pasta das notas, e a nota segue nela como pendente: use Retomar.";
 /// O mesmo na recusa, em que a nota tambem fica quando outra janela ja a tinha retomado.
 const RECUSA_SEM_GRAVAR: &str = "A nota segue pendente na pasta das notas (o programa não conseguiu gravar a recusa, ou outra janela já tinha retomado a nota): use Retomar antes de enviar de novo.";
+
+/// O motivo da denegada e, se a pasta nao gravou a resposta, o que fazer.
+pub(super) fn denegada(motivo: &str, sem_gravar: bool) -> String {
+    let motivo = frase(motivo);
+    if sem_gravar {
+        format!("{motivo} {SEM_GRAVAR}")
+    } else {
+        motivo
+    }
+}
 
 /// O motivo da denegada que a retomada achou, com o aviso do XML que nao e' o dela.
 #[must_use]
@@ -559,7 +569,7 @@ impl DesfechoNfeEmissao {
             }
             Desfecho::Denegada { cstat, motivo, .. } => Self::Denegada {
                 motivo: com_a_outra(com_o_xml_de_outro(
-                    frase(motivo),
+                    denegada(motivo, e.sem_gravar()),
                     e.resultado.outro_conteudo,
                 )),
                 guia: GuiaSefaz::de(cstat, motivo),

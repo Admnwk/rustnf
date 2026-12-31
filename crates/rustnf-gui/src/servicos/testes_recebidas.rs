@@ -242,6 +242,13 @@ fn a_pasta_que_nao_se_le_depois_da_ciencia_manda_abrir_a_lista_de_novo() {
     let mut b = rodar(rustnf_app::nfe::baixar(&ctx, &e.chaves.resumo, true)).unwrap();
     b.completa = false;
     b.nao_leu = Some(rustnf_app::erro::Erro::Entrada("notas: x".into()));
+    // com a ciencia tambem fora da pasta, so' uma ordem: dar a mesma resposta de novo
+    let mut sem_as_duas = b.clone();
+    sem_as_duas.ciencia.as_mut().unwrap().aviso =
+        Some(rustnf_app::notas::ErroNotas::Gravacao.into());
+    let texto = DesfechoBaixa::da_baixa(Ok(sem_as_duas)).texto();
+    assert!(texto.contains("MESMA resposta"), "{texto}");
+    assert!(!texto.contains("sem repetir"), "{texto}");
     let d = DesfechoBaixa::da_baixa(Ok(b));
     assert_eq!(d.titulo(), "A ciência foi registrada");
     assert!(d.mexeu_na_pasta() && !d.pode_tentar());

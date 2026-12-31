@@ -291,6 +291,20 @@ async fn a_faixa_perdida_se_diz_mesmo_que_a_releitura_falhe() {
     assert!(ditas > 0);
 }
 
+/// A rede que cai na releitura segue falha de rede (saida 4), mesmo com a faixa perdida na frase.
+#[tokio::test]
+async fn a_rede_que_cai_depois_da_faixa_perdida_segue_erro_de_rede() {
+    let e = super::recebidas::com_as_faixas(
+        &Erro::Rede("sem resposta".into()),
+        &[rustnf::nfe::sefaz::dfe::FaixaNsu {
+            inicio: rustnf::nfe::sefaz::dfe::Nsu::ler("3").unwrap(),
+            fim: rustnf::nfe::sefaz::dfe::Nsu::ler("899").unwrap(),
+        }],
+    );
+    assert_eq!(e.codigo_saida(), 4, "{e:?}");
+    assert!(e.mensagem().contains("000000000000003"), "{e:?}");
+}
+
 /// A falha ao gravar o NSU que faltava so' manda guardar a hora de cabeca se a pasta nao a tem.
 #[tokio::test]
 async fn a_falha_na_lacuna_nao_diz_que_a_hora_ja_gravada_se_perdeu() {

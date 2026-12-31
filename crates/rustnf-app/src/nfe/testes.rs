@@ -8,6 +8,7 @@ use serde_json::json;
 
 use super::testes_comuns::*;
 use super::{completar_pedido, emitir, Contexto};
+use crate::disco::falha::{self, Defeito};
 use crate::erro::Erro;
 use crate::notas::nfe::Situacao;
 use crate::notas::ErroNotas;
@@ -578,6 +579,35 @@ async fn a_rejeitada_que_a_pasta_nao_grava_diz_que_segue_pendente() {
         c.notas.registro(&e.chave).unwrap().situacao,
         Situacao::Pendente
     );
+}
+
+/// A SEFAZ denegou, e a pasta nao gravou: a resposta manda retomar e nao diz que guardou, na nota comum e na do EPEC.
+#[tokio::test]
+async fn a_denegada_que_a_pasta_nao_gravou_manda_retomar() {
+    let mut sem_gravar = 0;
+    for n in 1..400 {
+        let c = Cenario::novo("nfe-denegada-sem-gravar-na-emissao", vec![]);
+        c.roteiro(vec![(AUT, envio("302", "Uso Denegado", NPROT))]);
+        falha::ligar(Defeito::SoLeitura, n);
+        let r = emitir(&c.ctx(), pedido(), true).await;
+        if falha::desligar().is_none() {
+            break;
+        }
+        let Ok(mut e) = r else { continue };
+        if c.notas.registro(&e.chave).unwrap().situacao == Situacao::Denegada {
+            continue;
+        }
+        sem_gravar += 1;
+        for s in [Situacao::Pendente, Situacao::Epec] {
+            e.situacao = Some(s);
+            let v = e.para_json();
+            let frase = v["frase"].as_str().unwrap();
+            assert!(frase.contains("nao gravou o resultado"), "{n}: {frase}");
+            assert!(frase.contains("retome os pendentes"), "{n}: {frase}");
+            assert_eq!(v["guardada"], json!(false), "{n}: {v}");
+        }
+    }
+    assert!(sem_gravar > 0);
 }
 
 /// A SEFAZ tem a chave com outro conteudo: a nota fica na lista como ela esta la, e o XML daqui nao se entrega como o que vale,
