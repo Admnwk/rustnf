@@ -86,8 +86,8 @@ impl TelaNfseRecebidas {
                     return;
                 }
                 Credencial::Falhou(texto) => {
-                    this.update(cx, |this, cx| {
-                        this.terminar(DesfechoBuscaNfse::Recusado { texto }, trocas, cx);
+                    this.update_in(cx, |this, window, cx| {
+                        this.terminar(DesfechoBuscaNfse::Recusado { texto }, trocas, window, cx);
                     })
                     .ok();
                     return;
@@ -111,18 +111,32 @@ impl TelaNfseRecebidas {
                     texto: "Não foi possível preparar a chamada de rede.".into(),
                 },
             };
-            this.update(cx, |this, cx| this.terminar(resultado, trocas, cx))
-                .ok();
+            this.update_in(cx, |this, window, cx| {
+                this.terminar(resultado, trocas, window, cx);
+            })
+            .ok();
         })
         .detach();
     }
 
     /// A busca terminou: a tela mostra o resultado ate a proxima acao e, se a pasta mudou, le de novo. `trocas`: as da hora em
-    /// que ela saiu; se a empresa mudou depois, a resposta nao e' desta tela, e so' a pasta se le de novo (a pessoa pode ter
-    /// voltado a' empresa da busca).
-    fn terminar(&mut self, d: DesfechoBuscaNfse, trocas: u64, cx: &mut Context<Self>) {
+    /// que ela saiu; se a empresa mudou depois, a resposta nao e' desta tela: ela vai num aviso que diz de quem e' e nao some
+    /// sozinho, e a pasta se le de novo (a pessoa pode ter voltado a' empresa da busca).
+    fn terminar(
+        &mut self,
+        d: DesfechoBuscaNfse,
+        trocas: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.buscando = None;
         if self.trocas != trocas {
+            window.push_notification(
+                Notification::info(d.texto())
+                    .title(format!("Busca da empresa de antes: {}", d.titulo()))
+                    .autohide(false),
+                cx,
+            );
             self.recarregar(cx);
             cx.notify();
             return;

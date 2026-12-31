@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Entity, TestAppContext, WindowHandle};
 use rustnf_app::cofre::{Cofre, CofreEmMemoria};
@@ -348,7 +349,7 @@ fn quem_troca_de_empresa_e_volta_ve_as_notas_da_busca_que_terminou_depois(cx: &m
     assert_eq!(resposta(cx, &c), None);
 }
 
-/// A busca que estava no ar quando a empresa mudou termina calada: a resposta e' da outra.
+/// A busca que estava no ar quando a empresa mudou nao responde na tela da nova: um aviso diz o que houve e de quem e'.
 #[gpui_kit::test]
 fn a_busca_da_empresa_de_antes_nao_responde_na_tela_da_nova(cx: &mut TestAppContext) {
     let c = normal(cx);
@@ -368,6 +369,12 @@ fn a_busca_da_empresa_de_antes_nao_responde_na_tela_da_nova(cx: &mut TestAppCont
         cx.update(|cx| tela.read(cx).buscando.is_none())
     });
     assert_eq!(resposta(cx, &c), None);
+    let avisos = cx
+        .update_window(c.janela.into(), |_, window, cx| {
+            window.notifications(cx).len()
+        })
+        .unwrap();
+    assert_eq!(avisos, 1);
 }
 
 #[gpui_kit::test]
