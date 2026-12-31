@@ -107,6 +107,14 @@ fn somar_lacunas(cursor: &mut Cursor, novas: Vec<FaixaNsu>) {
     cursor.lacunas = juntas;
 }
 
+/// Por que a busca das lacunas parou antes de esvaziar a lista.
+enum Parou {
+    /// As desta rodada acabaram; o resto fica no cursor.
+    Rodada,
+    /// A resposta que nao trouxe o NSU.
+    Resposta(Box<ResultadoDfe>),
+}
+
 fn frase_da_espera(ate: DateTime<Utc>, motivo: MotivoEspera) -> String {
     let hora = hora_de_brasilia(ate);
     match motivo {
@@ -434,7 +442,8 @@ impl<T: Transporte> ClienteSefaz<T> {
 
     /// Le a fila inteira, lote a lote, ate ela acabar (ou `max_lotes`), e fecha as lacunas por `consNSU`. A CADA lote (e a
     /// cada `consNSU`) chama `gravar(documentos, cursor_novo)`: grave os dois na MESMA transacao; erro em `gravar` para o
-    /// laco sem avancar. O 656 tambem passa por `gravar` (sem documentos), para a espera ficar gravada.
+    /// laco sem avancar. O 656, da distribuicao ou de um `consNSU`, tambem passa por `gravar` (sem documentos), para a espera
+    /// ficar gravada, e e' o desfecho devolvido.
     ///
     /// Devolve o resultado do ultimo lote, com TODOS os documentos lidos, TODAS as faixas irrecuperaveis (de todos os
     /// lotes) e o cursor final.
@@ -472,7 +481,7 @@ impl<T: Transporte> ClienteSefaz<T> {
                 r.desfecho,
                 DesfechoDfe::Parcial | DesfechoDfe::EmDia | DesfechoDfe::Aguarde { .. }
             ) {
-                let falha = self
+                let parou = self
                     .fechar_lacunas(
                         documento,
                         &mut cur,
@@ -482,8 +491,23 @@ impl<T: Transporte> ClienteSefaz<T> {
                     )
                     .await
                     .map_err(|e| com_as_faixas(e, &irrecuperaveis))?;
-                if let Some(f) = falha {
-                    r.detalhe = format!("{} | lacuna: {f}", r.detalhe);
+                match parou {
+                    None => {}
+                    Some(Parou::Rodada) => {
+                        r.detalhe = format!(
+                            "{} | lacuna: {LACUNAS_POR_RODADA} NSU buscados nesta rodada; o resto fica no cursor",
+                            r.detalhe
+                        );
+                    }
+                    // o bloqueio vale para toda consulta: e' ele o fim desta chamada, e nao o lote de antes
+                    Some(Parou::Resposta(b))
+                        if matches!(b.desfecho, DesfechoDfe::ConsumoIndevido { .. }) =>
+                    {
+                        r = *b;
+                    }
+                    Some(Parou::Resposta(b)) => {
+                        r.detalhe = format!("{} | lacuna: {}", r.detalhe, b.frase);
+                    }
                 }
             }
             if r.desfecho != DesfechoDfe::Parcial || lotes >= max_lotes {
@@ -504,7 +528,7 @@ impl<T: Transporte> ClienteSefaz<T> {
     }
 
     /// Busca por `consNSU` as lacunas do cursor (ate [`LACUNAS_POR_RODADA`] por chamada de `sincronizar`). Devolve o
-    /// motivo, em palavras, se parou antes de esvaziar a lista.
+    /// motivo, se parou antes de esvaziar a lista.
     async fn fechar_lacunas<E>(
         &self,
         documento: &str,
@@ -512,17 +536,20 @@ impl<T: Transporte> ClienteSefaz<T> {
         todos: &mut Vec<Doc>,
         gravar: &mut impl FnMut(&[Doc], &Cursor) -> Result<(), E>,
         buscadas: &mut usize,
-    ) -> Result<Option<String>, ErroSincronizacao<E>> {
+    ) -> Result<Option<Parou>, ErroSincronizacao<E>> {
         while let Some(nsu) = cur.proxima_lacuna() {
             if *buscadas >= LACUNAS_POR_RODADA {
-                return Ok(Some(format!(
-                    "{LACUNAS_POR_RODADA} NSU buscados nesta rodada; o resto fica no cursor"
-                )));
+                return Ok(Some(Parou::Rodada));
             }
             *buscadas += 1;
             let mut r = self.distribuir_nsu(documento, cur, nsu).await?;
             if !r.ok() {
-                return Ok(Some(r.frase));
+                if matches!(r.desfecho, DesfechoDfe::ConsumoIndevido { .. }) {
+                    // sem a espera gravada, a proxima chamada bateria no bloqueio e o renovaria
+                    gravar(&[], &r.cursor).map_err(ErroSincronizacao::Gravar)?;
+                    *cur = r.cursor.clone();
+                }
+                return Ok(Some(Parou::Resposta(Box::new(r))));
             }
             gravar(&r.documentos, &r.cursor).map_err(ErroSincronizacao::Gravar)?;
             *cur = r.cursor.clone();

@@ -335,7 +335,7 @@ pub enum DesfechoBaixa {
 }
 
 /// A resposta registrada que a pasta nao gravou.
-const RESPOSTA_FORA_DA_PASTA: &str = "A SEFAZ registrou a resposta, mas a pasta de notas não pôde ser atualizada. Não repita o pedido: a lista ainda mostra a situação de antes.";
+const RESPOSTA_FORA_DA_PASTA: &str = "A SEFAZ registrou a resposta, e ela vale, mas a pasta de notas não pôde ser atualizada, e a lista ainda mostra a situação de antes. Quando a pasta voltar, dê a MESMA resposta de novo: a SEFAZ não registra outra, e a lista se acerta se ela devolver a registrada.";
 
 /// O que falhou depois da ciencia registrada: a pasta que nao a gravou e a busca da nota completa.
 fn aviso_da_baixa(b: &Baixada) -> Option<String> {
@@ -707,7 +707,7 @@ mod testes {
         ] {
             let t = depois_da_ciencia(&d, Some(RESPOSTA_FORA_DA_PASTA), false);
             assert!(
-                t.contains("Não repita") && t.contains("foi registrada"),
+                t.contains("MESMA resposta") && t.contains("foi registrada"),
                 "{t}"
             );
             let so_resumo = matches!(d, DesfechoDfe::Localizado);
@@ -719,7 +719,7 @@ mod testes {
             aviso: Some(RESPOSTA_FORA_DA_PASTA.into()),
         }
         .texto();
-        assert!(t.contains("Não repita"), "{t}");
+        assert!(t.contains("MESMA resposta"), "{t}");
     }
 
     /// A ciencia que saiu e nao teve resposta segue em aberto ate' a SEFAZ dizer algo dela; a consulta que falhou antes, nao.

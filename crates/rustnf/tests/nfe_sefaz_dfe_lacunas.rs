@@ -436,6 +436,56 @@ async fn erro_ao_gravar_depois_de_faixa_perdida_leva_a_faixa() {
 }
 
 #[tokio::test]
+async fn o_656_da_busca_de_uma_lacuna_grava_a_espera_e_e_o_desfecho() {
+    let (_, chave) = nfe(14, 2);
+    // o lote pula o 12, e o consNSU dele bate no limite de consultas: com mais na fila ou com ela em dia
+    for max in [40, 13] {
+        let docs = [resumo_no(11, &chave), resumo_no(13, &chave)];
+        let f = Gravador::novo(vec![
+            (DIST, lote(13, max, &docs)),
+            (
+                DIST,
+                ok_dist(&ret_dist("656", "Rejeicao: Consumo Indevido", 0, 0, &[])),
+            ),
+        ]);
+        let (c, _) = cliente_dist(f.clone());
+        let mut gravado = Cursor::novo();
+        let r = c
+            .sincronizar(
+                CNPJ,
+                &cursor_em(10),
+                |_: &[Doc], cur: &Cursor| -> Result<(), String> {
+                    gravado = cur.clone();
+                    Ok(())
+                },
+                20,
+            )
+            .await
+            .unwrap();
+        assert!(matches!(r.desfecho, DesfechoDfe::ConsumoIndevido { .. }));
+        assert_eq!(r.documentos.len(), 2, "o lote de antes nao se perde");
+        assert_eq!(gravado, r.cursor);
+        assert_eq!(
+            gravado.espera.unwrap().motivo,
+            MotivoEspera::ConsumoIndevido
+        );
+        assert_eq!(gravado.lacunas, vec![faixa(12, 12)]);
+        // com o cursor gravado, nada mais sai antes da hora
+        let de_novo = c
+            .sincronizar(
+                CNPJ,
+                &gravado,
+                |_: &[Doc], _: &Cursor| Ok::<(), String>(()),
+                20,
+            )
+            .await
+            .unwrap();
+        assert!(matches!(de_novo.desfecho, DesfechoDfe::Aguarde { .. }));
+        assert_eq!(f.chamadas().len(), 2);
+    }
+}
+
+#[tokio::test]
 async fn o_656_no_meio_do_laco_grava_a_espera_sem_documentos_e_para() {
     let (_, chave) = nfe(13, 2);
     let f = Gravador::novo(vec![

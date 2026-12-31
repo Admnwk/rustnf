@@ -617,6 +617,10 @@ fn conferir_a_substituida<T: Transporte>(
     let notas = ctx.pasta()?;
     let nota = match notas.registro(chave) {
         Ok(r) => r,
+        // o indice que nao se le nao diz que a nota nao esta nele
+        Err(e) if !matches!(e, ErroNotas::NaoEncontrada | ErroNotas::ChaveInvalida) => {
+            return Err(e.into())
+        }
         Err(_) => {
             return Err(recusa(format!(
                 "a chave {chave} nao e' de uma NF-e (55) desta pasta de notas: so' se substitui nota pendente que esta nela"

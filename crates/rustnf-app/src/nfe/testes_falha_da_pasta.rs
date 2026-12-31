@@ -19,15 +19,17 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use rustnf::nfe::sefaz::evento::TipoEntrega;
 use rustnf::nfe::sefaz::ClienteSefaz;
 use serde_json::{json, Value};
 
 use super::testes_com_estado::{Base, Falha, Simulada, DEFEITO};
-use super::testes_comuns::{agora, config, pedido, HOM};
+use super::testes_comuns::{agora, config, entre, pedido, HOM};
+use super::testes_falha_recebidas as recebidas;
 use super::testes_sequencias::{a1, em_epec, instante, rodar};
 use super::{
-    cancelar, config_sefaz, consultar, corrigir, emitir, epec, epec_substituindo, inutilizar,
-    retomar, Contexto,
+    cancelar, cancelar_entrega, comprovar_entrega, config_sefaz, consultar, corrigir, emitir, epec,
+    epec_substituindo, inutilizar, retomar, Contexto, DadosComprovante,
 };
 use crate::config::Config;
 use crate::disco::falha::{self, Defeito, Fim};
@@ -43,25 +45,25 @@ const JUSTIFICATIVA: &str = "Justificativa do ensaio com mais de quinze letras";
 const LIMITE: usize = 2000;
 
 /// Uma empresa em homologacao, com a pasta de notas e os clientes dos dois modelos.
-struct Loja {
+pub(super) struct Loja {
     pasta: PastaTemporaria,
-    notas: [NotasNfe; 2],
-    lados: Vec<(Config, ClienteSefaz<Simulada>)>,
-    sefaz: Simulada,
+    pub(super) notas: [NotasNfe; 2],
+    pub(super) lados: Vec<(Config, ClienteSefaz<Simulada>)>,
+    pub(super) sefaz: Simulada,
     relogio: Arc<AtomicI64>,
-    /// A nota que ja estava na pasta antes da operacao.
-    de_antes: String,
+    /// A nota que ja existia antes da operacao: a da pasta ou, sem ela, a que o fornecedor emitiu.
+    pub(super) de_antes: String,
 }
 
 /// A resposta como quem pediu a ve: o JSON e o texto inteiro.
 #[derive(Debug, Clone)]
-struct Resposta {
-    json: Value,
+pub(super) struct Resposta {
+    pub(super) json: Value,
     texto: String,
 }
 
 impl Resposta {
-    fn de(json: Value, erro: Option<Erro>) -> Self {
+    pub(super) fn de(json: Value, erro: Option<Erro>) -> Self {
         // CALADO-OK: sem erro, a resposta e' so' o JSON
         let texto = format!("{json} {}", erro.map(|e| e.to_string()).unwrap_or_default());
         Self { json, texto }
@@ -74,7 +76,7 @@ impl Resposta {
     }
 }
 
-type Feito = Result<Resposta, Erro>;
+pub(super) type Feito = Result<Resposta, Erro>;
 
 /// Os clientes da NF-e e da NFC-e.
 fn lados(
@@ -187,8 +189,9 @@ impl Loja {
         let pasta = PastaTemporaria::nova("falha-da-pasta");
         let raiz = pasta.caminho().join("notas");
         let sefaz = Simulada::nova(1);
-        sefaz.base().saudavel = true;
         let relogio = Arc::new(AtomicI64::new(agora().timestamp()));
+        sefaz.base().saudavel = true;
+        sefaz.base().nacional.relogio = Arc::clone(&relogio);
         let c = config(&pasta);
         let notas = [
             NotasNfe::abrir(&raiz).unwrap(),
@@ -208,13 +211,13 @@ impl Loja {
         }
     }
 
-    fn ctx(&self, m: usize) -> Contexto<'_, Simulada> {
+    pub(super) fn ctx(&self, m: usize) -> Contexto<'_, Simulada> {
         let (config, cliente) = &self.lados[m];
         Contexto::novo(cliente, a1(), config, Some(&self.notas[m]))
             .com_agora(instante(&self.relogio))
     }
 
-    fn passar(&self, segundos: i64) {
+    pub(super) fn passar(&self, segundos: i64) {
         self.relogio.fetch_add(segundos, Ordering::Relaxed);
         self.sefaz.base().sincronizar(false);
     }
@@ -228,6 +231,18 @@ impl Loja {
 
     /// A venda com a chave de idempotencia, como a janela, a API e o MCP mandam.
     fn vender(&self, valor: &str, defeito: bool, por: Por) -> Feito {
+        self.enviar(&format!("venda-{valor}"), Self::venda(valor, defeito), por)
+    }
+
+    /// O pedido de antes, sem o defeito e com o numero da nota que a SEFAZ recusou.
+    fn corrigir_a_recusada(&self, defeito: bool, por: Por) -> Feito {
+        let mut p = Self::venda("44.00", defeito);
+        p["serie"] = json!(self.de_antes[22..25].trim_start_matches('0'));
+        p["numero"] = json!(self.de_antes[25..34].parse::<u64>().unwrap());
+        self.enviar(&format!("correcao-{defeito}"), p, por)
+    }
+
+    fn venda(valor: &str, defeito: bool) -> Value {
         let mut p = pedido();
         p.as_object_mut().unwrap().remove("emissao");
         p["itens"][0]["quantidade"] = json!("1");
@@ -236,22 +251,25 @@ impl Loja {
         if defeito {
             p["inf_cpl"] = json!(DEFEITO);
         }
+        p
+    }
+
+    fn enviar(&self, chave: &str, mut p: Value, por: Por) -> Feito {
         let raiz = self.pasta.caminho().join("notas");
-        let chave = format!("venda-{valor}");
         let corpo = p.clone();
         rodar(async {
             match por {
                 Por::Nota => {
                     let ctx = self.ctx(0);
                     let t = emitir(&ctx, p, true);
-                    com_chave(Some(&raiz), Some(&chave), "emitir_nfe", &corpo, t)
+                    com_chave(Some(&raiz), Some(chave), "emitir_nfe", &corpo, t)
                         .await
                         .map(|e| Resposta::de(e.para_json(), e.erro()))
                 }
                 Por::Epec => {
                     let ctx = self.ctx(0);
                     let t = epec(&ctx, em_epec(p), true);
-                    com_chave(Some(&raiz), Some(&chave), "epec_nfe", &corpo, t)
+                    com_chave(Some(&raiz), Some(chave), "epec_nfe", &corpo, t)
                         .await
                         .map(|e| Resposta::de(e.para_json(), e.erro()))
                 }
@@ -259,7 +277,7 @@ impl Loja {
                     p.as_object_mut().unwrap().remove("dest");
                     let ctx = self.ctx(1);
                     let t = nfce::emitir(&ctx, p, true, modo);
-                    com_chave(Some(&raiz), Some(&chave), "emitir_nfce", &corpo, t)
+                    com_chave(Some(&raiz), Some(chave), "emitir_nfce", &corpo, t)
                         .await
                         .map(|e| Resposta::de(e.para_json(), e.erro()))
                 }
@@ -290,7 +308,7 @@ impl Loja {
     }
 
     /// A SEFAZ recebe o proximo pedido e a resposta dela se perde.
-    fn perder_a_resposta(&self) {
+    pub(super) fn perder_a_resposta(&self) {
         let mut b = self.sefaz.base();
         // o envio e a consulta que a biblioteca faz em seguida
         b.a_seguir = [Falha::RespostaPerdida, Falha::PedidoPerdido].into();
@@ -304,7 +322,7 @@ impl Loja {
         self.sefaz.base().a_seguir = [Falha::PedidoPerdido; 10].into();
     }
 
-    fn rede_boa(&self) {
+    pub(super) fn rede_boa(&self) {
         self.sefaz.base().a_seguir.clear();
     }
 }
@@ -317,12 +335,12 @@ enum Por {
 }
 
 /// Uma operacao: o que vem antes dela, com tudo funcionando, e ela.
-struct Operacao {
-    nome: &'static str,
-    antes: fn(&Loja),
-    fazer: fn(&Loja) -> Feito,
+pub(super) struct Operacao {
+    pub(super) nome: &'static str,
+    pub(super) antes: fn(&Loja),
+    pub(super) fazer: fn(&Loja) -> Feito,
     /// A venda que a operacao emite: repetida com a mesma chave depois da falha.
-    repete: bool,
+    pub(super) repete: bool,
 }
 
 fn vendida(l: &Loja) {
@@ -331,6 +349,33 @@ fn vendida(l: &Loja) {
 }
 
 const NADA: fn(&Loja) = |_| {};
+
+/// A nota que nao troca de numero e que a SEFAZ recusou na transmissao.
+fn recusada(l: &Loja, por: Por) {
+    l.vender("44.00", true, por).unwrap();
+    l.passar(600);
+    l.retomar().unwrap();
+    assert!(l.registros()[0].corrigivel());
+}
+
+fn comprovar(l: &Loja, chave: &str) -> Feito {
+    let d = DadosComprovante {
+        entregue_em: instante(&l.relogio).fixed_offset(),
+        documento_recebedor: "123456789",
+        nome_recebedor: "Maria da Conceicao",
+        imagem: b"assinatura do recebedor",
+        posicao: None,
+    };
+    rodar(comprovar_entrega(&l.ctx(0), chave, &d, None))
+        .unwrap()
+        .map(|r| Resposta::de(r.para_json(), r.erro()))
+}
+
+fn comprovada(l: &Loja) {
+    vendida(l);
+    let r = comprovar(l, &l.registros()[0].chave).unwrap();
+    assert_eq!(r.guardou(), Some(true), "{r:?}");
+}
 
 fn operacoes() -> Vec<Operacao> {
     vec![
@@ -460,6 +505,68 @@ fn operacoes() -> Vec<Operacao> {
             repete: true,
         },
         Operacao {
+            nome: "corrigir a do EPEC que a SEFAZ recusou",
+            antes: |l| recusada(l, Por::Epec),
+            fazer: |l| l.corrigir_a_recusada(false, Por::Nota),
+            repete: true,
+        },
+        Operacao {
+            nome: "corrigir a do EPEC e a SEFAZ recusar de novo",
+            antes: |l| recusada(l, Por::Epec),
+            fazer: |l| l.corrigir_a_recusada(true, Por::Nota),
+            repete: false,
+        },
+        Operacao {
+            nome: "corrigir a NFC-e off-line e a SEFAZ recusar de novo",
+            antes: |l| recusada(l, Por::Cupom(Modo::Offline)),
+            fazer: |l| l.corrigir_a_recusada(true, Por::Cupom(Modo::Normal)),
+            repete: false,
+        },
+        Operacao {
+            nome: "transmitir a do EPEC que a SEFAZ recusa",
+            antes: |l| {
+                l.vender("44.00", true, Por::Epec).unwrap();
+                l.passar(600);
+            },
+            fazer: Loja::retomar,
+            repete: false,
+        },
+        Operacao {
+            nome: "corrigir a NFC-e off-line que a SEFAZ recusou",
+            antes: |l| recusada(l, Por::Cupom(Modo::Offline)),
+            fazer: |l| l.corrigir_a_recusada(false, Por::Cupom(Modo::Normal)),
+            repete: true,
+        },
+        Operacao {
+            nome: "comprovar a entrega",
+            antes: vendida,
+            fazer: |l| comprovar(l, &l.de_antes),
+            repete: false,
+        },
+        Operacao {
+            nome: "comprovar de novo a que ficou sem resposta",
+            antes: |l| {
+                vendida(l);
+                l.perder_a_resposta();
+                comprovar(l, &l.registros()[0].chave).unwrap();
+                l.rede_boa();
+                l.passar(60);
+            },
+            fazer: |l| comprovar(l, &l.de_antes),
+            repete: false,
+        },
+        Operacao {
+            nome: "cancelar o comprovante",
+            antes: comprovada,
+            fazer: |l| {
+                let tipo = TipoEntrega::Comprovante;
+                rodar(cancelar_entrega(&l.ctx(0), &l.de_antes, tipo, None, None))
+                    .unwrap()
+                    .map(|r| Resposta::de(r.para_json(), r.erro()))
+            },
+            repete: false,
+        },
+        Operacao {
             nome: "transmitir a NFC-e off-line",
             antes: |l| {
                 l.vender("31.80", false, Por::Cupom(Modo::Offline)).unwrap();
@@ -498,7 +605,10 @@ fn ensaiar(
     (defeito, n): (Defeito, usize),
     curados: &mut BTreeMap<String, Result<(), String>>,
 ) -> (Option<usize>, Result<(), Achado>) {
-    let antes = l.sefaz.base().quantos_protocolos();
+    let (antes, espera) = {
+        let b = l.sefaz.base();
+        (b.quantos_protocolos(), b.nacional.espera())
+    };
     falha::ligar(defeito, n);
     let feito = catch_unwind(AssertUnwindSafe(|| (op.fazer)(l)));
     let (parou, onde) = falha::desligar().unzip();
@@ -512,13 +622,15 @@ fn ensaiar(
         Some(Ok(r)) => r.texto.clone(),
         Some(Err(e)) => format!("ERRO {e:?}: {e}"),
     };
-    let achado = conferir(l, antes, resposta.as_ref(), &texto).and_then(|()| {
-        curados
-            .entry(l.estado())
-            .or_insert_with(|| curar(l, op))
-            .clone()
-            .map_err(|e| format!("4. {e}"))
-    });
+    let achado = conferir(l, antes, resposta.as_ref(), &texto)
+        .and_then(|()| recebidas::conferir(l, espera, resposta.as_ref(), &texto))
+        .and_then(|()| {
+            curados
+                .entry(l.estado())
+                .or_insert_with(|| curar(l, op).and_then(|()| recebidas::curar(l)))
+                .clone()
+                .map_err(|e| format!("4. {e}"))
+        });
     let achado = achado.map_err(|falha| {
         let onde = onde.as_deref().unwrap_or("sem falha");
         let exemplo = format!("{defeito:?} na chamada {n} ({onde})\n    {texto}");
@@ -574,6 +686,10 @@ fn o_que_guardou(l: &Loja, r: &Resposta) -> Result<(), String> {
             ))
         };
     };
+    if l.sefaz.base().nacional.e_recebida(chave) {
+        // quem confere a recebida e' o ensaio dela
+        return Ok(());
+    }
     let na_pasta = l.registros().into_iter().find(|n| n.chave == chave);
     let situacao = na_pasta.as_ref().map(|n| n.situacao.texto());
     if let Some(dita) = r.json["situacao"].as_str() {
@@ -582,6 +698,14 @@ fn o_que_guardou(l: &Loja, r: &Resposta) -> Result<(), String> {
                 "a resposta diz que a nota esta {dita}, e na pasta: {situacao:?}"
             ));
         }
+    }
+    if r.json["status"] == "rejeitada"
+        && (na_pasta.as_ref()).is_some_and(|n| !n.corrigivel())
+        && !r.texto.contains("retome os pendentes antes")
+    {
+        return Err(
+            "a pasta nao gravou a recusa, e a resposta nao manda retomar antes de corrigir".into(),
+        );
     }
     if !guardou {
         return Ok(());
@@ -603,7 +727,7 @@ fn o_que_guardou(l: &Loja, r: &Resposta) -> Result<(), String> {
 fn diferencas(l: &Loja) -> Result<(), String> {
     let pasta = l.registros();
     let b = l.sefaz.base();
-    for ((_, chave), n) in &b.notas {
+    for ((_, chave), n) in (b.notas.iter()).filter(|((_, c), _)| !b.nacional.e_recebida(c)) {
         let Some(r) = pasta.iter().find(|r| r.chave == *chave) else {
             return Err("a nota esta na SEFAZ e nao na pasta".into());
         };
@@ -618,6 +742,14 @@ fn diferencas(l: &Loja) -> Result<(), String> {
                 devia.texto(),
                 r.situacao.texto()
             ));
+        }
+        for e in &n.eventos {
+            let ret = &e[e.find("<retEvento").unwrap()..];
+            let tipo = entre(ret, "<tpEvento>", "</tpEvento>");
+            let protocolo = entre(ret, "<nProt>", "</nProt>");
+            if !(r.eventos.iter()).any(|g| g.tipo == tipo && g.protocolo == protocolo) {
+                return Err(format!("o evento {tipo} esta na SEFAZ e nao na pasta"));
+            }
         }
     }
     for r in &pasta {
@@ -654,6 +786,11 @@ fn curar(l: &Loja, op: &Operacao) -> Result<(), String> {
                     // CALADO-OK: idem, a conferencia de depois julga
                     let _ = rodar(inutilizar(&l.ctx(0), None, n, n, JUSTIFICATIVA)).unwrap();
                 }
+                _ if r.corrigivel() && r.chave == l.de_antes => {
+                    let por = [Por::Nota, Por::Cupom(Modo::Normal)][m];
+                    // CALADO-OK: idem
+                    let _ = l.corrigir_a_recusada(false, por);
+                }
                 _ => {}
             }
         }
@@ -684,12 +821,12 @@ struct Exemplo {
 }
 
 /// Cada operacao, com cada defeito, falhando em cada chamada.
-fn percorrer(resto: usize) {
+fn percorrer(operacoes: Vec<Operacao>, resto: usize) {
     let mut achados: BTreeMap<String, Exemplo> = BTreeMap::new();
     let mut rodadas = 0;
     // CALADO-OK: sem a variavel, rodam todas as operacoes
     let so = std::env::var("RUSTNF_OPERACAO").ok();
-    for (_, op) in operacoes().into_iter().enumerate().filter(|(i, op)| {
+    for (_, op) in operacoes.into_iter().enumerate().filter(|(i, op)| {
         i % 2 == resto
             && so
                 .as_deref()
@@ -698,8 +835,9 @@ fn percorrer(resto: usize) {
         let (inicio, de_antes) = (std::time::Instant::now(), rodadas);
         let mut l = Loja::nova();
         (op.antes)(&l);
-        if let Some(r) = l.registros().first() {
-            l.de_antes.clone_from(&r.chave);
+        let emitida = l.registros().first().map(|r| r.chave.clone());
+        if let Some(c) = emitida.or_else(|| recebidas::primeira(&l.sefaz.base())) {
+            l.de_antes = c;
         }
         let retrato = l.retrato();
         let mut curados = BTreeMap::new();
@@ -757,11 +895,13 @@ fn percorrer(resto: usize) {
 /// O que cada leitura responde com o arquivo preso ou com a pasta fora do lugar.
 #[test]
 fn o_que_nao_se_le_nao_conta_como_ausente() {
-    let l = Loja::nova();
+    let mut l = Loja::nova();
     vendida(&l);
     let chave = l.registros()[0].chave.clone();
     let recebidas = l.notas[0].recebidas().unwrap();
     assert!(recebidas.cursor("homologacao", "11222333000181").is_ok());
+    let gravado = || recebidas.cursor_gravado_em("homologacao", "11222333000181");
+    assert_eq!(gravado().unwrap(), None);
     std::fs::rename(
         l.notas[0].pasta().join("recebidas"),
         l.pasta.caminho().join("fora"),
@@ -769,6 +909,7 @@ fn o_que_nao_se_le_nao_conta_como_ausente() {
     .unwrap();
     // recomecar do zero e' o caminho do bloqueio por consumo indevido
     assert!(recebidas.cursor("homologacao", "11222333000181").is_err());
+    assert!(gravado().is_err(), "a tela diria que nunca buscou");
 
     // a assinada estragada nao esconde o `nfeProc` bom
     let r = l.registros().remove(0);
@@ -798,6 +939,9 @@ fn o_que_nao_se_le_nao_conta_como_ausente() {
     let indice = l.notas[0].pasta().join("indice.json");
     let bom = std::fs::read(&indice).unwrap();
     std::fs::write(&indice, "{").unwrap();
+    l.de_antes.clone_from(&chave);
+    let e = substituir(&l).unwrap_err().to_string();
+    assert!(!e.contains("nao e' de uma NF-e"), "{e}");
     let ctx = l.ctx(0);
     let recusas = [
         rodar(consultar(&ctx, &chave)).unwrap().err(),
@@ -921,10 +1065,20 @@ fn a_leitura_que_falha_em_cada_ponto_e_erro_e_nunca_um_resultado_menor() {
 
 #[test]
 fn a_pasta_que_falha_em_cada_ponto_nao_mente_nem_perde_a_nota_operacoes_pares() {
-    percorrer(0);
+    percorrer(operacoes(), 0);
 }
 
 #[test]
 fn a_pasta_que_falha_em_cada_ponto_nao_mente_nem_perde_a_nota_operacoes_impares() {
-    percorrer(1);
+    percorrer(operacoes(), 1);
+}
+
+#[test]
+fn a_pasta_que_falha_em_cada_ponto_nao_mente_nem_perde_a_recebida_operacoes_pares() {
+    percorrer(recebidas::operacoes(), 0);
+}
+
+#[test]
+fn a_pasta_que_falha_em_cada_ponto_nao_mente_nem_perde_a_recebida_operacoes_impares() {
+    percorrer(recebidas::operacoes(), 1);
 }

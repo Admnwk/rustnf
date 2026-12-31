@@ -45,6 +45,8 @@ pub struct Emitida {
     pub situacao: Option<Situacao>,
     /// A nota e' a de um EPEC, corrigida, e a que ela substituiu pede uma providencia.
     pub duas_notas: Option<DuasNotas>,
+    /// A SEFAZ recusou, e a pasta de notas nao gravou a recusa: a nota se retoma antes de se corrigir.
+    pub recusa_nao_gravada: bool,
 }
 
 impl Emitida {
@@ -74,15 +76,16 @@ impl Emitida {
             && matches!(self.situacao, Some(Situacao::Pendente | Situacao::Epec))
     }
 
-    /// A SEFAZ recusou, e a nota comum, que sairia da pasta, segue pendente nela: a pasta nao gravou a recusa, ou outra janela
-    /// ja a tinha retomado (daqui nao se distingue, e o caminho e' o mesmo: Retomar). A off-line fica mesmo.
+    /// A SEFAZ recusou, e a pasta nao gravou a recusa ou outra janela ja tinha retomado a nota (daqui nao se distingue, e o
+    /// caminho e' o mesmo: Retomar). A nota comum sairia da pasta; a off-line e a do EPEC ficam, e so' se corrigem com a recusa
+    /// anotada.
     #[must_use]
     pub fn recusa_sem_gravar(&self) -> bool {
         // com o numero de outra nota (539), a off-line tambem sairia
         let off_line = self.chave.as_bytes().get(34) == Some(&b'9');
         let sairia = matches!(self.resultado.desfecho, Desfecho::NumeroJaUsado { .. })
             || (matches!(self.resultado.desfecho, Desfecho::Rejeitada { .. }) && !off_line);
-        sairia && self.situacao == Some(Situacao::Pendente)
+        self.recusa_nao_gravada || (sairia && self.situacao == Some(Situacao::Pendente))
     }
 
     fn frase_da_nota(&self) -> String {
@@ -524,7 +527,15 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
     // a SEFAZ ja respondeu: a pasta que nao grava nao apaga o que ela disse. A nota segue pendente, e a retomada a acerta
     let (ficou, gravou) = match aplicar_e_ler(notas, &registro, &resultado, true) {
         Ok(ficou) => (ficou, true),
-        Err(_) => (Some(registro.clone()), false),
+        // a corrigida toma o lugar da recusada com a situacao dela: a do EPEC segue em EPEC
+        Err(_) => {
+            let situacao = corrige.map_or(registro.situacao, |c| c.registro.situacao);
+            let segue = Registro {
+                situacao,
+                ..registro.clone()
+            };
+            (Some(segue), false)
+        }
     };
     let situacao = ficou.as_ref().map(|n| n.situacao);
     let recusada = matches!(
@@ -570,6 +581,7 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
         desconhecidos: p.desconhecidos,
         situacao,
         duas_notas,
+        recusa_nao_gravada: recusada && !gravou,
     })
 }
 

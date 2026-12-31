@@ -514,7 +514,7 @@ async fn a_ciencia_registrada_nao_se_esconde_na_falha_de_depois() {
     let j = b.para_json();
     let frase = j["frase"].as_str().unwrap();
     assert!(
-        frase.contains("NAO repita") && frase.contains("10:00"),
+        frase.contains("MESMA manifestacao") && frase.contains("10:00"),
         "{frase}"
     );
     assert_eq!(b.erro().unwrap().codigo_saida(), 3);
@@ -530,7 +530,7 @@ async fn a_ciencia_registrada_nao_se_esconde_na_falha_de_depois() {
     ]);
     let b = baixar(&c.ctx(), &chave, true).await.unwrap();
     assert!(
-        b.frase.contains("proxima sincronizacao") && b.frase.contains("NAO repita"),
+        b.frase.contains("proxima sincronizacao") && b.frase.contains("MESMA manifestacao"),
         "{}",
         b.frase
     );
@@ -550,7 +550,7 @@ async fn a_ciencia_registrada_nao_se_esconde_na_falha_de_depois() {
     assert_eq!(j["status"], "registrado");
     let aviso = j["aviso"].as_str().unwrap();
     assert!(
-        aviso.contains("NAO repita")
+        aviso.contains("MESMA manifestacao")
             && aviso.contains("Motivo: nao foi possivel gravar na pasta de notas"),
         "{aviso}"
     );

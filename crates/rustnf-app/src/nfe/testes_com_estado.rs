@@ -13,7 +13,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use async_trait::async_trait;
 use rustnf::nfe::sefaz::{FalhaRede, Transporte};
 
+use super::testes_ambiente_nacional::Nacional;
 use super::testes_comuns::{entre, soap, AUT, CON, EVT, INU, NS, STA};
+use super::testes_dfe::{no_envelope, DIST};
 
 /// O texto que o pedido defeituoso leva: a SEFAZ o recusa sempre, ate' alguem corrigir o pedido.
 pub(super) const DEFEITO: &str = "PEDIDO COM DEFEITO";
@@ -55,7 +57,7 @@ pub(super) struct NotaNaSefaz {
     /// A NF-e assinada que ela recebeu.
     pub(super) xml: String,
     protocolo: String,
-    eventos: Vec<String>,
+    pub(super) eventos: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -86,6 +88,8 @@ pub(super) struct Base {
     sorteio: Sorteio,
     protocolo: u64,
     pub(super) diario: Vec<String>,
+    /// Os documentos de que a empresa e' a destinataria.
+    pub(super) nacional: Nacional,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,6 +136,22 @@ impl Base {
         self.protocolo
     }
 
+    /// Uma nota de outro emitente contra a empresa: a SEFAZ a autorizou e o resumo entra na fila do Ambiente Nacional.
+    pub(super) fn receber(&mut self, proc: &str, chave: &str) {
+        let protocolo = entre(proc, "<nProt>", "</nProt>").to_string();
+        self.notas.insert(
+            ("2".into(), chave.into()),
+            NotaNaSefaz {
+                valor: entre(proc, "<vNF>", "</vNF>").to_string(),
+                cancelada: false,
+                xml: elemento(proc, "NFe").to_string(),
+                protocolo,
+                eventos: Vec::new(),
+            },
+        );
+        self.nacional.receber(proc, chave);
+    }
+
     /// O que ela tem registrado, para comparar um estado com outro.
     pub(super) fn resumo(&self) -> String {
         let notas: Vec<_> = (self.notas.iter())
@@ -139,8 +159,10 @@ impl Base {
             .collect();
         let epecs: Vec<_> = self.epecs.iter().map(|((_, c), e)| (c, e.na_uf)).collect();
         format!(
-            "{notas:?} {epecs:?} {:?} {:?}",
-            self.inutilizados, self.indevidas
+            "{notas:?} {epecs:?} {:?} {:?} {}",
+            self.inutilizados,
+            self.indevidas,
+            self.nacional.resumo()
         )
     }
 
@@ -179,6 +201,11 @@ impl Base {
             CON => self.consultar(corpo),
             EVT => self.registrar_evento(corpo),
             INU => self.inutilizar(corpo),
+            DIST => {
+                let (ret, indevida) = self.nacional.distribuir(corpo);
+                self.indevidas.extend(indevida);
+                ret
+            }
             _ => cabecalho("retConsStatServ", corpo, "107", "Servico em Operacao", ""),
         }
     }
@@ -365,6 +392,7 @@ impl Base {
                 if let Some(n) = self.notas.get_mut(&id) {
                     n.cancelada |= tipo == "110111";
                     n.eventos.push(proc_evento(&evento, &r));
+                    self.nacional.manifestada(&chave, &tipo);
                 }
                 r
             }
@@ -453,7 +481,10 @@ impl Base {
     /// As chaves das notas que valem (autorizadas, nao canceladas), por `(tpAmb, modelo, valor)`: a venda.
     pub(super) fn por_venda(&self) -> BTreeMap<(String, String, String), BTreeSet<String>> {
         let mut v: BTreeMap<_, BTreeSet<String>> = BTreeMap::new();
-        for ((amb, chave), n) in self.notas.iter().filter(|(_, n)| !n.cancelada) {
+        // as que a empresa recebeu nao sao vendas dela
+        for ((amb, chave), n) in
+            (self.notas.iter()).filter(|((_, c), n)| !n.cancelada && !self.nacional.e_recebida(c))
+        {
             v.entry((amb.clone(), da_chave(chave).0, n.valor.clone()))
                 .or_default()
                 .insert(chave.clone());
@@ -531,6 +562,7 @@ impl Simulada {
             sorteio: Sorteio::novo(semente),
             protocolo: 0,
             diario: Vec::new(),
+            nacional: Nacional::default(),
         })))
     }
 
@@ -548,7 +580,7 @@ impl Transporte for Simulada {
         _content_type: &str,
     ) -> Result<(u16, Vec<u8>), FalhaRede> {
         let corpo = String::from_utf8(corpo).unwrap();
-        let servico = [AUT, CON, EVT, INU, STA]
+        let servico = [AUT, CON, EVT, INU, STA, DIST]
             .into_iter()
             .find(|s| corpo.contains(&format!("wsdl/{s}\"")))
             .unwrap_or_else(|| panic!("servico que o servidor de teste nao tem: {url}"));
@@ -612,6 +644,7 @@ impl Transporte for Simulada {
             Some(Ok((st, ret))) if ret.starts_with("<html") || ret.is_empty() => {
                 Ok((st, ret.into_bytes()))
             }
+            Some(Ok((st, ret))) if servico == DIST => Ok((st, no_envelope(&ret))),
             Some(Ok((st, ret))) => Ok((st, soap(servico, &ret))),
             Some(Err(f)) => Err(f),
             // o programa fechou no meio da chamada: quem esperava a resposta nao existe mais
