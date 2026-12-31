@@ -825,7 +825,7 @@ impl TelaCaixa {
 
 impl Render for TelaCaixa {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.config_que_espera.is_some() && self.vendendo() {
+        if self.config_que_espera.is_some() && self.vendendo() && self.senha_pedida.is_none() {
             cx.defer_in(window, |this, window, cx| {
                 if let Some((config, pronta)) = this.config_que_espera.take() {
                     this.definir_config(config, pronta, window, cx);

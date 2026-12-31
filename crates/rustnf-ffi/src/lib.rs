@@ -746,7 +746,7 @@ impl Motor {
             // a pasta nova so' aparece com a numeracao dos dois ambientes: pela metade, a proxima tentativa a daria por pronta
             let de = self.raiz_das_notas(&antes.emitente.cnpj)?;
             let montando = pasta.join(format!("{cnpj}.novo"));
-            if montando.exists() {
+            if existe(&montando)? {
                 std::fs::remove_dir_all(&montando).map_err(nao_criou)?;
             }
             for producao in [true, false] {
@@ -760,7 +760,7 @@ impl Motor {
                     .map_err(nao_criou)?;
                 escrever_atomico(&montando.join(&numeracao), &bytes, "a numeracao das notas")?;
             }
-            if montando.exists() {
+            if existe(&montando)? {
                 std::fs::rename(&montando, pasta.join(cnpj)).map_err(nao_criou)?;
             }
         }
@@ -1272,7 +1272,8 @@ impl Motor {
             // a conexao nem abriu: nada saiu do aparelho, e dizer que a nota PODE ter sido emitida seria mentira. A de um
             // envio anterior segue pendente
             _ if !ja_pendente && r.http == 0 && r.detalhe == CONEXAO_NAO_ABRIU => {
-                self.apagar_pendente(config)?;
+                // CALADO-OK: a pendente que nao se apagou aparece na tela, e tentar de novo nao duplica: nada saiu
+                let _ = self.apagar_pendente(config);
                 return Err(falha(AVISO_NADA_SAIU));
             }
             _ if sem_resposta(r) => {
@@ -1293,7 +1294,10 @@ impl Motor {
                     .unwrap_or_default();
                 return Err(falha(format!("{texto}\n\n{AVISO_PENDENTE}")));
             }
-            _ => nada_saiu()?,
+            _ => {
+                // CALADO-OK: a pendente que nao se apagou aparece na tela; o que a pessoa precisa ler e' o motivo da recusa
+                let _ = nada_saiu();
+            }
         }
         let com_avisos = |texto: String| avisos.iter().fold(texto, |t, a| format!("{t}\n{a}"));
         match emissao_de(&emitida) {
@@ -3823,6 +3827,24 @@ mod testes {
         trocar_o_cnpj(&motor, "12ABC34503DE60");
         assert_eq!((em(true), em(false)), (700, 30));
         assert!(motor.notas_emitidas().unwrap().is_empty());
+    }
+
+    /// O pendente que nao se apaga nao toma o lugar do motivo: o que a pessoa le e' por que a nota nao saiu.
+    #[test]
+    fn o_pendente_que_nao_se_apaga_nao_esconde_o_motivo() {
+        for detalhe in ["", CONEXAO_NAO_ABRIU] {
+            let (_p, motor, config) = com_empresa_da_nota(&format!("motivo-{}", detalhe.len()));
+            let gravador = Gravador {
+                prende_o_pendente: Some(motor.caminho_pendente(&config).unwrap()),
+                ..Gravador::novo(&[(Status::Erro, 0, detalhe)])
+            };
+            let e = motor
+                .emitir_com(&gravador, &config, &servico())
+                .unwrap_err()
+                .to_string();
+            assert!(!e.contains("apagar"), "{e}");
+            assert_eq!(e.contains(AVISO_NADA_SAIU), !detalhe.is_empty(), "{e}");
+        }
     }
 
     /// Sem ler de quem sao as pastas, nada se mostra nem se numera pela pasta da outra empresa.

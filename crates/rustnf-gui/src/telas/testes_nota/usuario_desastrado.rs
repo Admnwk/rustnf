@@ -490,3 +490,33 @@ fn descartar_com_o_arquivo_sumido_fica_com_a_configuracao(cx: &mut TestAppContex
     }
     assert!(salvo(cx) == antes);
 }
+
+/// Trocaram de empresa com a senha do certificado pedida: a nota conferida sai pela empresa dela, e a troca vale depois.
+#[gpui_kit::test]
+fn a_senha_digitada_depois_da_troca_emite_pela_empresa_conferida(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    c.cofre.apagar(CNPJ).unwrap();
+    preencher(cx, &c);
+    clicar(cx, &c, "emitir");
+    clicar(cx, &c, "confirmar-emissao");
+    esperar(cx, &c, "pedido de senha", |n| n.senha_pedida.is_some());
+    let b = a_empresa(&c, "11222333000262", "empresa-b");
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova
+            .update(cx, |n, cx| n.definir_config(b.clone(), true, window, cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+    digitar(cx, &c, "senha-da-emissao", SENHA);
+    cx.update(|cx| {
+        let n = c.nova.read(cx);
+        assert!(n.config_que_espera.is_some());
+        assert_eq!(n.dados.tomador_nome, "Maria de Teste");
+    });
+    clicar(cx, &c, "usar-senha");
+    esperar(cx, &c, "autorizada", |n| {
+        matches!(n.fase, Fase::Concluida(_))
+    });
+    let lista = Notas::abrir(&c.notas).unwrap().listar().unwrap();
+    assert_eq!(lista.len(), 1, "a nota ficou na pasta da empresa conferida");
+}

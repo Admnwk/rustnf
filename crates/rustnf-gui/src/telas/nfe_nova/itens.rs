@@ -377,7 +377,7 @@ impl NovaNfe {
                 .id("nfe-sem-produtos"),
             );
         }
-        if self.ctx.pergunta_o_regime_pis() {
+        if self.ctx.pergunta_o_regime_pis_de(&self.dados.itens) {
             let escolha = self.escolhas(
                 "nfe-regime-pis",
                 RegimePisCofins::TODOS

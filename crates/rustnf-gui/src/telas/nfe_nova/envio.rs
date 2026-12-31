@@ -719,6 +719,8 @@ impl NovaNfe {
                     let senha = dialogo.update(cx, |d, _| d.tomar());
                     this.executar(acao, senha, window, cx);
                 }
+                // fechada sem a senha: a troca de empresa que esperava vale agora
+                cx.notify();
             },
         ));
         self.senha_pedida = Some((dialogo.clone(), acao));

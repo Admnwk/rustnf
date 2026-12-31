@@ -514,3 +514,13 @@ fn a_pasta_ocupada_nao_aposenta_o_arquivo_antigo() {
     assert_eq!(lido.cadastro.produtos.len(), 4, "{:?}", lido.aviso);
     assert!(!arquivo.exists());
 }
+
+/// A passagem que parou no meio diz tambem os codigos que ja' mudaram: na vez seguinte eles nao entram de novo.
+#[test]
+fn o_aviso_da_passagem_interrompida_diz_os_codigos_trocados() {
+    let a = super::produtos::aviso_da_parada(&["X: falhou".into()], &["CX/12 → CX-12".into()]);
+    assert!(
+        a.contains("CX/12 → CX-12") && a.contains("tenta de novo"),
+        "{a}"
+    );
+}

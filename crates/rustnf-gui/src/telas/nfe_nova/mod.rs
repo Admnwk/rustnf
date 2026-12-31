@@ -371,7 +371,8 @@ impl NovaNfe {
         cx: &mut Context<Self>,
     ) {
         // o envio (ou o desfecho dele, com os botoes de conferir e abrir) e' da empresa e da pasta em que nasceu
-        if !matches!(self.fase, Fase::Editando)
+        // com a senha pedida, o envio ja' comecou: digitada, ela enviaria pela empresa nova
+        if (!matches!(self.fase, Fase::Editando) || self.senha_pedida.is_some())
             && crate::servicos::outro_emissor(&self.config, &config)
         {
             self.config_que_espera = Some((config, pronta));

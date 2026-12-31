@@ -460,7 +460,10 @@ impl NovaNota {
         cx: &mut Context<Self>,
     ) {
         // a tentativa em aberto e' da empresa, da pasta e do ambiente em que ela nasceu: "Tentar de novo" vai para la'
-        if self.travado() && crate::servicos::outro_emissor(&self.config, &config) {
+        // com a senha pedida, o envio ja' comecou: digitada, ela enviaria pela empresa nova
+        if (self.travado() || self.senha_pedida.is_some())
+            && crate::servicos::outro_emissor(&self.config, &config)
+        {
             self.config_que_espera = Some((config, completa));
             cx.notify();
             return;

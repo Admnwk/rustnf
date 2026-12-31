@@ -75,6 +75,22 @@ fn codigo_livre(descricao: &str, existentes: &[ProdutoDoCadastro]) -> String {
         .unwrap_or(base)
 }
 
+/// O aviso da passagem que parou no meio. O produto que ja' entrou com outro codigo nao entra de novo: ou se avisa agora, ou nunca.
+pub(super) fn aviso_da_parada(recusados: &[String], trocados: &[String]) -> String {
+    let trocou = if trocados.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " O cadastro não aceita barra no código; já entraram com outro código: {}.",
+            trocados.join("; ")
+        )
+    };
+    format!(
+        "Os produtos do programa para Windows ainda não passaram todos para o cadastro: a pasta de notas não gravou ({}). Nada se perdeu: o programa tenta de novo na próxima vez que abrir os produtos.{trocou}",
+        recusados.join("; ")
+    )
+}
+
 /// Le o arquivo antigo da pasta ate o limite; `None` se nao le ou passa do limite.
 fn ler_antigo(caminho: &Path) -> Option<Vec<u8>> {
     let arquivo = std::fs::File::open(caminho).ok()?;
@@ -149,10 +165,7 @@ fn migrar(pasta: &str, conj: &Conjunto<ProdutoDoCadastro>, crt: u8) -> Option<St
     }
     if nao_gravou {
         // o arquivo antigo fica: a proxima leitura passa o que faltou (o que ja' entrou nao entra de novo)
-        return Some(format!(
-            "Os produtos do programa para Windows ainda não passaram todos para o cadastro: a pasta de notas não gravou ({}). Nada se perdeu: o programa tenta de novo na próxima vez que abrir os produtos.",
-            recusados.join("; ")
-        ));
+        return Some(aviso_da_parada(&recusados, &trocados));
     }
     // renomeia sempre (o arquivo fica guardado): se ficasse, um produto apagado do cadastro voltaria na leitura seguinte
     let renomeou = std::fs::rename(&antigo, Path::new(pasta).join(ARQUIVO_MIGRADO)).is_ok();

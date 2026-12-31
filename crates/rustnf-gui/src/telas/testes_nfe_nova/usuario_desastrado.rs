@@ -537,3 +537,28 @@ fn trocar_o_codigo_na_nota_nao_troca_outro_produto(cx: &mut TestAppContext) {
     cadastro.definir_na_nota(&mut item, CampoItem::Codigo, &b.codigo.to_lowercase());
     assert!(cadastro.novos_da_nota(&[item]).is_empty());
 }
+
+/// A configuracao da empresa nova chega pela metade e depois inteira: o aviso do produto que nao foi guardado nao se perde.
+#[gpui_kit::test]
+fn o_aviso_do_produto_nao_guardado_sobrevive_a_config_pela_metade(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    na_tela_de_produtos(cx, &c);
+    clicar(cx, &c, "produtos-novo");
+    digitar(cx, &c, "produto-Descricao", "PRODUTO DA EMPRESA A");
+    let b = a_empresa(&c, "11222333000262", "empresa-b");
+    for pronta in [false, true] {
+        cx.update(|cx| {
+            c.produtos
+                .update(cx, |p, cx| p.definir_config(b.clone(), pronta, cx))
+        });
+        cx.run_until_parked();
+    }
+    let p = c.produtos.clone();
+    esperar_ate(cx, "o aviso", move |cx| {
+        cx.update(|cx| {
+            p.read(cx)
+                .aviso_na_tela()
+                .is_some_and(|a| a.contains("não foi guardado"))
+        })
+    });
+}

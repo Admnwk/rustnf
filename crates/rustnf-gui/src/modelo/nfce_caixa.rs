@@ -326,7 +326,9 @@ impl Cupom {
             pendencias_do_item(k + 1, i, c, &mut p);
         }
         // sem o regime, a nota sairia com o PIS e a COFINS zerados
-        if c.pergunta_o_regime_pis() && self.itens.iter().any(|i| destaca_pis_cofins(i, c)) {
+        if c.pergunta_o_regime_pis_de(&self.itens)
+            && self.itens.iter().any(|i| destaca_pis_cofins(i, c))
+        {
             p.push(PendenciaCaixa::nova(
                 "Falta dizer o regime do PIS e da COFINS.",
                 "Escolha cumulativo ou não cumulativo em Configurações, seção NF-e.",

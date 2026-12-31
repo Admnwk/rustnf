@@ -25,6 +25,9 @@ internal fun <T : Any> guardaTextos(
     restore = { l -> if (l.isEmpty()) null else deTextos(l) },
 )
 
+/** Desiste da pendente que a pessoa viu, ou da que segue sem se ler; a que agora se le, ela ainda nao viu. */
+internal fun podeDesistir(lida: Boolean, reler: () -> Any?): Boolean = lida || runCatching(reler).getOrNull() == null
+
 /** A nota emitida que outra tela usa (repetir, substituir, cancelar): so' o que a identifica. */
 internal data class NotaBase(val chave: String, val numero: String) {
     constructor(n: NotaEmitida) : this(n.chave, n.numero)

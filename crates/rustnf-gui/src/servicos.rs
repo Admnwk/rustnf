@@ -668,6 +668,12 @@ impl Servicos {
         })
     }
 
+    /// A leitura que a tela nao mostrou (a pessoa ja' digitava) nao conta como vista: o Salvar seguinte recusa, em vez de passar
+    /// por cima do que outro programa gravou.
+    pub fn esquecer_a_leitura(&self) {
+        *(self.lido.lock()).unwrap_or_else(std::sync::PoisonError::into_inner) = Some(None);
+    }
+
     /// Confere e grava a configuracao (de forma atomica) no arquivo em uso.
     ///
     /// # Errors

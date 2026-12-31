@@ -347,7 +347,10 @@ impl TelaCaixa {
     ) {
         let mudou_o_ambiente = self.config.nfce.ambiente != config.nfce.ambiente;
         // a venda a caminho e' da empresa e da pasta em que nasceu: a configuracao nova vale quando ela terminar
-        if !self.vendendo() && crate::servicos::outro_emissor(&self.config, &config) {
+        // com a senha pedida, o envio ja' comecou: digitada, ela enviaria pela empresa nova
+        if (!self.vendendo() || self.senha_pedida.is_some())
+            && crate::servicos::outro_emissor(&self.config, &config)
+        {
             self.config_que_espera = Some((config, pronta));
             cx.notify();
             return;

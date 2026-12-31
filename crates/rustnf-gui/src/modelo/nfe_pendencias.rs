@@ -132,7 +132,7 @@ fn o_que_vendeu(d: &DadosNfe, c: &ContextoNfe, p: &mut Vec<PendenciaNfe>) {
             "Escolha um produto do cadastro ou inclua um produto novo.",
         ));
     }
-    if c.pergunta_o_regime_pis() && c.regime_pis_efetivo(d).is_none() {
+    if c.pergunta_o_regime_pis_de(&d.itens) && c.regime_pis_efetivo(d).is_none() {
         p.push(PendenciaNfe::nova(
             V,
             "Falta dizer o regime do PIS e da COFINS.",

@@ -756,7 +756,10 @@ impl NovaNfe {
 
 impl Render for NovaNfe {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.config_que_espera.is_some() && matches!(self.fase, Fase::Editando) {
+        if self.config_que_espera.is_some()
+            && matches!(self.fase, Fase::Editando)
+            && self.senha_pedida.is_none()
+        {
             cx.defer_in(window, |this, window, cx| {
                 this.trocar_com_a_resposta_na_tela(window, cx);
             });

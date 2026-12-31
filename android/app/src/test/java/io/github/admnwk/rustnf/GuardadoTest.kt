@@ -99,6 +99,14 @@ class GuardadoTest {
     }
 
     @Test
+    fun soSeDesisteDaPendenteVistaOuDaQueNaoSeLe() {
+        assertEquals(true, podeDesistir(true) { Any() })
+        assertEquals(false, podeDesistir(false) { Any() })
+        assertEquals(true, podeDesistir(false) { null })
+        assertEquals(true, podeDesistir(false) { error("ilegivel") })
+    }
+
+    @Test
     fun aMensalVoltaRelidaEAFeitaNaoVolta() {
         val aberta = mensal("a", feita = false)
         val relida = aberta.copy(valor = "20,00")

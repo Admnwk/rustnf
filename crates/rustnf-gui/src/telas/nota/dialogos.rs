@@ -245,6 +245,8 @@ impl NovaNota {
                 EventoSenha::Fechada => {
                     this.senha_pedida = None;
                     this.sub_senha = None;
+                    // a troca de empresa que esperava vale agora
+                    cx.notify();
                 }
             },
         ));

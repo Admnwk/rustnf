@@ -86,6 +86,8 @@ pub(super) struct TelaProdutos {
     pronta: bool,
     cadastro: Cadastro,
     aviso: Option<String>,
+    /// O aviso da troca de empresa, ate' a leitura do cadastro da nova o por na tela.
+    aviso_da_troca: Option<String>,
     carregado: bool,
     busca: Entity<InputState>,
     edicao: Edicao,
@@ -172,6 +174,7 @@ impl TelaProdutos {
             pronta: false,
             cadastro: Cadastro::default(),
             aviso: None,
+            aviso_da_troca: None,
             carregado: false,
             busca,
             edicao: Edicao::Nenhuma,
@@ -212,6 +215,11 @@ impl TelaProdutos {
         self.cadastro.produtos.len()
     }
 
+    #[cfg(test)]
+    pub(super) fn aviso_na_tela(&self) -> Option<String> {
+        self.aviso.clone()
+    }
+
     /// A janela entrega a configuracao (a efetiva).
     pub(super) fn definir_config(&mut self, config: Config, pronta: bool, cx: &mut Context<Self>) {
         let mudou = crate::servicos::outra_pasta(&self.config, &config);
@@ -223,6 +231,7 @@ impl TelaProdutos {
             self.edicao = Edicao::Nenhuma;
             self.original = None;
             self.erro = None;
+            self.aviso_da_troca = Some("A pasta de notas mudou: o produto que estava aberto era do cadastro da outra pasta e não foi guardado.".into());
         }
         self.config = config;
         self.pronta = pronta;
@@ -232,10 +241,8 @@ impl TelaProdutos {
             self.cadastro = Cadastro::default();
         }
         if pronta && !self.carregado {
-            self.recarregar_com(
-                fechou.then(|| "A pasta de notas mudou: o produto que estava aberto era do cadastro da outra pasta e não foi guardado.".into()),
-                cx,
-            );
+            let aviso = self.aviso_da_troca.take();
+            self.recarregar_com(aviso, cx);
         }
         cx.notify();
     }

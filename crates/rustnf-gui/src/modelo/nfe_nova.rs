@@ -540,6 +540,16 @@ impl ContextoNfe {
         !matches!(self.crt, 1 | 2 | 4) && self.regime_pis.is_none() && !self.sem_pis_cofins()
     }
 
+    /// [`Self::pergunta_o_regime_pis`] para estes produtos: no CRT 2 os dois vao no DAS, mas o produto que os destaca (o CST 01 ou 02
+    /// guardado no cadastro) sairia zerado sem o regime.
+    #[must_use]
+    pub fn pergunta_o_regime_pis_de(&self, itens: &[ItemNfe]) -> bool {
+        self.pergunta_o_regime_pis()
+            || (self.crt == 2
+                && self.regime_pis.is_none()
+                && (itens.iter()).any(|i| super::nfe_pedido::destaca_pis_cofins(i, self)))
+    }
+
     /// O PIS e a COFINS ja acabaram no dia da nota: eles valem ate a vespera do inicio da cobranca da CBS (LC 214/2025, arts.
     /// 542 e 544), e a nota deixa de levar os grupos (NT 2025.002, Q01-20 e S01-20, excecao 2).
     #[must_use]

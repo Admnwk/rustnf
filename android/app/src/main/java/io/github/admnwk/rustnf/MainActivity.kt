@@ -1581,8 +1581,11 @@ private fun TelaEmitir(
                     confirmarDesistir = false
                     // a mensagem da tentativa abandonada sai junto
                     resultado = null
-                    runCatching { motor.desistirPendente() }
-                        .onFailure { resultado = Desfecho(mensagem(it, generico), false) }
+                    // a leitura que falhou uma vez pode dar certo agora: relida, a pendente volta a' tela em vez de se apagar
+                    if (podeDesistir(p != null) { motor.pendente() }) {
+                        runCatching { motor.desistirPendente() }
+                            .onFailure { resultado = Desfecho(mensagem(it, generico), false) }
+                    }
                     runCatching { motor.pendente() }.let {
                         pendente = it.getOrNull()
                         pendenteRuim = it.exceptionOrNull()

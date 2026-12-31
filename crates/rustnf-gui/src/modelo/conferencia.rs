@@ -355,8 +355,14 @@ fn dos_federais(d: &DadosNota, saida: &mut Vec<Pendencia>) {
             saida.push(Pendencia::de_campo(campo, "Valor inválido."));
         }
     }
+    let vazio = String::new();
     let pis_preenchido = [
-        &d.pis_base,
+        // a base 0 sem o CST e' como vazia: o pedido nao a leva
+        if dinheiro_para_centavos(&d.pis_base) == Some(0) {
+            &vazio
+        } else {
+            &d.pis_base
+        },
         &d.pis_aliquota_pis,
         &d.pis_aliquota_cofins,
         &d.pis_tipo_retencao,
@@ -888,6 +894,8 @@ mod testes {
             vec![CampoNota::AliquotaIss]
         );
         d.definir(CampoNota::AliquotaIss, "5");
+        assert!(do_preenchimento(&d, &ctx).is_empty());
+        d.definir(CampoNota::PisBase, "0");
         assert!(do_preenchimento(&d, &ctx).is_empty());
     }
 

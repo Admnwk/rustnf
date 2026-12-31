@@ -38,7 +38,7 @@ object Mascaras {
 
     /**
      * O texto digitado e' um valor certo: nada se perde em [limparValor] (`12.3456` e `1,2,3` nao servem). O ponto so' e' dos
-     * centavos com ate' 2 digitos depois: `1.0000` (um zero a mais no 1.000) saia como 1,00.
+     * centavos com ate' 2 digitos depois: `1.0000` (um zero a mais no 1.000) e `1,000` (o milhar com virgula) saiam como 1,00.
      */
     fun valorServe(texto: String): Boolean {
         if (texto.none { it in '0'..'9' }) return false
@@ -48,8 +48,7 @@ object Mascaras {
         val grupos = inteira.split('.', ',')
         val milhar = grupos.size == 1 || (grupos[0].length in 1..3 && grupos.drop(1).all { it.length == 3 })
         return milhar && inteira.count { it in '0'..'9' } <= 13 &&
-            centavos.all { it in '0'..'9' } && centavos.drop(2).all { it == '0' } &&
-            (centavos.length <= 2 || texto[d] == ',')
+            centavos.all { it in '0'..'9' } && centavos.length <= 2
     }
 
     /**

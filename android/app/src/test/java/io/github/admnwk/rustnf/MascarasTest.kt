@@ -74,7 +74,7 @@ class MascarasTest {
             assertEquals(teclas, true, Mascaras.valorServe(campo))
             assertEquals(teclas, vale, Mascaras.limparValor(campo))
         }
-        for (t in listOf("12.3456", "1,2,3", "1,234", ".", "12345678901234", "1.23.456", "1.0000", "1.500.0000")) {
+        for (t in listOf("12.3456", "1,2,3", "1,234", ".", "12345678901234", "1.23.456", "1.0000", "1.500.0000", "1,000", "1,500")) {
             assertEquals(t, false, Mascaras.valorServe(teclar(t)))
         }
         assertEquals("1.500", Mascaras.valor("1.500"))

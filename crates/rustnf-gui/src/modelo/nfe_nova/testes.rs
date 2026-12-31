@@ -507,4 +507,13 @@ fn o_sublimite_do_simples_nao_destaca_pis_nem_cofins() {
     let p = pedido(&d, &c).unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(p["itens"][0]["pis"]["cst"], "49");
     assert_eq!(p["itens"][0]["cofins"]["cst"], "49");
+    // o produto que os destaca (CST guardado no cadastro) nao sai zerado calado: falta o regime
+    c.hoje = chrono::NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+    d.itens[0].pis_cst = Some("01".into());
+    assert!(pendencias(&d, &c)
+        .iter()
+        .any(|p| p.mensagem.contains("regime do PIS")));
+    d.regime_pis = Some(RegimePisCofins::Cumulativo);
+    let p = pedido(&d, &c).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(p["itens"][0]["pis"]["aliquota"], "0.65");
 }

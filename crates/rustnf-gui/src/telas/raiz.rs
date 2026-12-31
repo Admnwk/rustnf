@@ -979,8 +979,12 @@ impl Raiz {
                 .await;
             this.update_in(cx, |this, window, cx| {
                 if let Some(Ok(carga)) = r {
-                    if carga.config != this.salvo && !this.alterado() {
-                        this.aplicar_carga(carga, window, cx);
+                    if carga.config != this.salvo {
+                        if this.alterado() {
+                            this.servicos.esquecer_a_leitura();
+                        } else {
+                            this.aplicar_carga(carga, window, cx);
+                        }
                     }
                 }
             })
