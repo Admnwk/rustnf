@@ -661,6 +661,13 @@ impl<T: Transporte> ClienteSefaz<T> {
 
     // ------------------------------------------------------------------------------------------- inutilizacao
 
+    /// O ano da faixa inutilizada agora, pelo relogio deste cliente. MOC 7.00, I02b (453): ele nao pode passar do ano atual. No fuso
+    /// da UF ele nunca passa do de Brasilia nem do da UF: em Rio Branco, 22h de 31/12 ja' e' o ano seguinte em Brasilia.
+    #[must_use]
+    pub fn ano_da_inutilizacao(&self) -> i32 {
+        crate::nfe::montagem::na_uf(&self.agora(), self.uf).year()
+    }
+
     /// Inutiliza a faixa de numeracao da serie (modelo 55) do emitente da UF do cliente.
     ///
     /// Nas UF que eliminaram o servico (AC, BA e SP desde 11/11/2026, NT 2023.002 v1.02) devolve o erro SEM chamar a
@@ -699,11 +706,7 @@ impl<T: Transporte> ClienteSefaz<T> {
                 inicio: faixa.inicio,
                 fim: faixa.fim,
                 justificativa: faixa.justificativa,
-                // MOC 7.00, I02b (453): o ano nao pode passar do ano atual. No fuso da UF ele nunca passa do de Brasilia
-                // nem do da UF: em Rio Branco, 22h de 31/12 ja' e' o ano seguinte em Brasilia
-                ano: faixa
-                    .ano
-                    .unwrap_or_else(|| crate::nfe::montagem::na_uf(&self.agora(), self.uf).year()),
+                ano: faixa.ano.unwrap_or_else(|| self.ano_da_inutilizacao()),
             },
             hoje,
         )?;
