@@ -406,6 +406,16 @@ impl NotasNfe {
                 .sort_by(|a, b| (&a.tipo, a.sequencia).cmp(&(&b.tipo, b.sequencia)));
             if let Some(a) = anterior.notas.iter().find(|a| a.chave == r.chave) {
                 (r.desde, r.tentativas, r.ultima) = (a.desde, a.tentativas, a.ultima);
+                // so' o indice sabe que a SEFAZ tem a nota com outro conteudo (a pasta so' tem a assinada). Sem ele, a nota
+                // volta como pendente, e a consulta da retomada acha isso de novo
+                if a.outro_conteudo && r.protocolo.is_empty() {
+                    if r.situacao != Situacao::Cancelada {
+                        r.situacao = a.situacao;
+                    }
+                    r.protocolo.clone_from(&a.protocolo);
+                    r.cstat.clone_from(&a.cstat);
+                    r.outro_conteudo = true;
+                }
                 // a cancelada ou denegada que so' a consulta mostrou, sem o evento ou sem o `nfeProc`, nao tem arquivo que o diga:
                 // so' o indice sabe. A assinada sozinha a traria como pendente, e o `nfeProc` da cancelada, como autorizada
                 let final_do_indice = match a.situacao {
@@ -424,16 +434,6 @@ impl NotasNfe {
                         r.protocolo.clone_from(&a.protocolo);
                     }
                     r.cstat.clone_from(&a.cstat);
-                }
-                // so' o indice sabe que a SEFAZ tem a nota com outro conteudo (a pasta so' tem a assinada). Sem ele, a nota
-                // volta como pendente, e a consulta da retomada acha isso de novo
-                if a.outro_conteudo && r.protocolo.is_empty() {
-                    if r.situacao != Situacao::Cancelada {
-                        r.situacao = a.situacao;
-                    }
-                    r.protocolo.clone_from(&a.protocolo);
-                    r.cstat.clone_from(&a.cstat);
-                    r.outro_conteudo = true;
                 }
                 // a substituicao nao esta em nenhum XML: so' o indice a sabe, e sem ela a retomada reenviaria a pendente
                 r.substituida_por.clone_from(&a.substituida_por);

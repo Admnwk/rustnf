@@ -384,28 +384,30 @@ async fn a_cancelada_com_a_lista_sumida_nao_volta_valendo() {
     }
 }
 
-/// A consulta que diz "cancelada" ou "denegada" sem trazer o protocolo: so' a lista sabe, e refaze-la nao devolve a nota a' retomada.
+/// A consulta que diz "cancelada" ou "denegada" sem trazer o XML da SEFAZ: so' a lista sabe, e refaze-la nao devolve a nota a'
+/// retomada, nem esquece que o XML da pasta e' de outro conteudo.
 #[tokio::test]
 async fn o_fim_que_so_a_lista_sabe_nao_se_perde_ao_refazer() {
-    for (situacao, cstat) in [(Situacao::Cancelada, "101"), (Situacao::Denegada, "301")] {
-        for em_epec in [false, true] {
+    let casos = [(Situacao::Cancelada, "101"), (Situacao::Denegada, "301")];
+    for (situacao, cstat) in casos {
+        for (em_epec, outro) in [(false, false), (true, false), (false, true), (true, true)] {
             let c = pasta_cheia("nfe-man-fim-sem-proc").await;
             let lista = c.notas.listar().unwrap();
-            let pendente = lista.iter().find(|r| r.numero == "2").unwrap();
+            let chave = &lista.iter().find(|r| r.numero == "2").unwrap().chave;
             if em_epec {
-                c.notas.marcar_epec(&pendente.chave).unwrap();
+                c.notas.marcar_epec(chave).unwrap();
             }
+            let protocolo = if outro { NPROT } else { "" };
             c.notas
-                .concluir(&pendente.chave, situacao, None, "", cstat)
+                .concluir_com(chave, situacao, None, protocolo, cstat, outro)
                 .unwrap();
             for _ in 0..2 {
                 c.notas.reindexar().unwrap();
-                let r = c.notas.registro(&pendente.chave).unwrap();
-                assert_eq!(
-                    (r.situacao, r.cstat.as_str()),
-                    (situacao, cstat),
-                    "{em_epec}"
-                );
+                let r = c.notas.registro(chave).unwrap();
+                assert_eq!((r.situacao, r.cstat.as_str()), (situacao, cstat));
+                assert_eq!((r.outro_conteudo, r.protocolo.as_str()), (outro, protocolo));
+                let lido = c.notas.ler_xml(chave);
+                assert_eq!(lido.err() == Some(ErroNotas::OutroConteudo), outro);
             }
         }
     }
