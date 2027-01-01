@@ -190,6 +190,16 @@ pub(super) async fn aviso(
     if let Err(erro) = e.resolver_cadastros(&mut pedido) {
         return falhou(&e, perfil, &chave, &sessao, &erro);
     }
+    // daqui ate' a resposta a venda e' deste aviso: o "Ja resolvi" da pessoa e o aviso repetido esperam
+    let raiz = e.raiz().ok_or(Erro::Interno)?;
+    let Some(_venda) = pendencias::VendaNoAr::tomar(raiz, &chave).map_err(|_| Erro::Interno)?
+    else {
+        return recusa(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "tente_de_novo",
+            "esta venda esta sendo resolvida agora",
+        );
+    };
     // a pessoa pode ter resolvido enquanto o Stripe respondia
     if ja_resolvida(&e, &chave)? {
         return ok(&json!({"ok": true, "ignorado": JA_RESOLVIDA}));
