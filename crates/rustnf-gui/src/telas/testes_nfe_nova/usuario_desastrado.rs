@@ -651,3 +651,126 @@ fn esvaziar_e_trocar_leva_o_rascunho_velho(cx: &mut TestAppContext) {
     .unwrap();
     assert!(c.servicos.ler_rascunho_nfe(&c.config).is_none());
 }
+
+fn fecha(cx: &mut TestAppContext, c: &Cenario) -> bool {
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.raiz.update(cx, |r, cx| r.pode_fechar(window, cx))
+    })
+    .unwrap()
+}
+
+fn configurar(cx: &mut TestAppContext, c: &Cenario, config: &Config) {
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            n.definir_config(config.clone(), true, window, cx)
+        });
+    })
+    .unwrap();
+}
+
+/// Uma venda digitada, ja' no rascunho da pasta.
+fn venda_gravada(cx: &mut TestAppContext, c: &Cenario) {
+    mostrar_a_nova_nfe(cx, c);
+    digitar(cx, c, "nfe-Nome", "Maria de Teste");
+    cx.executor().advance_clock(Duration::from_millis(900));
+    let nova = c.nova.clone();
+    esperar_ate(cx, "o rascunho gravado", move |cx| {
+        cx.update(|cx| !nova.read(cx).rascunho_por_gravar())
+    });
+    assert!(c.servicos.ler_rascunho_nfe(&c.config).is_some());
+}
+
+/// Apagou os campos e fechou, ou trocou de empresa, antes da pausa da gravacao: a venda de antes nao volta.
+#[gpui_kit::test]
+fn a_venda_esvaziada_no_ultimo_instante_nao_volta(cx: &mut TestAppContext) {
+    for troca in [false, true] {
+        let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+        venda_gravada(cx, &c);
+        let b = a_empresa(&c, "11222333000262", "empresa-b");
+        let da_b = c.servicos.ler_rascunho_nfe(&c.config).unwrap();
+        c.servicos.gravar_rascunho_nfe(&b, &da_b).unwrap();
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova.update(cx, |n, cx| {
+                n.aplicar_dados(Default::default(), window, cx);
+                n.mudou(cx);
+            });
+        })
+        .unwrap();
+        if troca {
+            configurar(cx, &c, &b);
+        }
+        assert!(fecha(cx, &c));
+        assert!(c.servicos.ler_rascunho_nfe(&c.config).is_none());
+        // fechar logo depois da troca nao apaga o rascunho que a empresa nova tinha
+        assert!(c.servicos.ler_rascunho_nfe(&b).is_some());
+    }
+}
+
+/// A mesma empresa mudou so' a pasta: a venda digitada vai para a nova, sem passar por cima do que ela ja' tem.
+#[gpui_kit::test]
+fn a_venda_digitada_vai_para_a_pasta_nova(cx: &mut TestAppContext) {
+    for ocupada in [false, true] {
+        let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+        venda_gravada(cx, &c);
+        let nova = a_empresa(&c, &c.config.emitente.cnpj, "pasta-nova");
+        if ocupada {
+            let mut dela = c.servicos.ler_rascunho_nfe(&c.config).unwrap();
+            dela.dados.nome = "Da pasta nova".into();
+            c.servicos.gravar_rascunho_nfe(&nova, &dela).unwrap();
+        }
+        configurar(cx, &c, &nova);
+        assert!(fecha(cx, &c));
+        let nome = (c.servicos.ler_rascunho_nfe(&nova)).map(|r| r.dados.nome);
+        let esperado = if ocupada {
+            "Da pasta nova"
+        } else {
+            "Maria de Teste"
+        };
+        assert_eq!(nome.as_deref(), Some(esperado));
+    }
+}
+
+/// A pasta que nao grava: fechar pergunta antes, e liberada a pasta a venda vai para ela.
+#[gpui_kit::test]
+fn fechar_com_a_pasta_sem_gravar_pergunta_antes(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    venda_gravada(cx, &c);
+    digitar(cx, &c, "nfe-Nome", "Digitado agora");
+    let arquivo = estragar_o_rascunho(&c);
+    assert!(!fecha(cx, &c), "fechou sem dizer que a venda se perde");
+    assert!(existe(cx, &c, "dialog"));
+    clicar(cx, &c, "cancel");
+    std::fs::remove_dir_all(&arquivo).unwrap();
+    assert!(fecha(cx, &c));
+    assert!(c.servicos.ler_rascunho_nfe(&c.config).is_some());
+}
+
+/// O aviso do que nao veio da nota de modelo continua depois de reabrir a janela.
+#[gpui_kit::test]
+fn o_aviso_do_modelo_volta_com_o_rascunho(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    mostrar_a_nova_nfe(cx, &c);
+    let b = a_empresa(&c, "11222333000262", "empresa-b");
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            let modelo = crate::modelo::nfe_modelo::ModeloNfe {
+                dados: crate::modelo::nfe_nova::DadosNfe {
+                    nome: "Do modelo".into(),
+                    ..Default::default()
+                },
+                avisos: vec!["O frete não veio.".into()],
+            };
+            n.usar_modelo(modelo, window, cx);
+        });
+    })
+    .unwrap();
+    configurar(cx, &c, &b);
+    cx.run_until_parked();
+    assert!(!existe(cx, &c, "nfe-aviso-do-modelo"));
+    configurar(cx, &c, &c.config);
+    let nova = c.nova.clone();
+    esperar_ate(cx, "o rascunho de volta", move |cx| {
+        cx.update(|cx| nova.read(cx).dados.nome == "Do modelo")
+    });
+    assert!(existe(cx, &c, "nfe-aviso-do-modelo"));
+}

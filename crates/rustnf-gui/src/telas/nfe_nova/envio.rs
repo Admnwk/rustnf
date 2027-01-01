@@ -339,6 +339,7 @@ impl NovaNfe {
                 // a gravacao de antes que ainda nao terminou nao poe por cima o rascunho sem a marca
                 let Ok((versao, gravado)) = this.update(cx, |this, _| {
                     this.versao += 1;
+                    this.so_se_faltar = false;
                     (this.versao, Arc::clone(&this.rascunho_gravado))
                 }) else {
                     // a janela fechou: nada saiu

@@ -1,18 +1,30 @@
 # Changelog
 
+## 0.65.0 - 2027-01-01
+
+### O rascunho da nota, da NF-e e do Caixa (programa para Windows)
+
+* **Fechar o programa com a pasta de notas sem gravar** (rede caída, disco cheio) pergunta antes e diz qual rascunho se perde. Antes fechava calado, e o que estava digitado sumia.
+* **O que você apagou não volta.** Tirar os itens, limpar a nota ou vender, e fechar o programa ou trocar de empresa logo em seguida, deixava o rascunho de antes na pasta, e ele reaparecia.
+  O mesmo quando outro programa (antivírus, backup) segurava o arquivo do rascunho da NF-e ou do Caixa.
+* **Trocar só a pasta de notas** leva para a nova o que está aberto na tela. Se a pasta nova já tem um rascunho, ele fica como está.
+* **Fechar com um envio em andamento** guarda antes o que você digitou nas outras telas, e o aviso cita o cadastro que está aberto.
+* **Pasta de rede que não responde** não congela mais o programa ao fechar ou trocar de empresa: depois de 3 segundos a tela pergunta o que fazer.
+* **"Usar como modelo":** o aviso do que não veio da nota original continua depois de fechar e abrir o programa.
+
 ## 0.64.0 - 2027-01-01
 
 ### Nota errada, em dobro ou pela empresa errada
 
 * **Troca de empresa quando a pasta não grava.** Se o rascunho da nota, da venda ou do cupom aberto não pode ser guardado na pasta da empresa de antes, a troca espera, nada é enviado,
   e a tela pergunta: guardar de novo e trocar, ou descartar. Antes, o que era de uma empresa ficava na tela da outra e podia sair por ela.
-* **Cancelar, corrigir, inutilizar, manifestar e conferir** seguem com a empresa em que a janela foi aberta, também com a senha do certificado pedida no meio.
+* **Cancelar, corrigir, inutilizar, manifestar e conferir** seguem com a empresa em que foram abertos, também com a senha do certificado pedida no meio.
 * **Pedidos à espera de confirmação:** trocar de empresa com uma confirmação em andamento não a leva para a outra, e a tela diz como ela terminou.
 * **"Usar como modelo" logo depois de trocar de empresa** pergunta antes de passar por cima do rascunho que a empresa nova já tinha.
 * **Caixa:** o clique duplo na forma de pagamento não lança mais o que falta como pago, e em tirar um pagamento tira um só.
 * **Nota encontrada depois de uma resposta que não chegou:** a comparação agora olha todos os dados da nota (ISS, descontos, retenções, NBS, IBS e CBS, local, obra, evento e os demais).
 * **Duas vendas confirmadas pelo agente ou pela Stripe,** cada uma com a sua chave de idempotência: a segunda não toma mais o número da primeira que ficou sem resposta.
-* **Nota substituída** sai da lista como substituída também quando emitida pela linha de comando, pela API e pela janela, e refazer a lista não a traz mais de volta como válida.
+* **Nota substituída** sai da lista como substituída também quando emitida pela linha de comando, pela API e pelo programa para Windows, e refazer a lista não a traz mais de volta como válida.
 * `rustnf nfe reindexar` avisa quando não conseguiu ler quais notas em contingência tinham sido substituídas.
 * **Celular:** a troca de CNPJ é recusada se houver nota sem resposta em qualquer dos dois ambientes, e a mensagem diz em qual.
 

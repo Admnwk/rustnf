@@ -49,6 +49,7 @@ mod raiz_pedidos;
 mod raiz_primeiro_uso;
 mod raiz_recebidas;
 mod raiz_stripe;
+mod rascunho;
 mod recebidas;
 mod recebidas_dialogo;
 mod rolagem;

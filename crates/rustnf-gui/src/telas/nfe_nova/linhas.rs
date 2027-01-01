@@ -15,9 +15,11 @@ use super::{EstadoDoRascunho, Fase, LinhaItem, NovaNfe, ESPERA_DO_RASCUNHO};
 use crate::modelo::nfe_campos::CampoItem;
 use crate::modelo::nfe_nova::ItemNfe;
 use crate::modelo::nfe_produtos::Produto;
-use crate::modelo::nfe_rascunho::Rascunho;
+use crate::modelo::nfe_rascunho::{Rascunho, ARQUIVO};
+use crate::servicos::ja_tem_rascunho;
 use crate::telas::buscar_codigo::BuscarCodigo;
 use crate::telas::digitacao::{entrar_no_dinheiro, reescrever, sair_do_dinheiro};
+use crate::telas::rascunho::{agora, na_vez, PRAZO};
 
 impl NovaNfe {
     // ---------------------------------------------------------------- itens
@@ -265,7 +267,9 @@ impl NovaNfe {
 
     pub(super) fn agendar_rascunho(&mut self, cx: &mut Context<Self>) {
         self.versao += 1;
-        self.rascunho = if self.dados.vazio() {
+        self.so_se_faltar = false;
+        self.por_apagar = self.dados.vazio();
+        self.rascunho = if self.por_apagar {
             EstadoDoRascunho::Nenhum
         } else {
             EstadoDoRascunho::Alterado
@@ -310,28 +314,27 @@ impl NovaNfe {
             enviada: self.ja_enviada,
         };
         let versao = self.versao;
+        let so_se_faltar = self.so_se_faltar;
+        self.por_apagar = vazio;
         let gravado = Arc::clone(&self.rascunho_gravado);
         cx.spawn(async move |this, cx| {
             let ok = cx
                 .background_spawn(async move {
                     // uma gravacao por vez, e so' se esta for a mais nova (a ordem das tarefas nao e' garantida)
-                    let mut ultima = gravado
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner);
-                    if versao < *ultima {
-                        return true;
-                    }
-                    *ultima = versao;
-                    if vazio {
-                        servicos.apagar_rascunho_nfe(&config);
-                        true
-                    } else {
-                        servicos.gravar_rascunho_nfe(&config, &rascunho).is_ok()
-                    }
+                    na_vez(&gravado, versao, || {
+                        if vazio {
+                            return servicos.apagar_rascunho_nfe(&config).is_ok();
+                        }
+                        (so_se_faltar && ja_tem_rascunho(&config, ARQUIVO))
+                            || servicos.gravar_rascunho_nfe(&config, &rascunho).is_ok()
+                    })
+                    .unwrap_or(true)
                 })
                 .await;
             this.update(cx, |this, cx| {
                 if this.versao == versao {
+                    this.por_apagar = vazio && !ok;
+                    this.so_se_faltar &= !ok;
                     this.rascunho = match (vazio, ok) {
                         (true, _) => EstadoDoRascunho::Nenhum,
                         (false, true) => EstadoDoRascunho::Salvo,
@@ -345,59 +348,85 @@ impl NovaNfe {
         .detach();
     }
 
-    /// Grava AGORA o rascunho na pasta em vigor (ela vai mudar), como a gravacao mais nova: nenhuma tarefa atrasada passa por cima.
-    /// `false` = o que esta' digitado nao foi gravado em lugar nenhum.
+    /// Grava (ou apaga, se e' o que falta) AGORA o rascunho na pasta em vigor (ela vai mudar, ou a janela vai fechar), como a gravacao
+    /// mais nova: nenhuma tarefa atrasada passa por cima. `false` = o que esta' digitado nao foi gravado em lugar nenhum, ou o
+    /// rascunho de antes continua na pasta.
     pub(in crate::telas) fn guardar_o_rascunho_agora(&mut self) -> bool {
         self.versao += 1;
-        if self.dados.vazio() {
+        let apaga = self.por_apagar;
+        if !apaga && self.dados.vazio() {
             return true;
         }
         // com a configuracao pela metade a pasta ainda e' a da empresa
         if !crate::servicos::tem_empresa(&self.config) {
-            return false;
+            return apaga;
         }
-        self.dados.identidade();
+        if !apaga {
+            self.dados.identidade();
+        }
         let rascunho = Rascunho {
             dados: self.dados.clone(),
             passo: self.passo,
             enviada: self.ja_enviada,
         };
-        let mut ultima = self
-            .rascunho_gravado
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        *ultima = self.versao;
-        self.servicos
-            .gravar_rascunho_nfe(&self.config, &rascunho)
-            .is_ok()
+        let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
+        let so_se_faltar = self.so_se_faltar;
+        let fez = agora(&self.rascunho_gravado, self.versao, PRAZO, move || {
+            if apaga {
+                return servicos.apagar_rascunho_nfe(&config).is_ok();
+            }
+            (so_se_faltar && ja_tem_rascunho(&config, ARQUIVO))
+                || servicos.gravar_rascunho_nfe(&config, &rascunho).is_ok()
+        });
+        if apaga {
+            self.por_apagar = !fez;
+        } else if fez {
+            self.so_se_faltar = false;
+            self.rascunho = EstadoDoRascunho::Salvo;
+        } else {
+            self.rascunho = EstadoDoRascunho::Falhou;
+        }
+        fez
     }
 
-    /// O rascunho da pasta ainda nao tem o que esta' na tela.
+    /// O rascunho da pasta ainda nao tem o que esta' na tela, ou ja' nao devia estar la'.
     pub(in crate::telas) fn rascunho_por_gravar(&self) -> bool {
-        matches!(self.fase, Fase::Editando)
-            && matches!(
-                self.rascunho,
-                EstadoDoRascunho::Alterado | EstadoDoRascunho::Falhou
-            )
+        self.por_apagar
+            || (matches!(self.fase, Fase::Editando)
+                && matches!(
+                    self.rascunho,
+                    EstadoDoRascunho::Alterado | EstadoDoRascunho::Falhou
+                ))
     }
 
-    /// A nota esta feita: o rascunho nao serve mais.
+    /// O que falta na pasta e' so' tirar o rascunho de antes: nada do que esta' na tela se perde.
+    pub(in crate::telas) fn so_falta_apagar(&self) -> bool {
+        self.por_apagar
+    }
+
+    /// A nota esta feita: o rascunho nao serve mais. Ate' ele sair da pasta, fechar a janela tenta de novo.
     pub(super) fn apagar_rascunho(&mut self, cx: &mut Context<Self>) {
         self.versao += 1;
         self.rascunho = EstadoDoRascunho::Nenhum;
+        self.por_apagar = true;
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         let (versao, gravado) = (self.versao, Arc::clone(&self.rascunho_gravado));
-        cx.background_executor()
-            .spawn(async move {
-                let mut ultima = gravado
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                if versao >= *ultima {
-                    *ultima = versao;
-                    servicos.apagar_rascunho_nfe(&config);
+        let tarefa = cx.background_executor().spawn(async move {
+            na_vez(&gravado, versao, || {
+                servicos.apagar_rascunho_nfe(&config).is_ok()
+            })
+        });
+        cx.spawn(async move |this, cx| {
+            let fez = tarefa.await != Some(false);
+            this.update(cx, |this, _| {
+                if this.versao == versao {
+                    this.por_apagar = !fez;
                 }
             })
-            .detach();
+            // CALADO-OK: a janela fechou; quem a fechou ja' tentou de novo
+            .ok();
+        })
+        .detach();
     }
 }

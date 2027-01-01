@@ -258,7 +258,7 @@ impl NovaNfe {
                     .into_any_element(),
             );
         }
-        if !self.aviso_do_modelo.is_empty() {
+        if !self.dados.avisos_do_modelo.is_empty() {
             let de_onde = if self.dados.corrige.is_some() {
                 ""
             } else {
@@ -267,10 +267,11 @@ impl NovaNfe {
             avisos.push(
                 faixa(
                     Gravidade::Aviso,
-                    format!("{de_onde}{}", self.aviso_do_modelo.join(" ")),
+                    format!("{de_onde}{}", self.dados.avisos_do_modelo.join(" ")),
                     cx,
                 )
                 .id("nfe-aviso-do-modelo")
+                .test_support()
                 .into_any_element(),
             );
         }

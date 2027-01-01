@@ -266,67 +266,79 @@ impl Raiz {
                 .any(|d| matches!(d.read(cx).fase, super::nfe_dialogo::Fase::Trabalhando(_)))
     }
 
-    /// Fechar a janela: com um envio no ar, ou com a configuracao alterada e nao salva, pergunta antes. `true` = pode fechar
-    /// agora.
-    pub(super) fn pode_fechar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.envio_no_ar(cx) {
-            let texto = texto_do_fechar_com_envio(self.alterado());
-            window.open_alert_dialog(cx, move |alerta, _, _| {
-                alerta
-                    .title("Espere a resposta da Receita")
-                    .description(texto)
-                    .confirm()
-                    .ok_text("Fechar mesmo assim")
-                    .cancel_text("Esperar")
-                    .on_ok(|_, window, _| {
-                        window.remove_window();
-                        true
-                    })
-            });
-            return false;
-        }
-        // o que foi digitado no ultimo instante ainda nao foi ao rascunho (ele espera a pessoa parar). O que ja' foi nao se grava
-        // de novo: passaria por cima do rascunho de outra janela, ou do que a pasta nova ja' tinha
-        self.nova.update(cx, |n, _| {
-            if n.rascunho_por_gravar() {
-                n.guardar_o_rascunho_agora();
+    /// O que foi digitado no ultimo instante ainda nao foi ao rascunho (ele espera a pessoa parar), e o que ja' saiu como nota pode ainda
+    /// estar la'. O que ja' foi nao se grava de novo: passaria por cima do rascunho de outra janela, ou do que a pasta nova ja' tinha.
+    fn guardar_os_rascunhos(&mut self, cx: &mut Context<Self>) -> RascunhosQueFaltam {
+        let mut faltam = RascunhosQueFaltam::default();
+        let mut conta = |guardou: bool, so_apagar: bool, tela: &'static str| {
+            if !guardou && so_apagar {
+                faltam.antigos.push(tela);
+            } else if !guardou {
+                faltam.perdidos.push(tela);
             }
+        };
+        self.nova.update(cx, |n, _| {
+            let guardou = !n.rascunho_por_gravar() || n.guardar_o_rascunho_agora();
+            conta(guardou, n.so_falta_apagar(), "Nova nota");
         });
         self.nova_nfe.update(cx, |n, _| {
-            if n.rascunho_por_gravar() {
-                n.guardar_o_rascunho_agora();
-            }
+            let guardou = !n.rascunho_por_gravar() || n.guardar_o_rascunho_agora();
+            conta(guardou, n.so_falta_apagar(), "Nova NF-e");
         });
         self.caixa.update(cx, |k, _| {
-            if k.rascunho_por_gravar() {
-                // CALADO-OK: a janela esta' fechando; o rascunho de antes desta ultima tecla continua na pasta
-                let _ = k.gravar_rascunho_agora();
-            }
+            let guardou =
+                !k.rascunho_por_gravar() || k.gravar_rascunho_agora(super::rascunho::PRAZO);
+            conta(guardou, k.cupom.vazio(), "Caixa");
         });
+        faltam
+    }
+
+    /// Fechar a janela: com um envio no ar, ou com algo que se perde (a configuracao alterada e nao salva, um cadastro aberto, um
+    /// rascunho que nao gravou), pergunta antes. `true` = pode fechar agora.
+    pub(super) fn pode_fechar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let rascunhos = self.guardar_os_rascunhos(cx).texto();
         let cadastro =
             self.cadastros.read(cx).tem_o_que_perder() || self.produtos.read(cx).tem_o_que_perder();
-        let (titulo, texto) = match (self.alterado(), cadastro) {
-            (false, false) => return true,
-            (true, false) => (
-                "Fechar sem salvar as Configurações?",
-                "O que você mudou em Configurações ainda não foi salvo e será perdido.",
-            ),
-            (false, true) => (
-                "Fechar sem guardar o cadastro?",
-                "O cliente, serviço ou produto que você está preenchendo ainda não foi guardado e será perdido.",
-            ),
-            (true, true) => (
-                "Fechar sem salvar?",
-                "O que você mudou em Configurações e o cadastro que está preenchendo ainda não foram salvos e serão perdidos.",
-            ),
+        let config = self.alterado();
+        let (titulo, mut texto, ok, cancelar) = if self.envio_no_ar(cx) {
+            (
+                "Espere a resposta da Receita",
+                texto_do_fechar_com_envio(config, cadastro),
+                "Fechar mesmo assim",
+                "Esperar",
+            )
+        } else {
+            let (titulo, texto) = match (config, cadastro) {
+                (false, false) if rascunhos.is_empty() => return true,
+                (false, false) => ("Fechar com o rascunho por resolver?", ""),
+                (true, false) => (
+                    "Fechar sem salvar as Configurações?",
+                    "O que você mudou em Configurações ainda não foi salvo e será perdido.",
+                ),
+                (false, true) => (
+                    "Fechar sem guardar o cadastro?",
+                    "O cliente, serviço ou produto que você está preenchendo ainda não foi guardado e será perdido.",
+                ),
+                (true, true) => (
+                    "Fechar sem salvar?",
+                    "O que você mudou em Configurações e o cadastro que está preenchendo ainda não foram salvos e serão perdidos.",
+                ),
+            };
+            (titulo, texto.to_string(), "Fechar sem salvar", "Voltar")
         };
+        for frase in rascunhos {
+            if !texto.is_empty() {
+                texto.push(' ');
+            }
+            texto.push_str(&frase);
+        }
         window.open_alert_dialog(cx, move |alerta, _, _| {
             alerta
                 .title(titulo)
-                .description(texto)
+                .description(texto.clone())
                 .confirm()
-                .ok_text("Fechar sem salvar")
-                .cancel_text("Voltar")
+                .ok_text(ok)
+                .cancel_text(cancelar)
                 .on_ok(|_, window, _| {
                     window.remove_window();
                     true
@@ -622,11 +634,46 @@ fn texto_do_erro(e: &ErroTela) -> String {
     }
 }
 
-/// O aviso de fechar com um envio no ar; `alterado` = ha Configuracoes por salvar, que se perdem junto.
-pub(super) fn texto_do_fechar_com_envio(alterado: bool) -> &'static str {
-    if alterado {
-        "Um envio está em andamento. Se a janela fechar agora, a nota pode sair sem você ver o resultado, e o que você mudou em Configurações se perde. O envio termina sozinho, com ou sem resposta, em poucos minutos."
-    } else {
-        "Um envio está em andamento. Se a janela fechar agora, a nota pode sair sem você ver o resultado. O envio termina sozinho, com ou sem resposta, em poucos minutos."
+/// As telas cujo rascunho a pasta de notas nao aceitou ao fechar a janela.
+#[derive(Default)]
+pub(super) struct RascunhosQueFaltam {
+    /// O que esta' na tela nao foi gravado: fechando, se perde.
+    pub(super) perdidos: Vec<&'static str>,
+    /// A tela esta' vazia, ou a nota ja' saiu, e o rascunho de antes continua na pasta: reaberta a janela, ele volta.
+    pub(super) antigos: Vec<&'static str>,
+}
+
+impl RascunhosQueFaltam {
+    /// O aviso, em frases; nenhuma = nada falta.
+    pub(super) fn texto(&self) -> Vec<String> {
+        let mut frases = Vec::new();
+        if !self.perdidos.is_empty() {
+            frases.push(format!(
+                "A pasta de notas não deixou guardar o rascunho ({}): o que está preenchido ali será perdido. Veja se a pasta abre e se há espaço no disco, e feche de novo.",
+                self.perdidos.join(", ")
+            ));
+        }
+        if !self.antigos.is_empty() {
+            frases.push(format!(
+                "A pasta de notas não deixou apagar o rascunho antigo ({}): ele aparece de novo quando a janela reabrir. Não o emita outra vez se a nota dele já saiu.",
+                self.antigos.join(", ")
+            ));
+        }
+        frases
     }
+}
+
+/// O aviso de fechar com um envio no ar, com o que mais se perde.
+pub(super) fn texto_do_fechar_com_envio(config: bool, cadastro: bool) -> String {
+    let perde = match (config, cadastro) {
+        (false, false) => "",
+        (true, false) => " O que você mudou em Configurações também se perde.",
+        (false, true) => {
+            " O cliente, serviço ou produto que você está preenchendo também se perde."
+        }
+        (true, true) => {
+            " O que você mudou em Configurações e o cadastro que está preenchendo também se perdem."
+        }
+    };
+    format!("Um envio está em andamento. Se a janela fechar agora, a nota pode sair sem você ver o resultado.{perde} O envio termina sozinho, com ou sem resposta, em poucos minutos.")
 }

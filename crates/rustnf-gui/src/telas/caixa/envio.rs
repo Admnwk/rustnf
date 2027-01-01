@@ -21,6 +21,7 @@ use crate::modelo::nfce_desfecho::DesfechoCaixa;
 use crate::modelo::nfe_ibscbs::sem_o_cadastro;
 use crate::modelo::nfe_produtos::Lido;
 use crate::servicos::{emitir_nfce, ErroTela, IdentidadeDoCupom};
+use crate::telas::rascunho::PRAZO_DA_VENDA;
 use crate::telas::senha::{classificar, Credencial, DialogoSenha, EventoSenha};
 
 /// O cupom que nao se guardou antes do envio.
@@ -49,7 +50,7 @@ impl TelaCaixa {
         // o cupom reaberto e' a mesma venda, e o novo envio e' recusado nomeando a nota que ja saiu
         let venda = self.cupom.venda().to_string();
         let corrige = self.cupom.corrige.as_ref().map(|c| c.chave.clone());
-        if !self.gravar_rascunho_agora() {
+        if !self.gravar_rascunho_agora(PRAZO_DA_VENDA) {
             self.erro = Some(SEM_RASCUNHO.into());
             cx.notify();
             return;
@@ -179,7 +180,7 @@ impl TelaCaixa {
             }
         }
         if (self.cadastro).seguir(&mut self.cupom.itens, &self.contexto)
-            && !self.gravar_rascunho_agora()
+            && !self.gravar_rascunho_agora(PRAZO_DA_VENDA)
         {
             return Err(SEM_RASCUNHO.into());
         }

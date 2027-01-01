@@ -467,3 +467,121 @@ fn esvaziar_e_trocar_leva_o_rascunho_velho(cx: &mut TestAppContext) {
     .unwrap();
     assert!(c.servicos.ler_rascunho_caixa(&c.config).is_none());
 }
+
+fn fecha(cx: &mut TestAppContext, c: &Cenario) -> bool {
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.raiz.update(cx, |r, cx| r.pode_fechar(window, cx))
+    })
+    .unwrap()
+}
+
+fn configurar(cx: &mut TestAppContext, c: &Cenario, config: &Config) {
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.caixa.update(cx, |k, cx| {
+            k.definir_config(config.clone(), true, window, cx)
+        })
+    })
+    .unwrap();
+}
+
+/// Um cupom com um item, ja' no rascunho da pasta.
+fn cupom_gravado(cx: &mut TestAppContext, c: &Cenario) {
+    mostrar_o_caixa(cx, c);
+    digitar(cx, c, "caixa-busca", "C1");
+    tecla(cx, c, "enter");
+    cx.executor().advance_clock(Duration::from_millis(900));
+    let caixa = c.caixa.clone();
+    esperar_ate(cx, "o cupom gravado", move |cx| {
+        cx.update(|cx| !caixa.read(cx).rascunho_por_gravar())
+    });
+    assert!(c.servicos.ler_rascunho_caixa(&c.config).is_some());
+}
+
+fn tirar_tudo(cx: &mut TestAppContext, c: &Cenario) {
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.caixa.update(cx, |k, cx| k.limpar(window, cx));
+    })
+    .unwrap();
+}
+
+/// Tirou os itens (ou vendeu) e fechou, ou trocou de empresa, antes da pausa da gravacao: o cupom de antes nao volta.
+#[gpui_kit::test]
+fn o_cupom_esvaziado_no_ultimo_instante_nao_volta(cx: &mut TestAppContext) {
+    for troca in [false, true] {
+        let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+        cupom_gravado(cx, &c);
+        let b = a_empresa_b(&c);
+        let da_b = cx.update(|cx| c.caixa.read(cx).cupom.clone());
+        std::fs::create_dir_all(&b.notas.pasta).unwrap();
+        c.servicos.gravar_rascunho_caixa(&b, &da_b).unwrap();
+        tirar_tudo(cx, &c);
+        if troca {
+            configurar(cx, &c, &b);
+        }
+        assert!(fecha(cx, &c));
+        assert!(c.servicos.ler_rascunho_caixa(&c.config).is_none());
+        // fechar logo depois da troca nao apaga o rascunho que a empresa nova tinha
+        assert!(c.servicos.ler_rascunho_caixa(&b).is_some());
+    }
+}
+
+/// A mesma empresa mudou so' a pasta: o cupom aberto vai para a nova, sem passar por cima do que ela ja' tem.
+#[gpui_kit::test]
+fn o_cupom_aberto_vai_para_a_pasta_nova(cx: &mut TestAppContext) {
+    for ocupada in [false, true] {
+        let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+        cupom_gravado(cx, &c);
+        let mut nova = c.config.clone();
+        nova.notas.pasta = a_empresa_b(&c).notas.pasta;
+        std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+        let mut dela = cx.update(|cx| c.caixa.read(cx).cupom.clone());
+        dela.itens.push(dela.itens[0].clone());
+        if ocupada {
+            c.servicos.gravar_rascunho_caixa(&nova, &dela).unwrap();
+        }
+        configurar(cx, &c, &nova);
+        assert!(fecha(cx, &c));
+        let itens = (c.servicos.ler_rascunho_caixa(&nova)).map(|k| k.itens.len());
+        assert_eq!(itens, Some(if ocupada { 2 } else { 1 }));
+    }
+}
+
+/// A pasta que nao grava: fechar pergunta antes, e liberada a pasta o cupom vai para ela.
+#[gpui_kit::test]
+fn fechar_com_a_pasta_sem_gravar_pergunta_antes(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    vender_dois_cafes_com_cinquenta(cx, &c);
+    let arquivo = estragar_o_rascunho(&c);
+    for _ in 0..2 {
+        assert!(!fecha(cx, &c), "fechou sem dizer que o cupom se perde");
+        assert!(existe(cx, &c, "dialog"));
+        clicar(cx, &c, "cancel");
+    }
+    std::fs::remove_dir_all(&arquivo).unwrap();
+    assert!(fecha(cx, &c));
+    assert!(c.servicos.ler_rascunho_caixa(&c.config).is_some());
+}
+
+/// Com a venda no ar, fechar guarda antes o que se digitou nas outras telas.
+#[gpui_kit::test]
+fn fechar_com_a_venda_no_ar_guarda_os_outros_rascunhos(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    vender_dois_cafes_com_cinquenta(cx, &c);
+    cx.update(|cx| {
+        let nfe = c.raiz.read(cx).nova_nfe.clone();
+        nfe.update(cx, |n, cx| {
+            n.dados.nome = "Digitado agora".into();
+            n.mudou(cx);
+        });
+    });
+    tecla(cx, &c, "ctrl-enter");
+    assert!(cx.update(|cx| !c.caixa.read(cx).vendendo()), "no ar");
+    assert!(!fecha(cx, &c));
+    let gravado = c.servicos.ler_rascunho_nfe(&c.config);
+    assert_eq!(
+        gravado.map(|r| r.dados.nome).as_deref(),
+        Some("Digitado agora")
+    );
+}

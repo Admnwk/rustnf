@@ -1,0 +1,86 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! O que os rascunhos da Nova nota, da Nova NF-e e do Caixa tem em comum: uma gravacao por vez, so' a mais nova vale, e a tela nunca
+//! espera a pasta (que pode ser da rede, e estar pendurada) sem prazo.
+
+use std::sync::{mpsc, Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+/// Quanto a tela espera a pasta ao fechar a janela ou trocar de empresa.
+pub(super) const PRAZO: Duration = Duration::from_secs(3);
+
+/// Quanto a venda espera o cupom ir a' pasta antes do envio: sem ele gravado nada se envia, e a pasta lenta nao pode parar o caixa.
+pub(super) const PRAZO_DA_VENDA: Duration = Duration::from_secs(20);
+
+/// Faz `f` (gravar ou apagar o rascunho) se `versao` ainda for a mais nova. `None` = ja' houve uma mais nova, e nada se fez.
+pub(super) fn na_vez(gravado: &Mutex<u64>, versao: u64, f: impl FnOnce() -> bool) -> Option<bool> {
+    let mut ultima = gravado.lock().unwrap_or_else(PoisonError::into_inner);
+    if versao < *ultima {
+        return None;
+    }
+    *ultima = versao;
+    Some(f())
+}
+
+/// Como [`na_vez`], esperando o resultado por ate' `prazo`. `false` = nao fez, ou nao se sabe: a pasta nao respondeu a tempo. A
+/// gravacao que passou do prazo segue sozinha, e a mais nova que vier depois ganha dela.
+pub(super) fn agora(
+    gravado: &Arc<Mutex<u64>>,
+    versao: u64,
+    prazo: Duration,
+    f: impl FnOnce() -> bool + Send + 'static,
+) -> bool {
+    let gravado = Arc::clone(gravado);
+    let (diz, ouve) = mpsc::channel();
+    let tarefa = std::thread::Builder::new()
+        .name("rascunho".into())
+        .spawn(move || {
+            // CALADO-OK: quem esperava desistiu no prazo e ja' avisou a pessoa
+            let _ = diz.send(na_vez(&gravado, versao, f) == Some(true));
+        });
+    tarefa.is_ok() && ouve.recv_timeout(prazo).unwrap_or(false)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use std::time::Instant;
+
+    #[test]
+    fn so_a_mais_nova_vale() {
+        let gravado = Arc::new(Mutex::new(5));
+        assert_eq!(na_vez(&gravado, 4, || panic!("passou a atrasada")), None);
+        assert_eq!(na_vez(&gravado, 5, || true), Some(true));
+        assert!(agora(&gravado, 6, PRAZO, || true));
+        assert!(!agora(&gravado, 7, PRAZO, || false));
+        assert!(!agora(&gravado, 6, PRAZO, || true), "a atrasada");
+        assert_eq!(*gravado.lock().unwrap(), 7);
+    }
+
+    /// A pasta pendurada: a tela volta no prazo, e a gravacao atrasada nao passa por cima da que veio depois.
+    #[test]
+    fn a_pasta_pendurada_nao_prende_a_tela() {
+        let gravado = Arc::new(Mutex::new(0));
+        let presa = gravado.lock().unwrap();
+        let antes = Instant::now();
+        let fez = Arc::new(Mutex::new(Vec::new()));
+        for versao in [1, 2] {
+            let fez = Arc::clone(&fez);
+            let curto = Duration::from_millis(50);
+            assert!(!agora(&gravado, versao, curto, move || {
+                fez.lock().unwrap().push(versao);
+                true
+            }));
+        }
+        assert!(antes.elapsed() < Duration::from_secs(10));
+        drop(presa);
+        while fez.lock().unwrap().last() != Some(&2) {
+            assert!(antes.elapsed() < Duration::from_secs(30));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(fez.lock().unwrap().last(), Some(&2));
+    }
+}

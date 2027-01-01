@@ -377,6 +377,9 @@ pub struct DadosNota {
     pub cclass_trib: String,
     /// `indFinal`.
     pub ind_final: Option<u8>,
+    /// O formulario veio de "Usar como modelo": a retencao, os descontos e os federais da original nao vem junto. Mora aqui para ir ao
+    /// rascunho: reaberta a janela, o aviso continua.
+    pub do_modelo: bool,
 }
 
 impl Default for DadosNota {
@@ -423,6 +426,7 @@ impl Default for DadosNota {
             cind_op: String::new(),
             cclass_trib: String::new(),
             ind_final: None,
+            do_modelo: false,
         }
     }
 }
@@ -605,11 +609,13 @@ impl DadosNota {
     }
 
     /// Nada foi digitado nem escolhido alem do que ja vem de fabrica (so' a competencia, se for a de `hoje`). A
-    /// chave do grupo IBS/CBS nao conta: ela nasce conforme o regime do emitente e, sozinha, nao e' dado da nota.
+    /// chave do grupo IBS/CBS nao conta: ela nasce conforme o regime do emitente e, sozinha, nao e' dado da nota. Nem a marca
+    /// de que veio de um modelo.
     #[must_use]
     pub fn vazio(&self, hoje: &str) -> bool {
         let de_fabrica = Self {
             ibscbs_ativo: self.ibscbs_ativo,
+            do_modelo: self.do_modelo,
             ..Self::novo(hoje)
         };
         *self == de_fabrica

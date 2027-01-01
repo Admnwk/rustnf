@@ -368,11 +368,12 @@ impl Servicos {
     }
 
     /// Apaga o rascunho do caixa (nao e' erro se ele nao existe).
-    pub fn apagar_rascunho_caixa(&self, config: &Config) {
-        let pasta = config.notas.pasta.trim();
-        if !pasta.is_empty() {
-            let _ = std::fs::remove_file(Path::new(pasta).join(nfce_rascunho::ARQUIVO));
-        }
+    ///
+    /// # Errors
+    ///
+    /// [`ErroTela::Pasta`]: o rascunho continua na pasta.
+    pub fn apagar_rascunho_caixa(&self, config: &Config) -> Result<(), ErroTela> {
+        super::apagar_o_arquivo_do_rascunho(config, nfce_rascunho::ARQUIVO)
     }
 }
 
