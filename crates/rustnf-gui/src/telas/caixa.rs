@@ -423,7 +423,16 @@ impl TelaCaixa {
         if !self.troca_presa || !self.vendendo() {
             return;
         }
+        let de = self.config.clone();
         self.limpar(window, cx);
+        {
+            // na mesma trava da gravacao: uma que ainda estava em andamento traria o rascunho de volta
+            let mut ultima =
+                (self.rascunho_gravado.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+            *ultima = self.versao;
+            self.servicos.apagar_rascunho_caixa(&de);
+        }
+        super::troca_presa::avisar_se_ficou(&de, crate::modelo::nfce_rascunho::ARQUIVO, window, cx);
         self.aplicar_a_config_que_espera(window, cx);
     }
 
@@ -602,11 +611,6 @@ impl TelaCaixa {
             self.cupom.venda.clear();
         }
         self.agendar_rascunho(cx);
-        if self.cupom.vazio() && self.troca_presa {
-            // nada mais a guardar: a troca que esperava segue no proximo desenho, e o rascunho velho da empresa de antes sai ja'
-            self.troca_presa = false;
-            self.gravar_rascunho(cx);
-        }
         cx.notify();
     }
 

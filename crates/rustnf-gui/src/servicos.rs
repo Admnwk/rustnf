@@ -487,7 +487,10 @@ pub(crate) fn ha_arquivo(c: &Config, nome: &str) -> bool {
     }
     match std::fs::metadata(Path::new(pasta).join(nome)) {
         Ok(m) => m.is_dir() || m.len() > 0,
-        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => true,
+        // a unidade ou o servidor da pasta esta' fora: "nao achei" nao quer dizer que nao ha'
+        Err(_) => (Path::new(pasta).ancestors().last())
+            .is_some_and(|raiz| !raiz.as_os_str().is_empty() && !raiz.exists()),
     }
 }
 

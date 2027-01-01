@@ -6,9 +6,10 @@
 //! antes, sem enviar nada, ate' a pessoa guardar ou descartar: com a empresa nova por baixo, a venda de uma sairia pela outra.
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{h_flex, v_flex, Sizable as _};
+use gpui_kit::component::notification::Notification;
+use gpui_kit::component::{h_flex, v_flex, Sizable as _, WindowExt as _};
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    AnyElement, App, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
     SharedString, Styled as _, TestSupportExt as _, Window,
 };
 use rustnf_app::config::Config;
@@ -18,6 +19,18 @@ use crate::modelo::certificado::Gravidade;
 
 /// Por que o botao de enviar nao envia.
 pub(super) const NADA_SAI: &str = "O que está na tela é da empresa de antes, e o rascunho dela não gravou. Resolva o aviso do topo: nada sai até lá.";
+
+/// Descartou, e o rascunho gravado antes ainda esta' na pasta da empresa de antes (ela nao deixa apagar): ele volta quando a
+/// pessoa voltar a ela.
+pub(super) fn avisar_se_ficou(de: &Config, arquivo: &str, window: &mut Window, cx: &mut App) {
+    if crate::servicos::ha_arquivo(de, arquivo) {
+        window.push_notification(
+            Notification::warning("A pasta da empresa de antes não deixou apagar o rascunho gravado nela. Ao voltar para essa empresa ele aparece de novo: limpe-o por lá.")
+                .title("Um rascunho antigo ficou"),
+            cx,
+        );
+    }
+}
 
 /// O aviso, com as duas saidas. `prefixo` distingue os ids de cada tela; `o_que` e' "A nota da tela", "O cupom da tela".
 pub(super) fn aviso_da_troca<T: 'static>(

@@ -554,6 +554,20 @@ fn sem_guardar_o_rascunho_a_troca_de_empresa_espera_a_pessoa(cx: &mut TestAppCon
         });
         clicar(cx, &c, "emitir");
         assert!(!existe(cx, &c, "confirmar-emissao"));
+        // esvaziar um instante, para redigitar, nao decide por ninguem
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova.update(cx, |n, cx| {
+                let digitado = n.dados.clone();
+                let vazia = n.ctx.nota_nova();
+                n.aplicar_dados(vazia, window, cx);
+                n.mudou(cx);
+                n.aplicar_dados(digitado, window, cx);
+                n.mudou(cx);
+            });
+        })
+        .unwrap();
+        cx.run_until_parked();
+        assert!(existe(cx, &c, "nota-troca-presa"));
         assert_eq!(c.emissor.total_de_chamadas(), 0);
         std::fs::remove_dir_all(&arquivo).unwrap();
         if guardar {

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.64.0 - 2026-12-31
+## 0.64.0 - 2027-01-01
 
 ### Nota errada, em dobro ou pela empresa errada
 

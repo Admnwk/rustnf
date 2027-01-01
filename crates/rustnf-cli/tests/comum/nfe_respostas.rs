@@ -222,6 +222,13 @@ pub fn pedido_nfe() -> Value {
     })
 }
 
+/// O dia 3 de outubro do ano em que o teste roda: o servidor usa o relogio de verdade, e o ano da inutilizacao nao pode passar do
+/// ano do cliente.
+fn relogio_do_ano() -> chrono::DateTime<Utc> {
+    let ano = chrono::Datelike::year(&(Utc::now() - chrono::Duration::hours(3)));
+    Utc.with_ymd_and_hms(ano, 10, 3, 12, 0, 0).unwrap()
+}
+
 /// O servidor com emissao e a NF-e sobre o transporte de teste com o `roteiro`. Devolve tambem o transporte (para contar o que
 /// sobrou do roteiro) e a pasta de notas.
 pub fn app_nfe(
@@ -234,7 +241,7 @@ pub fn app_nfe(
     let cliente =
         ClienteSefaz::com_transporte(config_sefaz(&config).unwrap(), dinamico(gravador.clone()))
             .unwrap()
-            .com_relogio(|| Utc.with_ymd_and_hms(2026, 10, 3, 12, 0, 0).unwrap())
+            .com_relogio(relogio_do_ano)
             .com_dormir(|_| Box::pin(async {}));
     let nfe = ServidorNfe::com_cliente(config, Some(notas.clone()), cliente, a1());
     let estado = Estado::com_emissao(
@@ -279,7 +286,7 @@ pub fn app_nfe_agente(
     let cliente =
         ClienteSefaz::com_transporte(config_sefaz(&config).unwrap(), dinamico(gravador.clone()))
             .unwrap()
-            .com_relogio(|| Utc.with_ymd_and_hms(2026, 10, 3, 12, 0, 0).unwrap())
+            .com_relogio(relogio_do_ano)
             .com_dormir(|_| Box::pin(async {}));
     let nfe = ServidorNfe::com_cliente(config, Some(notas), cliente, a1());
     let tokens = rustnf_cli::acesso::Tokens::com(
