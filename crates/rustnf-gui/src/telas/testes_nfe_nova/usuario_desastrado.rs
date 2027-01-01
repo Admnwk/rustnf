@@ -1026,3 +1026,84 @@ fn voltar_a_venda_tira_a_marca_de_enviada_do_rascunho(cx: &mut TestAppContext) {
             .is_some_and(|r| !r.enviada)
     });
 }
+
+/// A pasta fica com o rascunho de outra venda, que a tela ainda nao mostrou: mudou a pasta e voltou, e outra janela gravou no meio.
+fn outra_venda_na_pasta(
+    cx: &mut TestAppContext,
+    c: &Cenario,
+) -> crate::modelo::nfe_rascunho::Rascunho {
+    let mut dela = crate::modelo::nfe_rascunho::Rascunho {
+        dados: cx.update(|cx| c.nova.read(cx).dados.clone()),
+        passo: cx.update(|cx| c.nova.read(cx).passo),
+        enviada: false,
+    };
+    dela.dados.nome = "De outra venda".into();
+    dela.dados.venda = "outra-venda".into();
+    c.servicos.gravar_rascunho_nfe(&c.config, &dela).unwrap();
+    let fora = a_empresa(c, &c.config.emitente.cnpj, "pasta-de-passagem");
+    configurar(cx, c, &fora);
+    configurar(cx, c, &c.config);
+    cx.run_until_parked();
+    dela
+}
+
+/// Emitir com o rascunho de outra venda na pasta nao passa por cima dele: nada sai ate' a pessoa escolher com qual ficar.
+#[gpui_kit::test]
+fn emitir_nao_passa_por_cima_da_outra_venda(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    ate_o_conferir_com_produto_do_cadastro(cx, &c);
+    let dela = outra_venda_na_pasta(cx, &c);
+    esperar_a_conferencia(cx, &c);
+    clicar(cx, &c, "nfe-enviar");
+    let tela = c.nova.clone();
+    esperar_ate(cx, "o pedido de escolher", move |cx| {
+        cx.update(|cx| {
+            let n = tela.read(cx);
+            matches!(n.fase, Fase::Editando) && n.pasta_ocupada()
+        })
+    });
+    assert_eq!(c.transporte.chamadas_de(AUT), 0);
+    assert_eq!(c.servicos.ler_rascunho_nfe(&c.config), Some(dela));
+    clicar(cx, &c, "nfe-rascunho-ficar");
+    let tela = c.nova.clone();
+    esperar_ate(cx, "a escolha", move |cx| {
+        cx.update(|cx| !tela.read(cx).rascunho_por_gravar())
+    });
+    esperar_a_conferencia(cx, &c);
+    clicar(cx, &c, "nfe-enviar");
+    assert!(esperar_o_desfecho(cx, &c).a_venda_tem_nota());
+    assert_eq!(c.transporte.chamadas_de(AUT), 1);
+}
+
+/// A contingencia no lugar da nota parada tambem espera: a tela diz o que vai acontecer, e so' o segundo clique emite.
+#[gpui_kit::test]
+fn a_contingencia_nao_passa_por_cima_da_outra_venda_sem_avisar(cx: &mut TestAppContext) {
+    let (c, _) = nota_parada(cx);
+    let dela = outra_venda_na_pasta(cx, &c);
+    digitar(
+        cx,
+        &c,
+        "nfe-motivo-da-contingencia",
+        "SEFAZ da UF fora do ar desde as nove horas",
+    );
+    clicar(cx, &c, "nfe-epec-no-lugar");
+    let tela = c.nova.clone();
+    esperar_ate(cx, "o aviso", move |cx| {
+        cx.update(|cx| {
+            let n = tela.read(cx);
+            matches!(n.fase, Fase::Desfecho(_)) && n.nao_saiu.is_some()
+        })
+    });
+    assert!(existe(cx, &c, "nfe-nao-saiu"));
+    assert_eq!(c.transporte.chamadas_de(EVT), 0);
+    assert_eq!(c.servicos.ler_rascunho_nfe(&c.config), Some(dela));
+    clicar(cx, &c, "nfe-epec-no-lugar");
+    let tela = c.nova.clone();
+    esperar_ate(cx, "o EPEC registrado", move |cx| {
+        cx.update(|cx| {
+            matches!(&tela.read(cx).fase, Fase::Desfecho(d)
+                if matches!(**d, DesfechoNfeEmissao::EpecRegistrado { .. }))
+        })
+    });
+    assert_eq!(c.transporte.chamadas_de(EVT), 1);
+}

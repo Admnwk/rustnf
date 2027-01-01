@@ -24,7 +24,7 @@ use crate::servicos::{emitir_nfce, ErroTela, IdentidadeDoCupom};
 use crate::telas::senha::{classificar, Credencial, DialogoSenha, EventoSenha};
 
 /// O cupom que nao se guardou antes do envio.
-const SEM_RASCUNHO: &str = "Não foi possível guardar o cupom na pasta de notas antes de enviar: confira a pasta de notas nas Configurações. Nada foi enviado.";
+pub(super) const SEM_RASCUNHO: &str = "Não foi possível guardar o cupom na pasta de notas antes de enviar: confira a pasta de notas nas Configurações. Nada foi enviado.";
 
 impl TelaCaixa {
     /// Emitir (o botao e o Ctrl+Enter): confere de novo que pode, abre o certificado e envia.
@@ -49,8 +49,8 @@ impl TelaCaixa {
         // o cupom reaberto e' a mesma venda, e o novo envio e' recusado nomeando a nota que ja saiu
         let venda = self.cupom.venda().to_string();
         let corrige = self.cupom.corrige.as_ref().map(|c| c.chave.clone());
-        if !self.gravar_antes_do_envio() {
-            self.erro = Some(SEM_RASCUNHO.into());
+        if let Err(motivo) = self.gravar_antes_do_envio() {
+            self.erro = Some(motivo);
             cx.notify();
             return;
         }
@@ -178,10 +178,8 @@ impl TelaCaixa {
                 return Err(format!("{m} {como}"));
             }
         }
-        if (self.cadastro).seguir(&mut self.cupom.itens, &self.contexto)
-            && !self.gravar_antes_do_envio()
-        {
-            return Err(SEM_RASCUNHO.into());
+        if (self.cadastro).seguir(&mut self.cupom.itens, &self.contexto) {
+            self.gravar_antes_do_envio()?;
         }
         self.pedido_do_cupom()
     }

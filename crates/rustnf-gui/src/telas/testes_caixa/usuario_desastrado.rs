@@ -606,7 +606,8 @@ fn o_cupom_esvaziado_nao_apaga_o_rascunho_da_pasta_nova(cx: &mut TestAppContext)
     assert!(c.servicos.ler_rascunho_caixa(&nova).is_some());
 }
 
-/// Mudou a pasta para uma que ja' tem outro cupom, e vendeu em seguida: a identidade da venda vai ao disco antes do envio.
+/// Mudou a pasta para uma que ja' tem outro cupom, e vendeu em seguida: nada sai enquanto a pessoa nao escolhe com qual ficar.
+/// Escolhido o da tela, a identidade da venda vai ao disco antes do envio.
 #[gpui_kit::test]
 fn a_venda_logo_depois_de_mudar_a_pasta_grava_a_identidade(cx: &mut TestAppContext) {
     let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
@@ -619,8 +620,24 @@ fn a_venda_logo_depois_de_mudar_a_pasta_grava_a_identidade(cx: &mut TestAppConte
     outro.venda = "outra-venda".into();
     c.servicos.gravar_rascunho_caixa(&nova, &outro).unwrap();
     configurar(cx, &c, &nova);
+    tecla(cx, &c, "ctrl-enter");
+    cx.update(|cx| {
+        let k = c.caixa.read(cx);
+        assert!(k.vendendo(), "nada saiu");
+        assert!(k
+            .erro
+            .as_deref()
+            .is_some_and(|e| e.contains("Escolha com qual ficar")));
+    });
+    assert_eq!(c.servicos.ler_rascunho_caixa(&nova), Some(outro));
+    clicar(cx, &c, "caixa-rascunho-ficar");
+    let caixa = c.caixa.clone();
+    esperar_ate(cx, "a escolha", move |cx| {
+        cx.update(|cx| !caixa.read(cx).rascunho_por_gravar())
+    });
     cx.update_window(c.janela.into(), |_, window, cx| {
         window.render_frame(cx);
+        assert!(c.caixa.read(cx).erro.is_none(), "ja' escolheu");
         window.press("ctrl-enter", cx);
         let k = c.caixa.read(cx);
         assert!(!k.vendendo(), "controle: o envio comecou");
