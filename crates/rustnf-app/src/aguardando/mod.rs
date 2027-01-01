@@ -288,7 +288,7 @@ impl Armazem {
             decidido_por: None,
             decidido_em: None,
             erro: None,
-            // CALADO-OK: sem chave em curso o pedido nasce sem dono, e a DPS dele segue a regra de quem emite sem chave
+            // CALADO-OK: sem chave em curso o pedido nasce sem ela, e a DPS dele segue a regra de quem emite sem chave
             chave_do_pedido: crate::idempotencia::em_curso().unwrap_or_default(),
         };
         let _trava = Trava::obter(&self.raiz).map_err(Erro::from)?;

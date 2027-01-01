@@ -3906,7 +3906,7 @@ mod testes {
     /// Sem ler de quem sao as pastas, nada se mostra nem se numera pela pasta da outra empresa.
     #[test]
     fn sem_ler_de_quem_sao_as_notas_e_erro() {
-        let (_p, motor) = duas_na_mesma_pasta("dono-ilegivel");
+        let (_p, motor) = duas_na_mesma_pasta("empresa-ilegivel");
         trocar_o_cnpj(&motor, "11222333000181");
         trocar_o_cnpj(&motor, "12ABC34501DE35");
         assert!(motor.notas_emitidas().unwrap().is_empty());

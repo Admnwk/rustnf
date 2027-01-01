@@ -525,7 +525,7 @@ fn anotar_antes(
         } else {
             a.enviada_em
         };
-        // reenviada sem chave, a DPS continua a ser do pedido que a tomou: sem o dono, a proxima chave ficaria com o numero, e
+        // reenviada sem chave, a DPS continua a ser do pedido que a tomou: sem dizer de quem e', a proxima chave ficaria com o numero, e
         // com a nota dele
         if agora.pedido.is_empty() {
             agora.pedido = a.pedido;
@@ -1673,8 +1673,8 @@ mod testes {
         ))
         .unwrap();
         assert!(sem_chave.sem_resposta.is_some());
-        let dono = notas.sem_resposta().unwrap()[0].pedido.clone();
-        assert!(!dono.is_empty(), "a anotacao perdeu o dono");
+        let de_quem = notas.sem_resposta().unwrap()[0].pedido.clone();
+        assert!(!de_quem.is_empty(), "a anotacao perdeu de quem e'");
         assert!(notas.e_de_outro_pedido(&serie, 1, 2, "venda-c").unwrap());
         let outra = PastaTemporaria::nova("gemeas-sem-chave");
         let notas = Notas::abrir(outra.caminho()).unwrap();

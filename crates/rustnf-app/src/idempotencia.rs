@@ -413,7 +413,7 @@ pub(crate) fn em_curso() -> Option<String> {
 }
 
 /// Roda `trabalho` (a confirmacao de um pedido a' espera) com a chave que criou o pedido: a DPS anotada sem resposta fica com o
-/// dono dela. `resumo` vazio = o pedido nasceu sem chave.
+/// pedido a que pertence. `resumo` vazio = o pedido nasceu sem chave.
 pub(crate) async fn com_a_chave_do_pedido<F: Future>(resumo: String, trabalho: F) -> F::Output {
     DO_PEDIDO.scope(resumo, trabalho).await
 }

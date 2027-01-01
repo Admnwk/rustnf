@@ -106,8 +106,8 @@ impl Motor for Gravador {
             .unwrap();
             self.na_rede.lock().unwrap().push((propria, outro));
         }
-        let dono = crate::idempotencia::em_curso();
-        self.donos.lock().unwrap().push(dono);
+        let de_quem = crate::idempotencia::em_curso();
+        self.donos.lock().unwrap().push(de_quem);
         self.pedidos.lock().unwrap().push(pedido);
         if self.prender.swap(false, Ordering::SeqCst) {
             std::future::pending::<()>().await;
@@ -371,15 +371,15 @@ async fn a_segunda_venda_confirmada_nao_toma_o_numero_sem_resposta_da_primeira()
     let (a, b) = (ids[0].clone(), ids[1].clone());
     confirmar(&m, &q, &a).await.unwrap();
     assert_eq!(numero(), Some(1));
-    // o que a emissao anota antes do envio, com o dono que a confirmacao passou para ela
-    let dono =
+    // o que a emissao anota antes do envio, com a chave que a confirmacao passou para ela
+    let de_quem =
         (m.donos.lock().unwrap().pop().unwrap()).expect("a emissao sabe de quem e' o pedido");
     notas
         .anotar_sem_resposta(&crate::notas::SemResposta {
             serie: "1".into(),
             numero: 1,
             ambiente: m.ambiente_nfse,
-            pedido: dono,
+            pedido: de_quem,
             ..Default::default()
         })
         .unwrap();
