@@ -263,6 +263,7 @@ impl NovaNota {
                 self.copiada = false;
                 self.pdf = None;
                 if e_a_do_formulario {
+                    self.vendida = self.alvo().minha;
                     self.apagar_o_rascunho(self.alvo(), cx);
                 }
                 self.atualizar_numero(cx);

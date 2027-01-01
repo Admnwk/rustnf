@@ -5,7 +5,7 @@
 //! O que os rascunhos da Nova nota, da Nova NF-e e do Caixa tem em comum: uma gravacao por vez, so' a mais nova vale, e a tela nunca
 //! espera a pasta (que pode ser da rede, e estar pendurada) sem prazo.
 
-use std::sync::{mpsc, Arc, Mutex, PoisonError};
+use std::sync::{mpsc, Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -27,38 +27,75 @@ pub(super) const PRAZO: Duration = Duration::from_secs(3);
 /// Quanto a venda espera o cupom ir a' pasta antes do envio: sem ele gravado nada se envia, e a pasta lenta nao pode parar o caixa.
 pub(super) const PRAZO_DA_VENDA: Duration = Duration::from_secs(20);
 
-/// A pasta ja' tem um rascunho que a pessoa nao viu (ou nao grava): o da tela nao passa por cima dele sem ela mandar.
-pub(super) const PASTA_OCUPADA: &str = "O rascunho NÃO está sendo guardado: a pasta de notas já tem outro, ou uma versão diferente deste, ou não grava. Escolha com qual ficar: o outro se perde.";
+/// A pasta ja' tem um rascunho que a pessoa nao viu: o da tela nao passa por cima dele sem ela mandar.
+pub(super) const PASTA_OCUPADA: &str = "O rascunho NÃO está sendo guardado: a pasta de notas já tem outro, ou uma versão diferente deste, ou não responde. Escolha com qual ficar: o outro se perde.";
+
+/// O que aconteceu com o rascunho na pasta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Fez {
+    /// Gravou, ou tirou.
+    Sim,
+    /// A pasta tem o que a pessoa ainda nao viu, e nada se fez.
+    Ocupada,
+    /// A pasta nao deixou, ou nao respondeu a tempo.
+    Nao,
+}
+
+impl Fez {
+    fn se(deu: bool) -> Self {
+        if deu {
+            Self::Sim
+        } else {
+            Self::Nao
+        }
+    }
+}
 
 /// De quem e' o rascunho que a tela grava ou tira da pasta.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Alvo {
     /// A identidade da venda (ou da nota) da tela.
     pub(super) minha: String,
+    /// Ela ja' virou nota: o rascunho dela sai da pasta com qualquer conteudo.
+    pub(super) vendida: bool,
     /// A pessoa ainda nao viu o que a pasta tem: o que nao for desta tela nao se toca.
     pub(super) so_se_faltar: bool,
-    /// O rascunho que esta tela gravou, ou leu, por ultimo, como vai ao disco.
-    pub(super) ultimo: Option<Vec<u8>>,
+    /// O que a pessoa ja' viu dele.
+    pub(super) ultimo: Ultimo,
 }
 
-/// O rascunho que a tela gravou, ou leu, por ultimo.
+/// O que a pessoa ja' viu do rascunho, como vai ao disco. As copias sao o mesmo: quem grava o le na sua vez, depois de a gravacao
+/// anterior terminar, e nao toma o rascunho da propria tela pelo de outra janela.
 #[derive(Debug, Clone, Default)]
-pub(super) struct Ultimo {
-    versao: u64,
-    bytes: Option<Vec<u8>>,
+pub(super) struct Ultimo(Arc<Mutex<Vistos>>);
+
+#[derive(Debug, Default)]
+struct Vistos {
+    /// O que a tela gravou, ou leu, por ultimo.
+    gravado: Option<Vec<u8>>,
+    /// O que estava na tela quando a pessoa a limpou.
+    descartado: Option<Vec<u8>>,
 }
 
 impl Ultimo {
-    /// A pasta tem `bytes`, da gravacao `versao`. A que termina atrasada nao conta.
-    pub(super) fn guardou(&mut self, versao: u64, bytes: Vec<u8>) {
-        if versao >= self.versao {
-            self.versao = versao;
-            self.bytes = Some(bytes);
-        }
+    pub(super) fn guardou(&self, bytes: Vec<u8>) {
+        self.vistos().gravado = Some(bytes);
     }
 
-    pub(super) fn bytes(&self) -> Option<Vec<u8>> {
-        self.bytes.clone()
+    /// A pessoa mandou embora o que esta' na tela: na pasta, o mesmo conteudo vai junto.
+    pub(super) fn descartou(&self, bytes: Vec<u8>) {
+        self.vistos().descartado = Some(bytes);
+    }
+
+    fn e(&self, bytes: &[u8]) -> bool {
+        let vistos = self.vistos();
+        [&vistos.gravado, &vistos.descartado]
+            .into_iter()
+            .any(|v| v.as_deref() == Some(bytes))
+    }
+
+    fn vistos(&self) -> MutexGuard<'_, Vistos> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -74,7 +111,9 @@ pub(super) struct Dela {
 enum NaPasta {
     /// Nada, ou a pessoa ja' sabe o que ha'.
     Livre,
-    /// O desta venda, com este conteudo.
+    /// O que esta tela gravou, leu ou descartou por ultimo. `desta` = ainda e' o da venda dela.
+    Visto { desta: bool },
+    /// O desta venda, com outro conteudo.
     Desta(Vec<u8>),
     /// O de outra venda.
     DeOutra,
@@ -92,12 +131,16 @@ impl Alvo {
         if !self.so_se_faltar || !ha_arquivo(config, arquivo) {
             return NaPasta::Livre;
         }
-        match dela() {
-            None => NaPasta::NaoSeLe,
-            Some(d) if !d.identidade.is_empty() && d.identidade == self.minha => {
-                NaPasta::Desta(d.bytes)
-            }
-            Some(_) => NaPasta::DeOutra,
+        let Some(d) = dela() else {
+            return NaPasta::NaoSeLe;
+        };
+        let desta = !d.identidade.is_empty() && d.identidade == self.minha;
+        if self.ultimo.e(&d.bytes) {
+            NaPasta::Visto { desta }
+        } else if desta {
+            NaPasta::Desta(d.bytes)
+        } else {
+            NaPasta::DeOutra
         }
     }
 
@@ -106,34 +149,50 @@ impl Alvo {
         &self,
         config: &Config,
         arquivo: &str,
-        novo: &[u8],
+        novo: Vec<u8>,
         dela: impl FnOnce() -> Option<Dela>,
         grava: impl FnOnce() -> bool,
-    ) -> bool {
+    ) -> Fez {
         let pode = match self.na_pasta(config, arquivo, dela) {
-            NaPasta::Livre => true,
             // a pasta que so' mudou de lugar traz o que esta tela gravou um instante antes; outro conteudo e' de outra janela
-            NaPasta::Desta(la) => la == novo || self.ultimo.as_ref() == Some(&la),
+            NaPasta::Livre | NaPasta::Visto { .. } => true,
+            NaPasta::Desta(la) => la == novo,
             NaPasta::DeOutra | NaPasta::NaoSeLe => false,
         };
-        pode && grava()
+        if !pode {
+            return Fez::Ocupada;
+        }
+        let fez = Fez::se(grava());
+        if fez == Fez::Sim {
+            self.ultimo.guardou(novo);
+        }
+        fez
     }
 
-    /// Tira da pasta o rascunho desta venda, com qualquer conteudo (ela saiu, ou foi descartada); o de outra fica. `false` = ele pode
-    /// continuar la'.
+    /// Tira da pasta o rascunho desta venda. A que virou nota sai com qualquer conteudo; a descartada, so' como a pessoa a viu. O que
+    /// e' de outra fica. `Nao` = ele pode continuar la'.
     pub(super) fn tirar(
         &self,
         config: &Config,
         arquivo: &str,
         dela: impl FnOnce() -> Option<Dela>,
         apaga: impl FnOnce() -> bool,
-    ) -> bool {
+    ) -> Fez {
         match self.na_pasta(config, arquivo, dela) {
-            NaPasta::Livre | NaPasta::Desta(_) => apaga(),
-            NaPasta::DeOutra => true,
+            NaPasta::Livre | NaPasta::Visto { desta: true } => Fez::se(apaga()),
+            NaPasta::Desta(_) if self.vendida => Fez::se(apaga()),
+            NaPasta::Desta(_) | NaPasta::Visto { desta: false } | NaPasta::DeOutra => Fez::Sim,
             // sem identidade, esta tela nunca gravou nada: o que esta' la' nao e' dela
-            NaPasta::NaoSeLe => self.minha.is_empty(),
+            NaPasta::NaoSeLe => Fez::se(self.minha.is_empty()),
         }
+    }
+
+    /// O rascunho lido da pasta entra na tela vazia? O da venda que acabou de sair dela pode ainda estar la', e nao volta; a versao dele
+    /// que a pessoa nao viu, sim.
+    pub(super) fn volta(&self, lido: &Dela) -> bool {
+        lido.identidade.is_empty()
+            || lido.identidade != self.minha
+            || !(self.vendida || self.ultimo.e(&lido.bytes))
     }
 }
 
@@ -182,7 +241,7 @@ pub(super) fn avisar_que_nao_abriu(window: &mut Window, cx: &mut App) {
 }
 
 /// Faz `f` (gravar ou apagar o rascunho) se `versao` ainda for a mais nova. `None` = ja' houve uma mais nova, e nada se fez.
-pub(super) fn na_vez(gravado: &Mutex<u64>, versao: u64, f: impl FnOnce() -> bool) -> Option<bool> {
+pub(super) fn na_vez(gravado: &Mutex<u64>, versao: u64, f: impl FnOnce() -> Fez) -> Option<Fez> {
     let mut ultima = gravado.lock().unwrap_or_else(PoisonError::into_inner);
     if versao < *ultima {
         return None;
@@ -191,24 +250,27 @@ pub(super) fn na_vez(gravado: &Mutex<u64>, versao: u64, f: impl FnOnce() -> bool
     Some(f())
 }
 
-/// Como [`na_vez`], esperando o resultado por ate' `prazo`. `false` = nao fez, ou nao se sabe: a pasta nao respondeu a tempo. A
+/// Como [`na_vez`], esperando o resultado por ate' `prazo`. `Nao` = nao fez, ou nao se sabe: a pasta nao respondeu a tempo. A
 /// gravacao que passou do prazo segue sozinha, e a mais nova que vier depois ganha dela.
 pub(super) fn agora(
     gravado: &Arc<Mutex<u64>>,
     versao: u64,
     prazo: Duration,
-    f: impl FnOnce() -> bool + Send + 'static,
-) -> bool {
+    f: impl FnOnce() -> Fez + Send + 'static,
+) -> Fez {
     let gravado = Arc::clone(gravado);
     let (diz, ouve) = mpsc::channel();
     let tarefa = std::thread::Builder::new()
         .name("rascunho".into())
         .spawn(move || {
             // CALADO-OK: quem esperava desistiu no prazo e ja' avisou a pessoa
-            let _ = diz.send(na_vez(&gravado, versao, f) == Some(true));
+            let _ = diz.send(na_vez(&gravado, versao, f).unwrap_or(Fez::Nao));
         });
+    if tarefa.is_err() {
+        return Fez::Nao;
+    }
     // CALADO-OK: sem resposta no prazo conta como nao gravado, e a tela avisa que o rascunho NAO esta' guardado
-    tarefa.is_ok() && ouve.recv_timeout(prazo).unwrap_or(false)
+    ouve.recv_timeout(prazo).unwrap_or(Fez::Nao)
 }
 
 #[cfg(test)]
@@ -220,10 +282,14 @@ mod testes {
     fn so_a_mais_nova_vale() {
         let gravado = Arc::new(Mutex::new(5));
         assert_eq!(na_vez(&gravado, 4, || panic!("passou a atrasada")), None);
-        assert_eq!(na_vez(&gravado, 5, || true), Some(true));
-        assert!(agora(&gravado, 6, PRAZO, || true));
-        assert!(!agora(&gravado, 7, PRAZO, || false));
-        assert!(!agora(&gravado, 6, PRAZO, || true), "a atrasada");
+        assert_eq!(na_vez(&gravado, 5, || Fez::Sim), Some(Fez::Sim));
+        assert_eq!(agora(&gravado, 6, PRAZO, || Fez::Sim), Fez::Sim);
+        assert_eq!(agora(&gravado, 7, PRAZO, || Fez::Nao), Fez::Nao);
+        assert_eq!(
+            agora(&gravado, 6, PRAZO, || Fez::Sim),
+            Fez::Nao,
+            "a atrasada"
+        );
         assert_eq!(*gravado.lock().unwrap(), 7);
     }
 
@@ -237,10 +303,11 @@ mod testes {
         for versao in [1, 2] {
             let fez = Arc::clone(&fez);
             let curto = Duration::from_millis(50);
-            assert!(!agora(&gravado, versao, curto, move || {
+            let gravou = agora(&gravado, versao, curto, move || {
                 fez.lock().unwrap().push(versao);
-                true
-            }));
+                Fez::Sim
+            });
+            assert_eq!(gravou, Fez::Nao);
         }
         assert!(antes.elapsed() < Duration::from_secs(10));
         drop(presa);

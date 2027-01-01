@@ -646,16 +646,14 @@ fn o_modelo_nao_apaga_calado_o_rascunho_da_empresa_nova(cx: &mut TestAppContext)
 #[gpui_kit::test]
 fn esvaziar_e_trocar_leva_o_rascunho_velho(cx: &mut TestAppContext) {
     let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
-    preencher(cx, &c);
+    let (servicos, a) = nota_gravada(cx, &c);
+    let velho = servicos.ler_rascunho(&a).unwrap();
+    digitar(cx, &c, "nota-tomador-nome", "Maria da Silva");
     let arquivo = estragar_o_rascunho(&c);
-    let a = Config::ler(&c.arquivo).unwrap();
     let b = a_empresa(&c, "11222333000262", "empresa-b");
     cx.update_window(c.janela.into(), |_, window, cx| {
         c.nova.update(cx, |n, cx| {
             n.definir_config(b.clone(), true, window, cx);
-            // o rascunho gravado leva a identidade da nota da tela
-            let velho = n.dados.clone();
-            assert!(!velho.identidade.is_empty());
             std::fs::remove_dir_all(&arquivo).unwrap();
             n.servicos.gravar_rascunho(&a, &velho).unwrap();
             let vazia = crate::modelo::nota::DadosNota {
@@ -1107,15 +1105,20 @@ fn a_pasta_que_muda_com_a_nota_concluida_guarda_o_rascunho_dela(cx: &mut TestApp
 /// O rascunho da pasta nova nao se le agora: a nota sai, e a tela nao diz que ele ja' nao esta' la'.
 #[test]
 fn o_rascunho_que_nao_se_le_nao_conta_como_apagado() {
-    use crate::telas::rascunho::{Alvo, Dela};
+    use crate::telas::rascunho::{Alvo, Dela, Fez, Ultimo};
     let pasta = PastaTemporaria::nova("alvo-do-rascunho");
     let mut config = Config::default();
     config.notas.pasta = pasta.caminho().to_string_lossy().into_owned();
     std::fs::write(pasta.caminho().join("r.json"), "{preso").unwrap();
-    let alvo = Alvo {
-        minha: "minha".into(),
-        so_se_faltar: true,
-        ultimo: Some(b"antes".to_vec()),
+    let alvo = || {
+        let ultimo = Ultimo::default();
+        ultimo.guardou(b"antes".to_vec());
+        Alvo {
+            minha: "minha".into(),
+            vendida: false,
+            so_se_faltar: true,
+            ultimo,
+        }
     };
     let ha = |identidade: &str, bytes: &[u8]| {
         Some(Dela {
@@ -1123,25 +1126,132 @@ fn o_rascunho_que_nao_se_le_nao_conta_como_apagado() {
             bytes: bytes.to_vec(),
         })
     };
-    let apaga = || panic!("apagou o que nao se viu");
-    assert!(!alvo.tirar(&config, "r.json", || None, apaga));
-    assert!(alvo.tirar(&config, "r.json", || ha("outra", b"x"), apaga));
-    assert!(alvo.tirar(&config, "r.json", || ha("minha", b"x"), || true));
-    // a tela que nunca gravou nada nao tem o que tirar
-    assert!(Alvo {
-        minha: String::new(),
-        ..alvo.clone()
+    let tira = |alvo: &Alvo, dela: Option<Dela>| {
+        let mut apagou = false;
+        let fez = alvo.tirar(
+            &config,
+            "r.json",
+            || dela,
+            || {
+                apagou = true;
+                true
+            },
+        );
+        (fez, apagou)
+    };
+    assert_eq!(tira(&alvo(), None), (Fez::Nao, false));
+    assert_eq!(tira(&alvo(), ha("outra", b"x")), (Fez::Sim, false));
+    assert_eq!(tira(&alvo(), ha("minha", b"antes")), (Fez::Sim, true));
+    // a versao que a pessoa nao viu so' sai se a venda virou nota
+    assert_eq!(tira(&alvo(), ha("minha", b"x")), (Fez::Sim, false));
+    let vendida = Alvo {
+        vendida: true,
+        ..alvo()
+    };
+    assert_eq!(tira(&vendida, ha("minha", b"x")), (Fez::Sim, true));
+    assert_eq!(tira(&vendida, ha("outra", b"x")), (Fez::Sim, false));
+    // o que estava na tela quando a pessoa a limpou, e o que ela gravou antes disso, ela viu
+    let descartada = alvo();
+    descartada.ultimo.descartou(b"na tela".to_vec());
+    for visto in [&b"na tela"[..], b"antes"] {
+        assert_eq!(tira(&descartada, ha("minha", visto)), (Fez::Sim, true));
     }
-    .tirar(&config, "r.json", || None, apaga));
-    let grava = |dela: Option<Dela>| alvo.gravar(&config, "r.json", b"novo", || dela, || true);
-    assert!(!grava(None));
-    assert!(!grava(ha("", b"antes")));
-    assert!(!grava(ha("outra", b"antes")));
+    assert_eq!(tira(&descartada, ha("minha", b"x")), (Fez::Sim, false));
+    // a tela que nunca gravou nada nao tem o que tirar
+    let nunca = Alvo {
+        minha: String::new(),
+        ..alvo()
+    };
+    assert_eq!(tira(&nunca, None), (Fez::Sim, false));
+    let grava =
+        |dela: Option<Dela>| alvo().gravar(&config, "r.json", b"novo".to_vec(), || dela, || true);
+    assert_eq!(grava(None), Fez::Ocupada);
+    assert_eq!(grava(ha("", b"x")), Fez::Ocupada);
+    assert_eq!(grava(ha("outra", b"x")), Fez::Ocupada);
     // a mesma nota: o que esta tela gravou, ou o que ela vai gravar; outro conteudo e' de outra janela
-    assert!(grava(ha("minha", b"antes")));
-    assert!(grava(ha("minha", b"novo")));
-    assert!(!grava(ha("minha", b"de outra janela")));
-    assert!(alvo.gravar(&config, "nao-ha.json", b"novo", || None, || true));
+    assert_eq!(grava(ha("minha", b"antes")), Fez::Sim);
+    assert_eq!(grava(ha("minha", b"novo")), Fez::Sim);
+    assert_eq!(grava(ha("minha", b"de outra janela")), Fez::Ocupada);
+    // a pasta vazia que nao grava nao esta' ocupada, e o que nao se gravou nao conta como gravado
+    let a = alvo();
+    for (deu, fez) in [(false, Fez::Nao), (true, Fez::Sim)] {
+        let gravou = a.gravar(&config, "nao-ha.json", b"novo".to_vec(), || None, || deu);
+        assert_eq!(gravou, fez);
+        assert_eq!(tira(&a, ha("minha", b"novo")).1, deu);
+    }
+    // de volta a' tela vazia: a que saiu nao volta; a versao dela que a pessoa nao viu, sim, se nao virou nota
+    assert!(!alvo().volta(&ha("minha", b"antes").unwrap()));
+    assert!(alvo().volta(&ha("minha", b"x").unwrap()));
+    assert!(!vendida.volta(&ha("minha", b"x").unwrap()));
+    assert!(vendida.volta(&ha("outra", b"x").unwrap()));
+}
+
+/// A gravacao passou do prazo e terminou depois: a seguinte nao toma o rascunho da propria tela pelo de outra janela.
+#[gpui_kit::test]
+fn a_gravacao_que_demorou_nao_parece_de_outra_janela(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    digitar(cx, &c, "nota-tomador-nome", "Maria de Teste");
+    let (servicos, config, trava) = cx.update(|cx| {
+        let n = c.nova.read(cx);
+        (
+            Arc::clone(&n.servicos),
+            n.config.clone(),
+            Arc::clone(&n.rascunho_gravado),
+        )
+    });
+    let guardar = |cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            (c.nova).update(cx, |n, _| (n.guardar_o_rascunho_agora(), n.pasta_ocupada()))
+        })
+    };
+    let presa = trava.lock().unwrap();
+    assert_eq!(guardar(cx), (false, false));
+    drop(presa);
+    let (s2, c2) = (Arc::clone(&servicos), config.clone());
+    esperar_ate(cx, "a gravacao atrasada", move |_| {
+        s2.ler_rascunho(&c2).is_some()
+    });
+    digitar(cx, &c, "nota-tomador-nome", "Maria da Silva");
+    assert_eq!(guardar(cx), (true, false));
+    let nome = servicos.ler_rascunho(&config).map(|d| d.tomador_nome);
+    assert_eq!(nome.as_deref(), Some("Maria da Silva"));
+}
+
+/// Descartar a nota da tela, no botao ou apagando os campos, nao apaga a versao dela que outra janela gravou: a tela a abre.
+#[gpui_kit::test]
+fn descartar_nao_apaga_a_versao_que_nao_se_viu(cx: &mut TestAppContext) {
+    for no_botao in [true, false] {
+        let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+        let (servicos, a) = nota_gravada(cx, &c);
+        let nova = a_empresa(&c, &a.emitente.cnpj, "pasta-nova");
+        std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+        let mut la = servicos.ler_rascunho(&a).unwrap();
+        la.descricao = "Escrito na outra janela".into();
+        servicos.gravar_rascunho(&nova, &la).unwrap();
+        configurar(cx, &c, &nova);
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova.update(cx, |n, cx| {
+                if no_botao {
+                    return n.limpar(window, cx);
+                }
+                let vazia = crate::modelo::nota::DadosNota {
+                    identidade: n.dados.identidade.clone(),
+                    ..n.ctx.nota_nova()
+                };
+                n.aplicar_dados(vazia, window, cx);
+                n.mudou(cx);
+            });
+        })
+        .unwrap();
+        cx.executor().advance_clock(Duration::from_millis(900));
+        let (janela, tela) = (c.janela, c.nova.clone());
+        esperar_ate(cx, "a outra versao na tela", move |cx| {
+            cx.update_window(janela.into(), |_, window, cx| window.render_frame(cx))
+                .unwrap();
+            cx.update(|cx| tela.read(cx).dados.descricao == "Escrito na outra janela")
+        });
+        assert_eq!(servicos.ler_rascunho(&nova), Some(la));
+    }
 }
 
 /// Esvaziar a nota na pasta nova tira so' o rascunho dela: o de outra fica, e a copia desta nao volta.

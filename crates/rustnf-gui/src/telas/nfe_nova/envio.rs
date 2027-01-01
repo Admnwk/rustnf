@@ -374,7 +374,7 @@ impl NovaNfe {
                     .ok();
                     return;
                 }
-                this.update(cx, |this, _| this.ultimo.guardou(versao, novo))
+                this.update(cx, |this, _| this.ultimo.guardou(novo))
                     // CALADO-OK: a janela fechou depois de gravar: o envio segue, e o rascunho ja' diz que a venda foi enviada
                     .ok();
             }

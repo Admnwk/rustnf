@@ -192,6 +192,10 @@ pub(super) struct NovaNfe {
     por_apagar: Option<Alvo>,
     /// A identidade da venda que acabou de sair da tela: o rascunho dela que ainda estiver na pasta nova nao volta.
     pub(super) saiu: String,
+    /// A ultima venda que virou nota.
+    pub(super) vendida: String,
+    /// A ultima gravacao achou na pasta o que a pessoa ainda nao viu.
+    pub(super) ocupada: bool,
     /// A pessoa ainda nao viu o rascunho que a pasta pode ter: gravar por cima dele, so' se ela mandar.
     so_se_faltar: bool,
     /// O rascunho que esta tela gravou, ou leu, por ultimo.
@@ -316,6 +320,8 @@ impl NovaNfe {
             versao: 0,
             por_apagar: None,
             saiu: String::new(),
+            vendida: String::new(),
+            ocupada: false,
             so_se_faltar: true,
             ultimo: Ultimo::default(),
             abrir_o_outro: false,
@@ -508,6 +514,11 @@ impl NovaNfe {
         if !self.troca_presa || self.travado() {
             return;
         }
+        self.ultimo.descartou(codificar(&Rascunho {
+            dados: self.dados.clone(),
+            passo: self.passo,
+            enviada: self.ja_enviada,
+        }));
         let da_tela = self.alvo();
         self.esvaziar(window, cx);
         // a troca apaga o rascunho gravado antes, e avisa se a pasta nao deixar
@@ -517,7 +528,7 @@ impl NovaNfe {
 
     /// O rascunho lido da pasta vai para os campos.
     fn por_o_rascunho(&mut self, r: Rascunho, window: &mut Window, cx: &mut Context<Self>) {
-        self.ultimo.guardou(self.versao, codificar(&r));
+        self.ultimo.guardou(codificar(&r));
         self.passo = r.passo;
         self.aplicar_dados(r.dados, window, cx);
         self.ja_enviada = r.enviada;
@@ -579,7 +590,7 @@ impl NovaNfe {
                     return;
                 }
                 // a venda que acabou de sair pode ainda estar na pasta nova: nao volta
-                let volta = |r: &Rascunho| r.dados.venda.is_empty() || r.dados.venda != this.saiu;
+                let volta = |r: &Rascunho| this.alvo().volta(&linhas::dela(r));
                 if let Some(r) = rasc.filter(volta) {
                     if matches!(this.fase, Fase::Editando) && this.dados.vazio() {
                         this.por_o_rascunho(r, window, cx);
@@ -1148,6 +1159,11 @@ impl NovaNfe {
         if matches!(self.fase, Fase::Enviando(_)) {
             return;
         }
+        self.ultimo.descartou(codificar(&Rascunho {
+            dados: self.dados.clone(),
+            passo: self.passo,
+            enviada: self.ja_enviada,
+        }));
         let da_tela = self.alvo();
         self.esvaziar(window, cx);
         if da_tela.so_se_faltar {
