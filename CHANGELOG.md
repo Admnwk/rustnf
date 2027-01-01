@@ -1,6 +1,6 @@
 # Changelog
 
-## Não lançado
+## 0.63.0 - 2026-12-31
 
 ### Valores digitados
 
