@@ -1095,6 +1095,9 @@ fn a_contingencia_nao_passa_por_cima_da_outra_venda_sem_avisar(cx: &mut TestAppC
         })
     });
     assert!(existe(cx, &c, "nfe-nao-saiu"));
+    // o mesmo aviso vale para o rascunho que nao se le: a frase nao afirma de quem ele e'
+    let aviso = cx.update(|cx| c.nova.read(cx).nao_saiu.clone()).unwrap();
+    assert!(aviso.contains("não pôde ser lido") && !aviso.contains("de outra venda"));
     assert_eq!(c.transporte.chamadas_de(EVT), 0);
     assert_eq!(c.servicos.ler_rascunho_nfe(&c.config), Some(dela));
     clicar(cx, &c, "nfe-epec-no-lugar");

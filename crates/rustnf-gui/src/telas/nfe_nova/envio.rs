@@ -197,7 +197,8 @@ impl NovaNfe {
         );
     }
 
-    /// A pasta tem o rascunho de outra venda, e o desta nao passa por cima dele sem a pessoa mandar: nada foi enviado.
+    /// A pasta tem um rascunho que a pessoa nao viu (o de outra venda, outra versao deste, ou um que nao se le), e o desta venda nao passa
+    /// por cima dele sem ela mandar: nada foi enviado.
     fn escolher_o_rascunho_antes(
         &mut self,
         anterior: Fase,
@@ -210,7 +211,7 @@ impl NovaNfe {
             // Quem desiste e retoma nao escolheu nada: o outro rascunho fica
             self.avisada = Some(self.dados.identidade().to_string());
             self.nao_saiu = Some(
-                "A pasta de notas tem o rascunho de outra venda, e emitir em contingência passaria por cima dele. Para emitir assim mesmo, clique de novo. Nada foi enviado."
+                "A pasta de notas já tem outro rascunho, uma versão diferente deste ou um que não pôde ser lido, e emitir em contingência passaria por cima dele. Para emitir assim mesmo, clique de novo. Nada foi enviado."
                     .into(),
             );
             cx.notify();
