@@ -722,7 +722,16 @@ impl NovaNfe {
     fn rodape(&self, cx: &mut Context<Self>) -> AnyElement {
         let passo = self.passo;
         let travado = self.travado();
-        h_flex()
+        let ocupada = !travado && self.rascunho == EstadoDoRascunho::Falhou && self.pasta_ocupada();
+        let ocupada = ocupada.then(|| {
+            crate::telas::rascunho::aviso_da_pasta_ocupada(
+                "nfe",
+                Self::ficar_com_o_da_tela,
+                Self::abrir_o_da_pasta,
+                cx,
+            )
+        });
+        let linha = h_flex()
             .id("nfe-rodape")
             .gap_2()
             .justify_between()
@@ -746,9 +755,7 @@ impl NovaNfe {
                             .child(match self.rascunho {
                                 EstadoDoRascunho::Nenhum => "",
                                 EstadoDoRascunho::Alterado => "Guardando o rascunho...",
-                                EstadoDoRascunho::Falhou if self.pasta_ocupada() => {
-                                    crate::telas::rascunho::PASTA_OCUPADA
-                                }
+                                EstadoDoRascunho::Falhou if ocupada.is_some() => "",
                                 EstadoDoRascunho::Falhou => {
                                     "O rascunho NÃO está sendo guardado: a pasta de notas não grava. Confira a pasta e o espaço em disco antes de fechar."
                                 }
@@ -767,7 +774,11 @@ impl NovaNfe {
                                 ),
                         )
                     }),
-            )
+            );
+        v_flex()
+            .gap_2()
+            .children(ocupada)
+            .child(linha)
             .into_any_element()
     }
 }
@@ -787,6 +798,9 @@ impl Render for NovaNfe {
             cx.defer_in(window, |_, window, cx| {
                 crate::telas::troca_presa::avisar_que_nao_saiu(window, cx)
             });
+        }
+        if std::mem::take(&mut self.abrir_o_outro) {
+            cx.defer_in(window, |this, window, cx| this.carregar(false, window, cx));
         }
         if std::mem::take(&mut self.cadastro_relido) {
             cx.defer_in(window, |this, window, cx| {

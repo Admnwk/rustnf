@@ -34,13 +34,13 @@ use crate::modelo::nfe_ibscbs::sem_o_cadastro;
 use crate::modelo::nfe_modelo::{ClienteConhecido, ModeloNfe};
 use crate::modelo::nfe_nova::{pendencias, ContextoNfe, DadosNfe, PassoNfe, PendenciaNfe};
 use crate::modelo::nfe_produtos::Cadastro;
-use crate::modelo::nfe_rascunho::Rascunho;
+use crate::modelo::nfe_rascunho::{codificar, Rascunho};
 use crate::modelo::nfe_resultados::{LinhaDaRetomada, ResumoDaRetomada};
 use crate::modelo::preenchido::Preenchido;
 use crate::servicos::Servicos;
 use crate::telas::buscar_codigo::{BuscarCodigo, Catalogo, EventoBusca};
 use crate::telas::escolher_cadastro::{EscolherCadastro, PedidoDeCadastro};
-use crate::telas::rascunho::Alvo;
+use crate::telas::rascunho::{Alvo, Ultimo};
 use crate::telas::senha::DialogoSenha;
 use crate::telas::troca_presa::NADA_SAI;
 
@@ -192,8 +192,12 @@ pub(super) struct NovaNfe {
     por_apagar: Option<Alvo>,
     /// A identidade da venda que acabou de sair da tela: o rascunho dela que ainda estiver na pasta nova nao volta.
     pub(super) saiu: String,
-    /// A gravacao agendada e' so' porque a pasta mudou: o rascunho que a pasta nova ja' tem nao se perde.
+    /// A pessoa ainda nao viu o rascunho que a pasta pode ter: gravar por cima dele, so' se ela mandar.
     so_se_faltar: bool,
+    /// O rascunho que esta tela gravou, ou leu, por ultimo.
+    ultimo: Ultimo,
+    /// A tela foi esvaziada a' mao, e a pasta pode ter outro rascunho: e' a vez dele.
+    pub(super) abrir_o_outro: bool,
     /// A pasta nao deixou apagar o rascunho de antes, e a pessoa ainda nao foi avisada.
     pub(super) nao_saiu_da_pasta: bool,
     /// O que a verificacao da SEFAZ disse (para oferecer a contingencia).
@@ -312,7 +316,9 @@ impl NovaNfe {
             versao: 0,
             por_apagar: None,
             saiu: String::new(),
-            so_se_faltar: false,
+            so_se_faltar: true,
+            ultimo: Ultimo::default(),
+            abrir_o_outro: false,
             nao_saiu_da_pasta: false,
             status: None,
             verificando: false,
@@ -440,16 +446,16 @@ impl NovaNfe {
         if esvazia {
             self.esvaziar(window, cx);
         }
-        if so_a_pasta {
+        if pasta_mudou {
             // vale tambem com a nota a caminho, ou ja' concluida: o rascunho que a pasta nova tem e' de outra
             self.so_se_faltar = true;
-            if editando && !self.dados.vazio() {
+            if so_a_pasta && editando && !self.dados.vazio() {
                 self.agendar_rascunho(cx);
             }
         }
         if primeira || (pronta && pasta_mudou) {
             self.carregada = true;
-            self.carregar(window, cx);
+            self.carregar(false, window, cx);
         } else if trocou {
             // a configuracao da pasta nova ainda nao esta' pronta: le quando ficar
             self.carregada = false;
@@ -511,6 +517,7 @@ impl NovaNfe {
 
     /// O rascunho lido da pasta vai para os campos.
     fn por_o_rascunho(&mut self, r: Rascunho, window: &mut Window, cx: &mut Context<Self>) {
+        self.ultimo.guardou(self.versao, codificar(&r));
         self.passo = r.passo;
         self.aplicar_dados(r.dados, window, cx);
         self.ja_enviada = r.enviada;
@@ -527,8 +534,24 @@ impl NovaNfe {
         }
     }
 
-    /// Le fora da tela o que mora na pasta: o rascunho, o cadastro de produtos e o contexto.
-    fn carregar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// "Ficar com o da tela": a pessoa mandou, e ele passa por cima do que a pasta tem.
+    pub(super) fn ficar_com_o_da_tela(&mut self, cx: &mut Context<Self>) {
+        self.so_se_faltar = false;
+        self.agendar_rascunho(cx);
+        self.gravar_rascunho(cx);
+        cx.notify();
+    }
+
+    /// "Abrir o da pasta": ele toma o lugar do que esta' na tela, se der para ler.
+    pub(super) fn abrir_o_da_pasta(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.travado() {
+            self.carregar(true, window, cx);
+        }
+    }
+
+    /// Le fora da tela o que mora na pasta: o rascunho, o cadastro de produtos e o contexto. `no_lugar`: a pessoa mandou trocar o que
+    /// esta' na tela pelo rascunho da pasta.
+    pub(super) fn carregar(&mut self, no_lugar: bool, window: &mut Window, cx: &mut Context<Self>) {
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         cx.spawn_in(window, async move |this, cx| {
@@ -544,6 +567,17 @@ impl NovaNfe {
                 this.cadastro = lido.cadastro;
                 this.aviso_cadastro = lido.aviso;
                 this.leitura_ruim = !lido.lida;
+                if no_lugar {
+                    match rasc.filter(|_| matches!(this.fase, Fase::Editando)) {
+                        Some(r) => {
+                            this.esvaziar(window, cx);
+                            this.por_o_rascunho(r, window, cx);
+                        }
+                        None => crate::telas::rascunho::avisar_que_nao_abriu(window, cx),
+                    }
+                    cx.notify();
+                    return;
+                }
                 // a venda que acabou de sair pode ainda estar na pasta nova: nao volta
                 let volta = |r: &Rascunho| r.dados.venda.is_empty() || r.dados.venda != this.saiu;
                 if let Some(r) = rasc.filter(volta) {
@@ -672,17 +706,18 @@ impl NovaNfe {
             }
         }
         if self.dados.vazio() {
-            self.usar_modelo(modelo, window, cx);
+            self.usar_modelo(modelo, false, window, cx);
             ModeloRecebido::Aplicado
         } else {
             ModeloRecebido::PedirConfirmacao(Box::new(modelo))
         }
     }
 
-    /// Poe a nota escolhida no assistente, no lugar do que havia (a pessoa ja confirmou).
+    /// Poe a nota escolhida no assistente, no lugar do que havia. `confirmou`: a pessoa mandou apagar tambem o rascunho salvo.
     pub(super) fn usar_modelo(
         &mut self,
         modelo: ModeloNfe,
+        confirmou: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -705,6 +740,7 @@ impl NovaNfe {
             ..modelo.dados
         };
         self.aplicar_dados(dados, window, cx);
+        self.so_se_faltar &= !confirmou;
         self.mudou(cx);
     }
 
@@ -757,8 +793,7 @@ impl NovaNfe {
     /// Os dados mudaram: a conferencia e o aviso da SEFAZ ficam velhos, o rascunho e' agendado.
     pub(super) fn mudou(&mut self, cx: &mut Context<Self>) {
         // esvaziado, o formulario ja e' outra venda: na gravacao adiada, o que se digitasse antes dela herdaria a identidade
-        let vazio = self.dados.vazio();
-        if vazio && !self.dados.venda.is_empty() {
+        if self.dados.vazio() && !self.dados.venda.is_empty() {
             self.saiu = std::mem::take(&mut self.dados.venda);
         }
         self.conferencia = ConferenciaNfe::default();
@@ -769,8 +804,6 @@ impl NovaNfe {
         self.recuperado = false;
         self.status = None;
         self.epec_aberto = false;
-        // foi a pessoa que mexeu: o rascunho passa por cima do que houver na pasta. Esvaziar nao conta: sai so' o desta venda
-        self.so_se_faltar &= vazio;
         self.agendar_rascunho(cx);
         cx.notify();
     }
@@ -848,7 +881,7 @@ impl NovaNfe {
                     let texto = campo.texto(&this.dados);
                     this.por_no_campo(campo, &texto, window, cx);
                 }
-                this.mudou_sozinho(cx);
+                this.mudou(cx);
                 this.cliente_preenchido = Some(c.aviso(&feitos));
                 cx.notify();
             })
@@ -934,7 +967,7 @@ impl NovaNfe {
                                 this.por_no_campo(campo, &normal, window, cx);
                             }
                         }
-                        this.mudou_sozinho(cx);
+                        this.mudou(cx);
                     }
                     Err(rustnf_app::cep::ErroCep::NaoEncontrado) => {
                         this.aviso_cep = Some(
@@ -1051,21 +1084,13 @@ impl NovaNfe {
         !mudaram.is_empty()
     }
 
-    /// Como [`Self::mudou`], sem ser a pessoa que mexeu (a resposta de uma busca, o cadastro relido): o rascunho de outra venda que a
-    /// pasta tem segue protegido.
-    fn mudou_sozinho(&mut self, cx: &mut Context<Self>) {
-        let so_se_faltar = self.so_se_faltar;
-        self.mudou(cx);
-        self.so_se_faltar = so_se_faltar;
-    }
-
     /// Depois de reler o cadastro: a nota aberta ganha a classificacao que faltava, e a conferencia se refaz.
     pub(super) fn aplicar_o_cadastro(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.travado() {
             return;
         }
         if self.completar_a_classificacao(window, cx) {
-            self.mudou_sozinho(cx);
+            self.mudou(cx);
         }
         // sempre: a leitura que falhou, ou a que voltou a funcionar, muda o que a conferencia diz
         if self.passo == PassoNfe::Conferir {
@@ -1129,7 +1154,7 @@ impl NovaNfe {
             // a pasta mudou com a venda na tela, e pode ja' ter outro rascunho: sai so' o desta, e e' a vez do outro
             self.saiu.clone_from(&da_tela.minha);
             self.apagar_o_rascunho(da_tela, cx);
-            self.carregar(window, cx);
+            self.carregar(false, window, cx);
         } else {
             self.apagar_o_rascunho(Alvo::default(), cx);
         }

@@ -455,8 +455,10 @@ fn esvaziar_e_trocar_leva_o_rascunho_velho(cx: &mut TestAppContext) {
     let b = a_empresa_b(&c);
     cx.update_window(c.janela.into(), |_, window, cx| {
         c.caixa.update(cx, |k, cx| {
-            let velho = k.cupom.clone();
             k.definir_config(b.clone(), true, window, cx);
+            // o rascunho gravado leva a identidade da venda da tela
+            let velho = k.cupom.clone();
+            assert!(!velho.venda.is_empty());
             std::fs::remove_dir_all(&arquivo).unwrap();
             c.servicos.gravar_rascunho_caixa(&c.config, &velho).unwrap();
             k.limpar(window, cx);
@@ -673,6 +675,110 @@ fn limpar_com_a_pasta_ocupada_abre_o_outro_cupom(cx: &mut TestAppContext) {
     });
     assert!(fecha(cx, &c));
     assert_eq!(c.servicos.ler_rascunho_caixa(&nova), Some(dela));
+}
+
+/// A pasta nova com outro cupom, e ele ainda nao lido: o que se lanca logo depois de limpar nao passa por cima, e a pessoa escolhe.
+#[gpui_kit::test]
+fn lancar_antes_de_ver_o_outro_cupom_nao_passa_por_cima(cx: &mut TestAppContext) {
+    for ficar in [true, false] {
+        let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+        cupom_gravado(cx, &c);
+        let mut nova = c.config.clone();
+        nova.notas.pasta = a_empresa_b(&c).notas.pasta;
+        std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+        let mut dela = cx.update(|cx| c.caixa.read(cx).cupom.clone());
+        dela.itens.push(dela.itens[0].clone());
+        dela.venda = "outra-venda".into();
+        c.servicos.gravar_rascunho_caixa(&nova, &dela).unwrap();
+        configurar(cx, &c, &nova);
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.caixa.update(cx, |k, cx| {
+                k.limpar(window, cx);
+                k.cupom.itens.push(dela.itens[0].clone());
+                k.mudou(cx);
+            });
+        })
+        .unwrap();
+        cx.executor().advance_clock(Duration::from_millis(900));
+        let caixa = c.caixa.clone();
+        esperar_ate(cx, "o aviso", move |cx| {
+            cx.update(|cx| caixa.read(cx).aviso_rascunho.is_some())
+        });
+        // o produto seguinte tambem nao decide nada
+        cx.update(|cx| {
+            c.caixa.update(cx, |k, cx| {
+                k.cupom.itens.push(dela.itens[0].clone());
+                k.cupom.itens.push(dela.itens[0].clone());
+                k.mudou(cx);
+            });
+        });
+        cx.executor().advance_clock(Duration::from_millis(900));
+        cx.run_until_parked();
+        assert_eq!(c.servicos.ler_rascunho_caixa(&nova).as_ref(), Some(&dela));
+        let itens = if ficar {
+            clicar(cx, &c, "caixa-rascunho-ficar");
+            3
+        } else {
+            clicar(cx, &c, "caixa-rascunho-abrir");
+            2
+        };
+        let caixa = c.caixa.clone();
+        esperar_ate(cx, "a escolha", move |cx| {
+            cx.update(|cx| {
+                let k = caixa.read(cx);
+                k.cupom.itens.len() == itens && !k.rascunho_por_gravar()
+            })
+        });
+        assert!(!existe(cx, &c, "caixa-rascunho-ocupado"));
+        assert!(fecha(cx, &c));
+        let gravado = c.servicos.ler_rascunho_caixa(&nova).unwrap();
+        assert_eq!(gravado.itens.len(), itens);
+    }
+}
+
+/// Tirou os itens a' mao com outro cupom na pasta nova: ele aparece no Caixa.
+#[gpui_kit::test]
+fn esvaziar_a_mao_abre_o_outro_cupom(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    cupom_gravado(cx, &c);
+    let mut nova = c.config.clone();
+    nova.notas.pasta = a_empresa_b(&c).notas.pasta;
+    std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+    let mut dela = cx.update(|cx| c.caixa.read(cx).cupom.clone());
+    dela.venda = "outra-venda".into();
+    c.servicos.gravar_rascunho_caixa(&nova, &dela).unwrap();
+    configurar(cx, &c, &nova);
+    cx.update(|cx| {
+        c.caixa.update(cx, |k, cx| {
+            k.cupom.itens.clear();
+            k.mudou(cx);
+        });
+    });
+    cx.executor().advance_clock(Duration::from_millis(900));
+    let (janela, caixa) = (c.janela, c.caixa.clone());
+    esperar_ate(cx, "o outro cupom", move |cx| {
+        cx.update_window(janela.into(), |_, window, cx| window.render_frame(cx))
+            .unwrap();
+        cx.update(|cx| caixa.read(cx).cupom.venda == "outra-venda")
+    });
+    assert!(fecha(cx, &c));
+    assert_eq!(c.servicos.ler_rascunho_caixa(&nova), Some(dela));
+}
+
+/// A pasta nova tem a MESMA venda, com um item a mais posto por outra janela: ele nao some calado.
+#[gpui_kit::test]
+fn a_mesma_venda_mais_nova_na_pasta_nao_se_perde(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    cupom_gravado(cx, &c);
+    let mut nova = c.config.clone();
+    nova.notas.pasta = a_empresa_b(&c).notas.pasta;
+    std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+    let mut la = c.servicos.ler_rascunho_caixa(&c.config).unwrap();
+    la.itens.push(la.itens[0].clone());
+    c.servicos.gravar_rascunho_caixa(&nova, &la).unwrap();
+    configurar(cx, &c, &nova);
+    assert!(!fecha(cx, &c));
+    assert_eq!(c.servicos.ler_rascunho_caixa(&nova), Some(la));
 }
 
 /// O cupom da empresa por onde so' se passou nao entra no caixa da que ficou.

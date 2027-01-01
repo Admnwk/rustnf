@@ -634,15 +634,21 @@ fn esvaziar_e_trocar_leva_o_rascunho_velho(cx: &mut TestAppContext) {
     let b = a_empresa(&c, "11222333000262", "empresa-b");
     cx.update_window(c.janela.into(), |_, window, cx| {
         c.nova.update(cx, |n, cx| {
+            n.definir_config(b.clone(), true, window, cx);
+            // o rascunho gravado leva a identidade da venda da tela
             let velho = crate::modelo::nfe_rascunho::Rascunho {
                 dados: n.dados.clone(),
                 passo: n.passo,
                 enviada: false,
             };
-            n.definir_config(b.clone(), true, window, cx);
+            assert!(!velho.dados.venda.is_empty());
             std::fs::remove_dir_all(&arquivo).unwrap();
             c.servicos.gravar_rascunho_nfe(&c.config, &velho).unwrap();
-            n.aplicar_dados(crate::modelo::nfe_nova::DadosNfe::default(), window, cx);
+            let vazia = crate::modelo::nfe_nova::DadosNfe {
+                venda: velho.dados.venda.clone(),
+                ..Default::default()
+            };
+            n.aplicar_dados(vazia, window, cx);
             n.mudou(cx);
             n.guardar_e_trocar(window, cx);
             assert_eq!(n.config.emitente.cnpj, b.emitente.cnpj);
@@ -762,7 +768,7 @@ fn o_aviso_do_modelo_volta_com_o_rascunho(cx: &mut TestAppContext) {
                 },
                 avisos: vec!["O frete não veio.".into()],
             };
-            n.usar_modelo(modelo, window, cx);
+            n.usar_modelo(modelo, false, window, cx);
         });
     })
     .unwrap();
@@ -840,4 +846,121 @@ fn limpar_com_a_pasta_ocupada_abre_a_outra_venda(cx: &mut TestAppContext) {
     });
     assert!(fecha(cx, &c));
     assert_eq!(c.servicos.ler_rascunho_nfe(&nova), Some(dela));
+}
+
+/// A pasta nova com outra venda, e ela ainda nao lida: o que se digita logo depois de limpar nao passa por cima, e a pessoa escolhe.
+#[gpui_kit::test]
+fn digitar_antes_de_ver_a_outra_venda_nao_passa_por_cima(cx: &mut TestAppContext) {
+    for ficar in [true, false] {
+        let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+        venda_gravada(cx, &c);
+        let nova = a_empresa(&c, &c.config.emitente.cnpj, "pasta-nova");
+        let mut dela = c.servicos.ler_rascunho_nfe(&c.config).unwrap();
+        dela.dados.nome = "Da pasta nova".into();
+        dela.dados.venda = "outra-venda".into();
+        c.servicos.gravar_rascunho_nfe(&nova, &dela).unwrap();
+        configurar(cx, &c, &nova);
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova.update(cx, |n, cx| {
+                n.limpar(window, cx);
+                n.dados.nome = "Digitado antes".into();
+                n.mudou(cx);
+            });
+        })
+        .unwrap();
+        cx.executor().advance_clock(Duration::from_millis(900));
+        let tela = c.nova.clone();
+        esperar_ate(cx, "a pasta ocupada", move |cx| {
+            cx.update(|cx| {
+                let n = tela.read(cx);
+                n.rascunho == crate::telas::nfe_nova::EstadoDoRascunho::Falhou && n.pasta_ocupada()
+            })
+        });
+        assert_eq!(c.servicos.ler_rascunho_nfe(&nova).as_ref(), Some(&dela));
+        let (id, nome) = if ficar {
+            ("nfe-rascunho-ficar", "Digitado antes")
+        } else {
+            ("nfe-rascunho-abrir", "Da pasta nova")
+        };
+        clicar(cx, &c, id);
+        let tela = c.nova.clone();
+        esperar_ate(cx, "a escolha", move |cx| {
+            cx.update(|cx| {
+                let n = tela.read(cx);
+                n.dados.nome == nome && !n.rascunho_por_gravar()
+            })
+        });
+        assert!(fecha(cx, &c));
+        let gravado = c.servicos.ler_rascunho_nfe(&nova).unwrap();
+        assert_eq!(gravado.dados.nome, nome);
+    }
+}
+
+/// Esvaziou a' mao com outra venda na pasta nova: ela aparece na tela.
+#[gpui_kit::test]
+fn esvaziar_a_mao_abre_a_outra_venda(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    venda_gravada(cx, &c);
+    let nova = a_empresa(&c, &c.config.emitente.cnpj, "pasta-nova");
+    let mut dela = c.servicos.ler_rascunho_nfe(&c.config).unwrap();
+    dela.dados.nome = "Da pasta nova".into();
+    dela.dados.venda = "outra-venda".into();
+    c.servicos.gravar_rascunho_nfe(&nova, &dela).unwrap();
+    configurar(cx, &c, &nova);
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("nfe-Nome", cx);
+        window.press("ctrl-a", cx);
+        window.press("backspace", cx);
+    })
+    .unwrap();
+    cx.executor().advance_clock(Duration::from_millis(900));
+    let (janela, tela) = (c.janela, c.nova.clone());
+    esperar_ate(cx, "a outra venda", move |cx| {
+        cx.update_window(janela.into(), |_, window, cx| window.render_frame(cx))
+            .unwrap();
+        cx.update(|cx| tela.read(cx).dados.nome == "Da pasta nova")
+    });
+    assert!(fecha(cx, &c));
+    assert_eq!(c.servicos.ler_rascunho_nfe(&nova), Some(dela));
+}
+
+/// A pasta nova tem a MESMA venda, mudada por outra janela: a da tela nao passa por cima sem a pessoa mandar.
+#[gpui_kit::test]
+fn a_mesma_venda_mais_nova_na_pasta_nao_se_perde(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    venda_gravada(cx, &c);
+    let nova = a_empresa(&c, &c.config.emitente.cnpj, "pasta-nova");
+    let mut la = c.servicos.ler_rascunho_nfe(&c.config).unwrap();
+    la.dados.nome = "Escrito na outra janela".into();
+    c.servicos.gravar_rascunho_nfe(&nova, &la).unwrap();
+    configurar(cx, &c, &nova);
+    assert!(!fecha(cx, &c));
+    assert_eq!(c.servicos.ler_rascunho_nfe(&nova), Some(la));
+}
+
+/// A SEFAZ disse que o numero ja' era de outra nota, e a pessoa voltou a' venda: o rascunho perde a marca de enviada, e a janela reaberta
+/// nao diz que a nota pode ter saido.
+#[gpui_kit::test]
+fn voltar_a_venda_tira_a_marca_de_enviada_do_rascunho(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    venda_gravada(cx, &c);
+    let mut marcado = c.servicos.ler_rascunho_nfe(&c.config).unwrap();
+    marcado.enviada = true;
+    c.servicos.gravar_rascunho_nfe(&c.config, &marcado).unwrap();
+    cx.update(|cx| {
+        c.nova.update(cx, |n, cx| {
+            let d = DesfechoNfeEmissao::NumeroJaUsado {
+                texto: "numero ja usado".into(),
+            };
+            n.terminou_no_ensaio(d, cx);
+        });
+    });
+    clicar(cx, &c, "nfe-voltar-a-venda");
+    let (servicos, config) = (Arc::clone(&c.servicos), c.config.clone());
+    esperar_ate(cx, "o rascunho sem a marca", move |_| {
+        servicos
+            .ler_rascunho_nfe(&config)
+            .is_some_and(|r| !r.enviada)
+    });
 }

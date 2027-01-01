@@ -28,6 +28,7 @@ use crate::modelo::nfe_resultados::contagem;
 use crate::telas::pecas::{
     bloco_do_guia, cabecalho, cartao, cor_da, estado_vazio, faixa, selo_de, Negrito as _,
 };
+use crate::telas::rascunho;
 
 fn dinheiro(c: i64) -> String {
     format!("R$ {}", centavos_para_dinheiro(c))
@@ -269,8 +270,17 @@ impl TelaCaixa {
         if let Some(a) = &self.aviso_cadastro {
             col = col.child(faixa(Gravidade::Aviso, a.clone(), cx));
         }
-        if let Some(a) = &self.aviso_rascunho {
-            col = col.child(faixa(Gravidade::Aviso, a.clone(), cx));
+        if let Some(a) = self.aviso_rascunho.clone() {
+            col = col.child(if a == rascunho::PASTA_OCUPADA {
+                rascunho::aviso_da_pasta_ocupada(
+                    "caixa",
+                    Self::ficar_com_o_da_tela,
+                    Self::abrir_o_da_pasta,
+                    cx,
+                )
+            } else {
+                faixa(Gravidade::Aviso, a, cx).into_any_element()
+            });
         }
         col.into_any_element()
     }
@@ -856,6 +866,9 @@ impl Render for TelaCaixa {
             cx.defer_in(window, |this, window, cx| {
                 this.aplicar_a_config_que_espera(window, cx);
             });
+        }
+        if std::mem::take(&mut self.abrir_o_outro) {
+            cx.defer_in(window, |this, window, cx| this.carregar(false, window, cx));
         }
         let largura = window.viewport_size().width - px(crate::telas::LARGURA_DA_LATERAL);
         let ao_lado = largura >= px(840.);

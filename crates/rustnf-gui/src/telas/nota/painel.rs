@@ -247,12 +247,19 @@ impl NovaNota {
             self.numero_provisorio,
             self.ctx.serie()
         );
+        let ocupada = editando && self.rascunho == EstadoDoRascunho::Falhou && self.pasta_ocupada();
+        let ocupada = ocupada.then(|| {
+            crate::telas::rascunho::aviso_da_pasta_ocupada(
+                "nota",
+                Self::ficar_com_o_da_tela,
+                Self::abrir_o_da_pasta,
+                cx,
+            )
+        });
         let rascunho = match self.rascunho {
             EstadoDoRascunho::Salvo => Some("Rascunho salvo"),
             EstadoDoRascunho::Alterado => Some("Salvando o rascunho..."),
-            EstadoDoRascunho::Falhou if self.pasta_ocupada() => {
-                Some(crate::telas::rascunho::PASTA_OCUPADA)
-            }
+            EstadoDoRascunho::Falhou if ocupada.is_some() => None,
             EstadoDoRascunho::Falhou => Some(
                 "O rascunho NÃO está sendo salvo: a pasta de notas não grava. Confira a pasta e o espaço em disco antes de fechar.",
             ),
@@ -293,6 +300,7 @@ impl NovaNota {
                     )
                     .child(div().flex_1().min_w_0().child(m))
             }))
+            .children(ocupada)
             .child(
                 h_flex()
                     .justify_between()

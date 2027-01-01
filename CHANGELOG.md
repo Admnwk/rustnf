@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.66.0 - 2027-01-01
+
+### O rascunho da nota, da NF-e e do Caixa (programa para Windows)
+
+* **Pasta de notas que já tem outro rascunho.** O que está na tela não passa mais por cima dele quando você continua digitando. A tela avisa e mostra dois botões: "Ficar com o da tela" e "Abrir o da pasta".
+  Vale também para o que se digita antes de a pasta terminar de ser lida, e para a mesma nota alterada em outra janela. Emitir a NF-e ou a venda do Caixa continua gravando a que está na tela.
+* **Esvaziar a tela campo por campo** abre o outro rascunho que a pasta tem, como o botão "Limpar" já fazia.
+* **Pasta de rede que falha por um instante** não faz mais o programa achar que não há rascunho.
+* **NF-e com número já usado:** ao voltar à venda e reabrir o programa, ele não avisa mais que a nota pode ter saído.
+
+### Vendas da Stripe
+
+* **"Já resolvi" com a nota saindo.** Se o aviso da Stripe está emitindo aquela venda, o "Já resolvi" espera e pede para conferir, e o aviso que chega enquanto você a resolve não emite. Antes podiam sair duas notas.
+* **Venda já emitida** não volta para a lista quando o pedido antigo dela vence no mesmo instante.
+* **A lista de vendas** não falha mais inteira quando uma venda é resolvida enquanto ela é lida (erro "Acesso negado" do Windows).
+* **Arquivo estragado** de uma venda à espera de confirmação aparece na lista. Antes a venda paga podia sumir sem aviso.
+
+### Celular
+
+* **Tocar no aviso de uma nota mensal** não fecha mais o que você estava preenchendo em outra nota mensal ou em um cancelamento: ele abre quando você terminar.
+* **Limite do MEI:** se a conta não pode ser feita, a tela inicial diz por quê, em vez de esconder o cartão.
+* **Troca de CNPJ:** se as notas da empresa de antes não puderem ser lidas na hora, a troca não acontece. Antes as duas empresas passavam a dividir a mesma lista e a mesma numeração.
+* **Sem internet:** a nota que nem saiu do aparelho não conta mais como nota a conferir no pacote do mês.
+
 ## 0.65.0 - 2027-01-01
 
 ### O rascunho da nota, da NF-e e do Caixa (programa para Windows)

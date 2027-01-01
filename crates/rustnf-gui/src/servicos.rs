@@ -481,26 +481,39 @@ pub(crate) fn tem_empresa(c: &Config) -> bool {
 /// Ha' alguma coisa em `nome`, na pasta de notas, mesmo que agora nao se leia (preso por outro programa, rede que piscou)?
 pub(crate) fn ha_arquivo(c: &Config, nome: &str) -> bool {
     let pasta = c.notas.pasta.trim();
-    if pasta.is_empty() {
-        return false;
-    }
-    match std::fs::metadata(Path::new(pasta).join(nome)) {
-        Ok(m) => m.is_dir() || m.len() > 0,
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => true,
-        // a unidade ou o servidor da pasta esta' fora: "nao achei" nao quer dizer que nao ha'
-        Err(_) => (Path::new(pasta).ancestors().last())
-            .is_some_and(|raiz| !raiz.as_os_str().is_empty() && !raiz.exists()),
-    }
+    !pasta.is_empty() && ha_em(Path::new(pasta), nome, |p| std::fs::metadata(p))
 }
 
-/// A pasta ja' tem um rascunho em `nome`? Na duvida (preso por outro programa, rede que piscou), sim: nada se grava por cima do que
-/// nao se viu.
-#[cfg(windows)]
-pub(crate) fn ja_tem_rascunho(c: &Config, nome: &str) -> bool {
-    match std::fs::metadata(Path::new(c.notas.pasta.trim()).join(nome)) {
-        Ok(m) => m.is_dir() || m.len() > 0,
-        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+/// [`ha_arquivo`], com a consulta ao disco trocavel.
+pub(crate) fn ha_em(
+    pasta: &Path,
+    nome: &str,
+    ver: impl Fn(&Path) -> std::io::Result<std::fs::Metadata>,
+) -> bool {
+    use std::io::ErrorKind::NotFound;
+    let arquivo = pasta.join(nome);
+    // a rede que pisca responde "nao existe" uma vez: so' vale na segunda, com a pasta respondendo entre elas
+    for _ in 0..2 {
+        match ver(&arquivo) {
+            Ok(m) => return m.is_dir() || m.len() > 0,
+            Err(e) if e.kind() != NotFound => return true,
+            Err(_) => {}
+        }
+        // a pasta que ainda nao nasceu: vale a primeira acima dela que existe. A juncao existe mesmo com o destino fora do ar, e sem
+        // nenhuma a unidade ou o servidor esta' fora: "nao achei" nao quer dizer que nao ha'
+        let acima = pasta
+            .ancestors()
+            .filter(|p| !p.as_os_str().is_empty())
+            .find(|p| std::fs::symlink_metadata(p).is_ok());
+        let responde = match acima {
+            Some(p) => ver(p).is_ok(),
+            None => pasta.is_relative(),
+        };
+        if !responde {
+            return true;
+        }
     }
+    false
 }
 
 /// Apaga o rascunho `nome` da pasta de notas. Preso por outro programa, ele fica vazio: assim nao volta como rascunho de uma nota que

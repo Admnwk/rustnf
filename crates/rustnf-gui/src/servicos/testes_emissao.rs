@@ -418,6 +418,27 @@ fn o_rascunho_da_unidade_fora_do_ar_conta_como_havendo() {
     assert!(crate::servicos::ha_arquivo(&c, "x.json"));
 }
 
+/// A rede que responde "nao existe" uma vez, com a unidade no ar, nao esconde o rascunho; nem a pasta que some entre as consultas.
+#[test]
+fn a_rede_que_pisca_nao_esconde_o_rascunho() {
+    let p = crate::testes_comuns::PastaTemporaria::nova("ha-arquivo-pisca");
+    std::fs::write(p.caminho().join("x.json"), "{").unwrap();
+    for falham in 0..5 {
+        let feitas = std::cell::Cell::new(0);
+        let ha = crate::servicos::ha_em(p.caminho(), "x.json", |c| {
+            feitas.set(feitas.get() + 1);
+            if feitas.get() <= falham {
+                return Err(std::io::ErrorKind::NotFound.into());
+            }
+            std::fs::metadata(c)
+        });
+        assert!(ha, "{falham} consultas sem resposta");
+    }
+    assert!(!crate::servicos::ha_em(p.caminho(), "nao-ha.json", |c| {
+        std::fs::metadata(c)
+    }));
+}
+
 /// Outro programa (antivirus, backup) segura o arquivo sem deixar apagar: o rascunho de uma nota que ja' saiu nao volta.
 #[cfg(windows)]
 #[test]

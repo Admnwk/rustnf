@@ -29,12 +29,12 @@ use crate::modelo::nota::{CampoNota, DadosNota, SecaoNota};
 use crate::modelo::pedido::{Contexto, PedidoCongelado};
 use crate::modelo::preenchido::Preenchido;
 use crate::modelo::previa::{self, PreviaIbsCbs};
-use crate::modelo::rascunho::ARQUIVO;
+use crate::modelo::rascunho::{codificar, ARQUIVO};
 use crate::modelo::sugestao::{self, Servico, Sugestao};
 use crate::modelo::tomador;
 use crate::servicos::Servicos;
 use crate::telas::escolher_cadastro::{EscolherCadastro, PedidoDeCadastro};
-use crate::telas::rascunho::{self, Alvo};
+use crate::telas::rascunho::{self, Alvo, Dela, Ultimo};
 use crate::telas::senha::DialogoSenha;
 use crate::telas::troca_presa::NADA_SAI;
 
@@ -65,9 +65,18 @@ fn gravar_na_pasta(servicos: &Servicos, config: &Config, dados: &DadosNota, alvo
     alvo.gravar(
         config,
         ARQUIVO,
-        || servicos.ler_rascunho(config).map(|r| r.identidade),
+        &codificar(dados),
+        || na_pasta(servicos, config),
         || servicos.gravar_rascunho(config, dados).is_ok(),
     )
+}
+
+/// O rascunho que a pasta tem. `None` = nao se le.
+fn na_pasta(servicos: &Servicos, config: &Config) -> Option<Dela> {
+    servicos.ler_rascunho(config).map(|r| Dela {
+        bytes: codificar(&r),
+        identidade: r.identidade,
+    })
 }
 
 /// Tira o rascunho do `alvo` da pasta. `true` = ele nao esta' mais la'.
@@ -75,7 +84,7 @@ fn tirar_da_pasta(servicos: &Servicos, config: &Config, alvo: &Alvo) -> bool {
     alvo.tirar(
         config,
         ARQUIVO,
-        || servicos.ler_rascunho(config).map(|r| r.identidade),
+        || na_pasta(servicos, config),
         || servicos.apagar_rascunho(config).is_ok(),
     )
 }
@@ -171,8 +180,12 @@ pub(super) struct NovaNota {
     pub(super) recuperado: bool,
     /// O rascunho gravado antes tem de sair da pasta (o formulario ficou vazio, ou a nota saiu), e ainda nao saiu.
     por_apagar: Option<Alvo>,
-    /// A gravacao agendada e' so' porque a pasta mudou: o rascunho que a pasta nova ja' tem nao se perde.
+    /// A pessoa ainda nao viu o rascunho que a pasta pode ter: gravar por cima dele, so' se ela mandar.
     so_se_faltar: bool,
+    /// O rascunho que esta tela gravou, ou leu, por ultimo.
+    ultimo: Ultimo,
+    /// A tela foi esvaziada a' mao, e a pasta pode ter outro rascunho: e' a vez dele.
+    pub(super) abrir_o_outro: bool,
     /// A identidade da nota que acabou de sair da tela: o rascunho dela que ainda estiver na pasta nova nao volta.
     saiu: String,
     /// A pasta nao deixou apagar o rascunho de antes, e a pessoa ainda nao foi avisada.
@@ -332,7 +345,9 @@ impl NovaNota {
             rascunho: EstadoDoRascunho::Nenhum,
             recuperado: false,
             por_apagar: None,
-            so_se_faltar: false,
+            so_se_faltar: true,
+            ultimo: Ultimo::default(),
+            abrir_o_outro: false,
             saiu: String::new(),
             nao_saiu_da_pasta: false,
             rascunho_gravado: Arc::default(),
@@ -478,17 +493,18 @@ impl NovaNota {
             }
         }
         if self.dados.vazio(&self.ctx.hoje()) {
-            self.usar_modelo(dados, window, cx);
+            self.usar_modelo(dados, false, window, cx);
             Modelo::Aplicado
         } else {
             Modelo::PedirConfirmacao(Box::new(dados))
         }
     }
 
-    /// Poe os dados da nota escolhida no formulario, no lugar do que havia (a pessoa ja confirmou).
+    /// Poe os dados da nota escolhida no formulario, no lugar do que havia. `confirmou`: a pessoa mandou apagar tambem o rascunho salvo.
     pub(super) fn usar_modelo(
         &mut self,
         dados: DadosNota,
+        confirmou: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -503,6 +519,7 @@ impl NovaNota {
         self.tocados.clear();
         self.marcas.clear();
         self.mostrar_tudo = false;
+        self.so_se_faltar &= !confirmou;
         self.mudou(cx);
         self.atualizar_numero(cx);
     }
@@ -568,16 +585,16 @@ impl NovaNota {
         if troca {
             self.esvaziar(window, cx);
         }
-        if so_a_pasta {
+        if trocou_de_pasta {
             // vale tambem com a nota a caminho, ou ja' concluida: o rascunho que a pasta nova tem e' de outra
             self.so_se_faltar = true;
-            if digitado {
+            if so_a_pasta && digitado {
                 self.agendar_rascunho(cx);
             }
         }
         if primeira || trocou_de_pasta {
             self.carregada = true;
-            self.carregar_rascunho(window, cx);
+            self.carregar_rascunho(false, window, cx);
             self.atualizar_numero(cx);
         }
         self.recalcular();
@@ -631,6 +648,7 @@ impl NovaNota {
 
     /// O rascunho lido da pasta vai para os campos.
     fn por_o_rascunho(&mut self, dados: DadosNota, window: &mut Window, cx: &mut Context<Self>) {
+        self.ultimo.guardou(self.versao, codificar(&dados));
         self.aplicar_dados(dados, window, cx);
         self.recuperado = true;
         self.por_apagar = None;
@@ -639,8 +657,29 @@ impl NovaNota {
         cx.notify();
     }
 
-    /// Le o rascunho fora da tela e o poe nos campos; sem rascunho, formulario novo.
-    fn carregar_rascunho(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// "Ficar com o da tela": a pessoa mandou, e ele passa por cima do que a pasta tem.
+    pub(super) fn ficar_com_o_da_tela(&mut self, cx: &mut Context<Self>) {
+        self.so_se_faltar = false;
+        self.agendar_rascunho(cx);
+        self.gravar_rascunho(cx);
+        cx.notify();
+    }
+
+    /// "Abrir o da pasta": ele toma o lugar do que esta' na tela, se der para ler.
+    pub(super) fn abrir_o_da_pasta(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.travado() {
+            self.carregar_rascunho(true, window, cx);
+        }
+    }
+
+    /// Le o rascunho fora da tela e o poe nos campos; sem rascunho, formulario novo. `no_lugar`: a pessoa mandou trocar o que esta' na
+    /// tela por ele.
+    pub(super) fn carregar_rascunho(
+        &mut self,
+        no_lugar: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         cx.spawn_in(window, async move |this, cx| {
@@ -650,6 +689,16 @@ impl NovaNota {
             this.update_in(cx, |this, window, cx| {
                 // a empresa mudou de novo enquanto se lia: este rascunho e' de outra
                 if crate::servicos::outra_pasta(&this.config, &config) {
+                    return;
+                }
+                if no_lugar {
+                    match lido.filter(|_| matches!(this.fase, Fase::Editando)) {
+                        Some(dados) => {
+                            this.esvaziar(window, cx);
+                            this.por_o_rascunho(dados, window, cx);
+                        }
+                        None => rascunho::avisar_que_nao_abriu(window, cx),
+                    }
                     return;
                 }
                 // a nota que acabou de sair pode ainda estar na pasta nova: nao volta
@@ -802,7 +851,7 @@ impl NovaNota {
                     this.por_no_campo(campo, &texto, window, cx);
                     this.marcas.remove(&campo);
                 }
-                this.mudou_sozinho(cx);
+                this.mudou(cx);
                 this.tomador_preenchido = Some(conhecido.aviso());
                 cx.notify();
             })
@@ -863,7 +912,7 @@ impl NovaNota {
                                 this.por_no_campo(campo, &normal, window, cx);
                             }
                         }
-                        this.mudou_sozinho(cx);
+                        this.mudou(cx);
                     }
                     Err(rustnf_app::cep::ErroCep::NaoEncontrado) => {
                         this.aviso_cep = Some(
@@ -909,24 +958,12 @@ impl NovaNota {
         self.desistencia = None;
         self.resposta_da_outra = false;
         self.recuperado = false;
-        if self.dados.vazio(&self.ctx.hoje()) {
-            // esvaziado, o formulario ja' e' outra nota; o rascunho de outra que a pasta tem segue protegido
-            if !self.dados.identidade.is_empty() {
-                self.saiu = std::mem::take(&mut self.dados.identidade);
-            }
-        } else {
-            // foi a pessoa que mexeu: o rascunho passa por cima do que houver na pasta
-            self.so_se_faltar = false;
+        if self.dados.vazio(&self.ctx.hoje()) && !self.dados.identidade.is_empty() {
+            // esvaziado, o formulario ja' e' outra nota
+            self.saiu = std::mem::take(&mut self.dados.identidade);
         }
         self.agendar_rascunho(cx);
         cx.notify();
-    }
-
-    /// Como [`Self::mudou`], sem ser a pessoa que mexeu (a resposta de uma busca): o rascunho de outra que a pasta tem segue protegido.
-    fn mudou_sozinho(&mut self, cx: &mut Context<Self>) {
-        let so_se_faltar = self.so_se_faltar;
-        self.mudou(cx);
-        self.so_se_faltar = so_se_faltar;
     }
 
     /// Poe todos os dados nos campos da tela.
@@ -1082,6 +1119,7 @@ impl NovaNota {
         Alvo {
             minha: minha.clone(),
             so_se_faltar: self.so_se_faltar,
+            ultimo: self.ultimo.bytes(),
         }
     }
 
@@ -1116,6 +1154,7 @@ impl NovaNota {
             self.por_apagar = apaga.filter(|_| !fez);
         } else if fez {
             self.so_se_faltar = false;
+            self.ultimo.guardou(self.versao, codificar(&self.dados));
             self.rascunho = EstadoDoRascunho::Salvo;
         } else {
             self.rascunho = EstadoDoRascunho::Falhou;
@@ -1179,8 +1218,9 @@ impl NovaNota {
         let (dados, alvo) = (self.dados.clone(), self.alvo());
         let versao = self.versao;
         let gravado = Arc::clone(&self.rascunho_gravado);
+        let novo = codificar(&dados);
         cx.spawn(async move |this, cx| {
-            let ok = cx
+            let fez = cx
                 .background_spawn(async move {
                     // uma gravacao por vez, e so' se esta for a mais nova: a atrasada (pasta de rede) trazia de volta o rascunho
                     // de uma nota que ja' saiu
@@ -1191,14 +1231,22 @@ impl NovaNota {
                             gravar_na_pasta(&servicos, &config, &dados, &alvo)
                         }
                     })
-                    .unwrap_or(true)
                 })
                 .await;
+            let ok = fez.unwrap_or(true);
             this.update(cx, |this, cx| {
+                if fez == Some(true) && !vazio {
+                    this.ultimo.guardou(versao, novo);
+                }
                 if this.versao == versao {
                     this.nao_saiu_da_pasta = vazio && !ok;
                     this.por_apagar = (vazio && !ok).then(|| this.alvo());
-                    this.so_se_faltar &= !ok;
+                    if !vazio {
+                        this.so_se_faltar &= !ok;
+                    } else if this.so_se_faltar {
+                        // esvaziado a' mao: o de outra nota, que a pasta tem, continua la', e a tela o mostra
+                        this.abrir_o_outro = true;
+                    }
                     this.rascunho = match (vazio, ok) {
                         (true, _) => EstadoDoRascunho::Nenhum,
                         (false, true) => EstadoDoRascunho::Salvo,
@@ -1278,7 +1326,7 @@ impl NovaNota {
             // a pasta mudou com a nota na tela, e pode ja' ter outro rascunho: sai so' o desta, e e' a vez do outro
             self.saiu.clone_from(&da_tela.minha);
             self.apagar_o_rascunho(da_tela, cx);
-            self.carregar_rascunho(window, cx);
+            self.carregar_rascunho(false, window, cx);
         } else {
             self.apagar_o_rascunho(Alvo::default(), cx);
         }
