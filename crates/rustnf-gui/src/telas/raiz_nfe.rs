@@ -269,11 +269,12 @@ impl Raiz {
     /// O que foi digitado no ultimo instante ainda nao foi ao rascunho (ele espera a pessoa parar), e o que ja' saiu como nota pode ainda
     /// estar la'. O que ja' foi nao se grava de novo: passaria por cima do rascunho de outra janela, ou do que a pasta nova ja' tinha.
     fn guardar_os_rascunhos(&mut self, cx: &mut Context<Self>) -> RascunhosQueFaltam {
+        use crate::servicos::tem_empresa;
         let mut faltam = RascunhosQueFaltam::default();
-        let mut conta = |tela: &'static str, config: &Config, so_apagar: bool, ocupada: bool| {
+        let mut conta = |tela: &'static str, sem_emitente: bool, so_apagar: bool, ocupada: bool| {
             let lista = if so_apagar {
                 &mut faltam.antigos
-            } else if !crate::servicos::tem_empresa(config) {
+            } else if sem_emitente {
                 &mut faltam.sem_emitente
             } else if ocupada {
                 &mut faltam.ocupados
@@ -285,18 +286,19 @@ impl Raiz {
         self.nova.update(cx, |n, _| {
             if n.rascunho_por_gravar() && !n.guardar_o_rascunho_agora() {
                 let (so_apagar, ocupada) = (n.so_falta_apagar(), n.pasta_ocupada());
-                conta("Nova nota", &n.config, so_apagar, ocupada);
+                conta("Nova nota", !tem_empresa(&n.config), so_apagar, ocupada);
             }
         });
         self.nova_nfe.update(cx, |n, _| {
             if n.rascunho_por_gravar() && !n.guardar_o_rascunho_agora() {
                 let (so_apagar, ocupada) = (n.so_falta_apagar(), n.pasta_ocupada());
-                conta("Nova NF-e", &n.config, so_apagar, ocupada);
+                conta("Nova NF-e", !tem_empresa(&n.config), so_apagar, ocupada);
             }
         });
         self.caixa.update(cx, |k, _| {
             if k.rascunho_por_gravar() && !k.gravar_rascunho_agora(super::rascunho::PRAZO) {
-                conta("Caixa", &k.config, k.cupom.vazio(), k.pasta_ocupada());
+                // o Caixa grava mesmo sem emitente: se falhou, foi a pasta
+                conta("Caixa", false, k.cupom.vazio(), k.pasta_ocupada());
             }
         });
         faltam

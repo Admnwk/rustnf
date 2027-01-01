@@ -316,7 +316,8 @@ fn recusa_da_biblioteca_nao_envia_nada() {
 fn rascunho_ida_e_volta_na_pasta_de_notas_sem_confundir_a_lista() {
     let e = ensaio(&[Desfecho::Autorizada]);
     assert_eq!(e.servicos.ler_rascunho(&e.config), None);
-    let dados = nota_do_caso();
+    let mut dados = nota_do_caso();
+    dados.identificar();
     e.servicos.gravar_rascunho(&e.config, &dados).unwrap();
     assert_eq!(e.servicos.ler_rascunho(&e.config), Some(dados));
     // a pasta de notas continua legivel e o rascunho nao entra na lista

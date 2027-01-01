@@ -622,9 +622,10 @@ impl NovaNota {
         if !self.troca_presa || self.travado() {
             return;
         }
+        let da_tela = self.alvo();
         self.esvaziar(window, cx);
         // a troca apaga o rascunho gravado antes, e avisa se a pasta nao deixar
-        self.por_apagar = Some(Alvo::default());
+        self.por_apagar = Some(da_tela);
         self.aplicar_a_config_que_espera(window, cx);
     }
 
@@ -909,11 +910,14 @@ impl NovaNota {
         self.resposta_da_outra = false;
         self.recuperado = false;
         if self.dados.vazio(&self.ctx.hoje()) {
-            // esvaziado, o formulario ja' e' outra nota
-            self.dados.identidade.clear();
+            // esvaziado, o formulario ja' e' outra nota; o rascunho de outra que a pasta tem segue protegido
+            if !self.dados.identidade.is_empty() {
+                self.saiu = std::mem::take(&mut self.dados.identidade);
+            }
+        } else {
+            // foi a pessoa que mexeu: o rascunho passa por cima do que houver na pasta
+            self.so_se_faltar = false;
         }
-        // foi a pessoa que mexeu: o rascunho passa por cima do que houver na pasta
-        self.so_se_faltar = false;
         self.agendar_rascunho(cx);
         cx.notify();
     }
@@ -1068,10 +1072,15 @@ impl NovaNota {
 
     // ---------------------------------------------------------------- rascunho
 
-    /// O rascunho da nota da tela.
+    /// O rascunho da nota da tela; vazia, o da que acabou de sair dela.
     pub(super) fn alvo(&self) -> Alvo {
+        let minha = if self.dados.identidade.is_empty() {
+            &self.saiu
+        } else {
+            &self.dados.identidade
+        };
         Alvo {
-            minha: self.dados.identidade.clone(),
+            minha: minha.clone(),
             so_se_faltar: self.so_se_faltar,
         }
     }
@@ -1137,7 +1146,7 @@ impl NovaNota {
     fn agendar_rascunho(&mut self, cx: &mut Context<Self>) {
         self.versao += 1;
         let vazio = self.dados.vazio(&self.ctx.hoje());
-        self.por_apagar = vazio.then(Alvo::default);
+        self.por_apagar = vazio.then(|| self.alvo());
         self.rascunho = if vazio {
             EstadoDoRascunho::Nenhum
         } else {
@@ -1188,7 +1197,7 @@ impl NovaNota {
             this.update(cx, |this, cx| {
                 if this.versao == versao {
                     this.nao_saiu_da_pasta = vazio && !ok;
-                    this.por_apagar = (vazio && !ok).then(Alvo::default);
+                    this.por_apagar = (vazio && !ok).then(|| this.alvo());
                     this.so_se_faltar &= !ok;
                     this.rascunho = match (vazio, ok) {
                         (true, _) => EstadoDoRascunho::Nenhum,

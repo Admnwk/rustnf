@@ -295,7 +295,7 @@ impl NovaNfe {
     pub(super) fn agendar_rascunho(&mut self, cx: &mut Context<Self>) {
         self.versao += 1;
         let vazio = self.dados.vazio();
-        self.por_apagar = vazio.then(Alvo::default);
+        self.por_apagar = vazio.then(|| self.alvo());
         self.rascunho = if vazio {
             EstadoDoRascunho::Nenhum
         } else {
@@ -328,10 +328,10 @@ impl NovaNfe {
         }
         let vazio = self.dados.vazio();
         // a identidade vai ao disco com o primeiro rascunho: duas janelas com o mesmo rascunho sao a mesma venda
-        if vazio {
-            self.dados.venda.clear();
-        } else {
+        if !vazio {
             self.dados.identidade();
+        } else if !self.dados.venda.is_empty() {
+            self.saiu = std::mem::take(&mut self.dados.venda);
         }
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
@@ -342,7 +342,7 @@ impl NovaNfe {
         };
         let versao = self.versao;
         let alvo = self.alvo();
-        self.por_apagar = vazio.then(Alvo::default);
+        self.por_apagar = vazio.then(|| self.alvo());
         let gravado = Arc::clone(&self.rascunho_gravado);
         cx.spawn(async move |this, cx| {
             let ok = cx
@@ -360,7 +360,7 @@ impl NovaNfe {
             this.update(cx, |this, cx| {
                 if this.versao == versao {
                     this.nao_saiu_da_pasta = vazio && !ok;
-                    this.por_apagar = (vazio && !ok).then(Alvo::default);
+                    this.por_apagar = (vazio && !ok).then(|| this.alvo());
                     this.so_se_faltar &= !ok;
                     this.rascunho = match (vazio, ok) {
                         (true, _) => EstadoDoRascunho::Nenhum,
@@ -443,10 +443,15 @@ impl NovaNfe {
         self.apagar_o_rascunho(self.alvo(), cx);
     }
 
-    /// O rascunho da venda da tela.
+    /// O rascunho da venda da tela; vazia, o da que acabou de sair dela.
     pub(super) fn alvo(&self) -> Alvo {
+        let minha = if self.dados.venda.is_empty() {
+            &self.saiu
+        } else {
+            &self.dados.venda
+        };
         Alvo {
-            minha: self.dados.venda.clone(),
+            minha: minha.clone(),
             so_se_faltar: self.so_se_faltar,
         }
     }

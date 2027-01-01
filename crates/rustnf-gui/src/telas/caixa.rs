@@ -28,7 +28,7 @@ use rustnf_app::nfce::Pendente;
 use super::digitacao::{entrar_no_dinheiro, reescrever, sair_do_dinheiro};
 use super::nfe_dialogo::{DialogoNfe, EventoDialogoNfe, Operacao};
 use super::nfe_nova::ESPERA_DO_RASCUNHO;
-use super::rascunho;
+use super::rascunho::{self, Alvo};
 use super::senha::DialogoSenha;
 use crate::modelo::ambiente::Ambiente;
 use crate::modelo::mascara::{
@@ -126,27 +126,18 @@ const RASCUNHO_NAO_GRAVOU: &str = "Não foi possível guardar o rascunho do cupo
 /// O cupom da tela esta' vazio, e o de antes continua na pasta.
 const RASCUNHO_NAO_SAIU: &str = "Não foi possível apagar o rascunho do cupom anterior na pasta de notas: ele aparece de novo quando o Caixa reabrir.";
 
-/// Poe o cupom no rascunho da pasta; vazio, tira o de antes. Com `so_se_faltar`, o de outra venda que a pasta ja' tinha fica, e nada se
-/// grava. Diz se conseguiu.
-fn gravar_na_pasta(
-    servicos: &Servicos,
-    config: &Config,
-    cupom: &Cupom,
-    so_se_faltar: bool,
-) -> bool {
+/// Poe o cupom no rascunho da pasta; vazio, tira o de `alvo`. O de outra venda que o `alvo` protege fica. Diz se conseguiu.
+fn gravar_na_pasta(servicos: &Servicos, config: &Config, cupom: &Cupom, alvo: &Alvo) -> bool {
+    let arquivo = crate::modelo::nfce_rascunho::ARQUIVO;
+    let dela = || servicos.ler_rascunho_caixa(config).map(|r| r.venda);
     if cupom.vazio() {
-        return servicos.apagar_rascunho_caixa(config).is_ok();
+        return alvo.tirar(config, arquivo, dela, || {
+            servicos.apagar_rascunho_caixa(config).is_ok()
+        });
     }
-    let alvo = rascunho::Alvo {
-        minha: cupom.venda.clone(),
-        so_se_faltar,
-    };
-    alvo.gravar(
-        config,
-        crate::modelo::nfce_rascunho::ARQUIVO,
-        || servicos.ler_rascunho_caixa(config).map(|r| r.venda),
-        || servicos.gravar_rascunho_caixa(config, cupom).is_ok(),
-    )
+    alvo.gravar(config, arquivo, dela, || {
+        servicos.gravar_rascunho_caixa(config, cupom).is_ok()
+    })
 }
 
 /// A tela do caixa.
@@ -673,13 +664,34 @@ impl TelaCaixa {
     /// O cupom mudou: o rascunho e' agendado.
     pub(super) fn mudou(&mut self, cx: &mut Context<Self>) {
         // esvaziado, o cupom ja e' outra venda: na gravacao adiada, o produto posto antes dela herdaria a identidade
-        if self.cupom.vazio() {
-            self.cupom.venda.clear();
+        let vazio = self.cupom.vazio();
+        if vazio {
+            self.esquecer_a_venda();
         }
-        // foi a pessoa que mexeu: o rascunho passa por cima do que houver na pasta
-        self.so_se_faltar = false;
+        // foi a pessoa que mexeu: o rascunho passa por cima do que houver na pasta. Esvaziar nao conta: sai so' o desta venda
+        self.so_se_faltar &= vazio;
         self.agendar_rascunho(cx);
         cx.notify();
+    }
+
+    /// O cupom ficou vazio: a venda dele saiu da tela.
+    fn esquecer_a_venda(&mut self) {
+        if !self.cupom.venda.is_empty() {
+            self.saiu = std::mem::take(&mut self.cupom.venda);
+        }
+    }
+
+    /// O rascunho da venda da tela; vazia, o da que acabou de sair dela.
+    fn alvo(&self) -> Alvo {
+        let minha = if self.cupom.venda.is_empty() {
+            &self.saiu
+        } else {
+            &self.cupom.venda
+        };
+        Alvo {
+            minha: minha.clone(),
+            so_se_faltar: self.so_se_faltar,
+        }
     }
 
     fn agendar_rascunho(&mut self, cx: &mut Context<Self>) {
@@ -718,9 +730,9 @@ impl TelaCaixa {
         }
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
         let (cupom, vazio) = (self.cupom.clone(), self.cupom.vazio());
-        let so_se_faltar = self.so_se_faltar;
+        let (alvo, so_se_faltar) = (self.alvo(), self.so_se_faltar);
         let gravou = rascunho::agora(&self.rascunho_gravado, self.versao, prazo, move || {
-            gravar_na_pasta(&servicos, &config, &cupom, so_se_faltar)
+            gravar_na_pasta(&servicos, &config, &cupom, &alvo)
         });
         if gravou {
             self.na_pasta = self.versao;
@@ -753,7 +765,7 @@ impl TelaCaixa {
         }
         // a identidade vai ao disco com o primeiro rascunho: duas janelas com o mesmo rascunho sao a mesma venda
         if self.cupom.vazio() {
-            self.cupom.venda.clear();
+            self.esquecer_a_venda();
         } else {
             self.cupom.venda();
         }
@@ -764,13 +776,13 @@ impl TelaCaixa {
             self.versao,
             Arc::clone(&self.rascunho_gravado),
         );
-        let (vazio, so_se_faltar) = (cupom.vazio(), self.so_se_faltar);
+        let (vazio, so_se_faltar, alvo) = (cupom.vazio(), self.so_se_faltar, self.alvo());
         cx.spawn(async move |this, cx| {
             let gravou = cx
                 .background_spawn(async move {
                     // uma gravacao por vez, e so' se esta for a mais nova (a ordem das tarefas nao e' garantida)
                     rascunho::na_vez(&gravado, versao, || {
-                        gravar_na_pasta(&servicos, &config, &cupom, so_se_faltar)
+                        gravar_na_pasta(&servicos, &config, &cupom, &alvo)
                     })
                 })
                 .await;
@@ -985,16 +997,12 @@ impl TelaCaixa {
 
     /// Esvazia o cupom (e apaga o rascunho): a proxima venda.
     pub(super) fn limpar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (venda, so_se_faltar) = (std::mem::take(&mut self.cupom.venda), self.so_se_faltar);
+        self.esquecer_a_venda();
         self.cupom = Cupom::default();
         self.sincronizar_os_campos(window, cx);
         self.mudou(cx);
-        if so_se_faltar {
-            // a pasta mudou com o cupom aberto, e ja' tem o de outra venda: ele nao se apaga, e e' a vez dele
-            self.versao += 1;
-            self.na_pasta = self.versao;
-            self.aviso_rascunho = None;
-            self.saiu = venda;
+        if self.so_se_faltar {
+            // a pasta mudou com o cupom aberto, e pode ja' ter o de outra venda: sai so' o desta, e e' a vez do outro
             self.carregar(window, cx);
         }
     }

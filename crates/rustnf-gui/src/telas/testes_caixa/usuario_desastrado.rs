@@ -706,3 +706,29 @@ fn o_cupom_da_empresa_do_meio_nao_vai_para_a_ultima(cx: &mut TestAppContext) {
         assert!(k.cupom.vazio());
     });
 }
+
+/// Esvaziar o cupom na pasta nova tira so' o rascunho desta venda: o de outra fica, e a copia desta nao volta.
+#[gpui_kit::test]
+fn esvaziar_na_pasta_nova_tira_so_o_desta_venda(cx: &mut TestAppContext) {
+    for da_propria in [false, true] {
+        let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+        cupom_gravado(cx, &c);
+        let mut nova = c.config.clone();
+        nova.notas.pasta = a_empresa_b(&c).notas.pasta;
+        std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+        let mut la = cx.update(|cx| c.caixa.read(cx).cupom.clone());
+        if !da_propria {
+            la.venda = "outra-venda".into();
+        }
+        c.servicos.gravar_rascunho_caixa(&nova, &la).unwrap();
+        configurar(cx, &c, &nova);
+        cx.update(|cx| {
+            c.caixa.update(cx, |k, cx| {
+                k.cupom.itens.clear();
+                k.mudou(cx);
+            });
+        });
+        assert!(fecha(cx, &c));
+        assert_eq!(c.servicos.ler_rascunho_caixa(&nova).is_none(), da_propria);
+    }
+}

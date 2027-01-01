@@ -1025,3 +1025,33 @@ fn o_rascunho_que_nao_se_le_nao_conta_como_apagado() {
     assert!(alvo.gravar(&config, "r.json", || Some("minha".into()), || true));
     assert!(alvo.gravar(&config, "nao-ha.json", || None, || true));
 }
+
+/// Esvaziar a nota na pasta nova tira so' o rascunho dela: o de outra fica, e a copia desta nao volta.
+#[gpui_kit::test]
+fn esvaziar_na_pasta_nova_tira_so_o_desta_nota(cx: &mut TestAppContext) {
+    for da_propria in [false, true] {
+        let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+        let (servicos, a) = nota_gravada(cx, &c);
+        let nova = a_empresa(&c, &a.emitente.cnpj, "pasta-nova");
+        std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+        let mut la = servicos.ler_rascunho(&a).unwrap();
+        if !da_propria {
+            la.identidade = "outra-nota".into();
+        }
+        servicos.gravar_rascunho(&nova, &la).unwrap();
+        configurar(cx, &c, &nova);
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova.update(cx, |n, cx| {
+                let vazia = crate::modelo::nota::DadosNota {
+                    identidade: n.dados.identidade.clone(),
+                    ..n.ctx.nota_nova()
+                };
+                n.aplicar_dados(vazia, window, cx);
+                n.mudou(cx);
+            });
+        })
+        .unwrap();
+        assert!(fecha(cx, &c));
+        assert_eq!(servicos.ler_rascunho(&nova).is_none(), da_propria);
+    }
+}

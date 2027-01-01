@@ -191,7 +191,7 @@ pub(super) struct NovaNfe {
     /// O rascunho gravado antes tem de sair da pasta (o assistente ficou vazio, ou a nota saiu), e ainda nao saiu.
     por_apagar: Option<Alvo>,
     /// A identidade da venda que acabou de sair da tela: o rascunho dela que ainda estiver na pasta nova nao volta.
-    saiu: String,
+    pub(super) saiu: String,
     /// A gravacao agendada e' so' porque a pasta mudou: o rascunho que a pasta nova ja' tem nao se perde.
     so_se_faltar: bool,
     /// A pasta nao deixou apagar o rascunho de antes, e a pessoa ainda nao foi avisada.
@@ -502,9 +502,10 @@ impl NovaNfe {
         if !self.troca_presa || self.travado() {
             return;
         }
+        let da_tela = self.alvo();
         self.esvaziar(window, cx);
         // a troca apaga o rascunho gravado antes, e avisa se a pasta nao deixar
-        self.por_apagar = Some(Alvo::default());
+        self.por_apagar = Some(da_tela);
         self.aplicar_a_config_que_espera(window, cx);
     }
 
@@ -756,8 +757,9 @@ impl NovaNfe {
     /// Os dados mudaram: a conferencia e o aviso da SEFAZ ficam velhos, o rascunho e' agendado.
     pub(super) fn mudou(&mut self, cx: &mut Context<Self>) {
         // esvaziado, o formulario ja e' outra venda: na gravacao adiada, o que se digitasse antes dela herdaria a identidade
-        if self.dados.vazio() {
-            self.dados.venda.clear();
+        let vazio = self.dados.vazio();
+        if vazio && !self.dados.venda.is_empty() {
+            self.saiu = std::mem::take(&mut self.dados.venda);
         }
         self.conferencia = ConferenciaNfe::default();
         self.conferindo = false;
@@ -767,8 +769,8 @@ impl NovaNfe {
         self.recuperado = false;
         self.status = None;
         self.epec_aberto = false;
-        // foi a pessoa que mexeu: o rascunho passa por cima do que houver na pasta
-        self.so_se_faltar = false;
+        // foi a pessoa que mexeu: o rascunho passa por cima do que houver na pasta. Esvaziar nao conta: sai so' o desta venda
+        self.so_se_faltar &= vazio;
         self.agendar_rascunho(cx);
         cx.notify();
     }

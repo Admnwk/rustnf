@@ -5,6 +5,8 @@
 //! O rascunho da Nova nota: o estado do formulario em JSON, com versao, guardado na pasta de notas. Rascunho
 //! ilegivel ou de versao desconhecida e' ignorado: a tela comeca vazia, sem erro na cara de ninguem.
 
+use std::hash::{Hash as _, Hasher as _};
+
 use serde::{Deserialize, Serialize};
 
 use super::nota::DadosNota;
@@ -46,7 +48,14 @@ pub fn codificar(dados: &DadosNota) -> Vec<u8> {
 #[must_use]
 pub fn decodificar(bytes: &[u8]) -> Option<DadosNota> {
     let lido: Leitura = serde_json::from_slice(bytes).ok()?;
-    (lido.versao == VERSAO).then_some(lido.dados)
+    let mut dados = (lido.versao == VERSAO).then_some(lido.dados)?;
+    if dados.identidade.is_empty() {
+        // gravado antes de a nota ter identidade: a que ele ganha vem do conteudo, e a copia dele em outra pasta e' a mesma nota
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        bytes.hash(&mut h);
+        dados.identidade = format!("antiga-{:016x}", h.finish());
+    }
+    Some(dados)
 }
 
 #[cfg(test)]
@@ -60,6 +69,7 @@ mod testes {
         d.definir(CampoNota::ValorServico, "1234,5");
         d.tributacao = 4;
         d.ind_final = Some(0);
+        d.identificar();
         d
     }
 
@@ -71,6 +81,21 @@ mod testes {
         let texto = String::from_utf8(bytes).unwrap();
         assert!(texto.contains("\"versao\": 1"));
         assert!(texto.ends_with('\n'));
+    }
+
+    /// O rascunho de uma versao anterior nao tem identidade: as copias dele sao a mesma nota, e outro rascunho e' outra.
+    #[test]
+    fn o_rascunho_antigo_ganha_a_identidade_do_conteudo() {
+        let antigo = |descricao: &str| {
+            let d = DadosNota {
+                descricao: descricao.into(),
+                ..DadosNota::novo("21/11/2026")
+            };
+            decodificar(&codificar(&d)).unwrap().identidade
+        };
+        assert!(!antigo("x").is_empty());
+        assert_eq!(antigo("x"), antigo("x"));
+        assert_ne!(antigo("x"), antigo("y"));
     }
 
     #[test]
