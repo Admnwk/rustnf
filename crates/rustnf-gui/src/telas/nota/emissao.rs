@@ -312,6 +312,12 @@ impl NovaNota {
             return;
         }
         self.fase = Fase::Editando;
+        if self.pasta_ocupada() {
+            // a pasta mudou com a nota aberta, e ja' tinha outro rascunho: e' a vez dele
+            self.esvaziar(window, cx);
+            self.carregar_rascunho(window, cx);
+            return;
+        }
         self.limpar(window, cx);
     }
 

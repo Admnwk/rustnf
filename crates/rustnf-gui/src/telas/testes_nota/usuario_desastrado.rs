@@ -916,3 +916,50 @@ fn sem_emitente_fechar_pergunta_antes(cx: &mut TestAppContext) {
     digitar(cx, &c, "nota-tomador-nome", "Maria de Teste");
     assert!(!fecha(cx, &c));
 }
+
+/// A pasta so' mudou de lugar, com o rascunho de um instante antes: o que se digitou agora vai para ela, sem pergunta.
+#[gpui_kit::test]
+fn a_pasta_renomeada_recebe_o_que_se_digitou_agora(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    let (servicos, a) = nota_gravada(cx, &c);
+    let nova = a_empresa(&c, &a.emitente.cnpj, "pasta-nova");
+    std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+    let antes = servicos.ler_rascunho(&a).unwrap();
+    servicos.gravar_rascunho(&nova, &antes).unwrap();
+    digitar(cx, &c, "nota-tomador-nome", "Digitado agora");
+    configurar(cx, &c, &nova);
+    assert!(fecha(cx, &c));
+    let nome = servicos.ler_rascunho(&nova).map(|d| d.tomador_nome);
+    assert_eq!(nome.as_deref(), Some("Digitado agora"));
+}
+
+/// A nota sai com a pasta nova ja' ocupada por outro rascunho: ele fica, e e' o que "Nova nota" abre.
+#[gpui_kit::test]
+fn emitir_com_a_pasta_ocupada_nao_apaga_o_outro_rascunho(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    preencher(cx, &c);
+    let (servicos, a) = cx.update(|cx| {
+        let n = c.nova.read(cx);
+        (Arc::clone(&n.servicos), n.config.clone())
+    });
+    let nova = a_empresa(&c, &a.emitente.cnpj, "pasta-nova");
+    std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+    let mut outro = cx.update(|cx| c.nova.read(cx).dados.clone());
+    outro.tomador_nome = "De outra nota".into();
+    servicos.gravar_rascunho(&nova, &outro).unwrap();
+    configurar(cx, &c, &nova);
+    clicar(cx, &c, "emitir");
+    clicar(cx, &c, "confirmar-emissao");
+    esperar(cx, &c, "autorizada", |n| {
+        matches!(n.fase, Fase::Concluida(_)) && !n.rascunho_por_gravar()
+    });
+    assert_eq!(servicos.ler_rascunho(&nova).as_ref(), Some(&outro));
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| n.nova_nota(window, cx));
+    })
+    .unwrap();
+    esperar(cx, &c, "o outro rascunho na tela", |n| {
+        n.dados.tomador_nome == "De outra nota"
+    });
+    assert_eq!(servicos.ler_rascunho(&nova), Some(outro));
+}

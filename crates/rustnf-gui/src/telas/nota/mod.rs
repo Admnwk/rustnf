@@ -60,17 +60,33 @@ pub(super) enum Modelo {
     Recusado(String),
 }
 
-/// Poe a nota no rascunho da pasta. Com `so_se_faltar`, o que a pasta ja' tem nao se perde. `true` = a pasta tem o que esta' na tela.
-fn gravar_na_pasta(
-    servicos: &Servicos,
-    config: &Config,
-    dados: &DadosNota,
+/// A nota da tela e o rascunho dela que se viu por ultimo numa pasta. A NFS-e nao tem identidade antes de sair: e' por eles que se
+/// sabe se o rascunho que a pasta nova tem e' o desta nota (a pasta so' mudou de lugar) ou outro, que ninguem viu.
+struct DaTela {
+    dados: DadosNota,
+    visto: Option<DadosNota>,
     so_se_faltar: bool,
-) -> bool {
-    if so_se_faltar && ja_tem_rascunho(config, ARQUIVO) {
-        return servicos.ler_rascunho(config).as_ref() == Some(dados);
+}
+
+impl DaTela {
+    /// A pasta tem um rascunho que nao e' o desta nota, e a pessoa nao mandou passar por cima.
+    fn ocupada(&self, servicos: &Servicos, config: &Config) -> bool {
+        self.so_se_faltar
+            && ja_tem_rascunho(config, ARQUIVO)
+            && !servicos
+                .ler_rascunho(config)
+                .is_some_and(|r| r == self.dados || Some(&r) == self.visto.as_ref())
     }
-    servicos.gravar_rascunho(config, dados).is_ok()
+
+    /// Poe a nota no rascunho da pasta. `true` = a pasta tem o que esta' na tela.
+    fn gravar(&self, servicos: &Servicos, config: &Config) -> bool {
+        !self.ocupada(servicos, config) && servicos.gravar_rascunho(config, &self.dados).is_ok()
+    }
+
+    /// Tira o rascunho desta nota da pasta. `true` = ele nao esta' mais la' (o de outra nota fica).
+    fn tirar(&self, servicos: &Servicos, config: &Config) -> bool {
+        self.ocupada(servicos, config) || servicos.apagar_rascunho(config).is_ok()
+    }
 }
 
 /// Quanto tempo depois da ultima mudanca o rascunho e' gravado.
@@ -166,6 +182,8 @@ pub(super) struct NovaNota {
     por_apagar: bool,
     /// A gravacao agendada e' so' porque a pasta mudou: o rascunho que a pasta nova ja' tem nao se perde.
     so_se_faltar: bool,
+    /// O rascunho desta nota como se gravou, ou se leu, por ultimo.
+    visto: Option<DadosNota>,
     /// A pasta nao deixou apagar o rascunho de antes, e a pessoa ainda nao foi avisada.
     pub(super) nao_saiu_da_pasta: bool,
     /// A versao do rascunho gravada (ou apagada) por ultimo: a tarefa atrasada nao passa por cima.
@@ -324,6 +342,7 @@ impl NovaNota {
             recuperado: false,
             por_apagar: false,
             so_se_faltar: false,
+            visto: None,
             nao_saiu_da_pasta: false,
             rascunho_gravado: Arc::default(),
             versao: 0,
@@ -615,6 +634,7 @@ impl NovaNota {
 
     /// O rascunho lido da pasta vai para os campos.
     fn por_o_rascunho(&mut self, dados: DadosNota, window: &mut Window, cx: &mut Context<Self>) {
+        self.visto = Some(dados.clone());
         self.aplicar_dados(dados, window, cx);
         self.recuperado = true;
         self.por_apagar = false;
@@ -623,7 +643,7 @@ impl NovaNota {
     }
 
     /// Le o rascunho fora da tela e o poe nos campos; sem rascunho, formulario novo.
-    fn carregar_rascunho(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn carregar_rascunho(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         cx.spawn_in(window, async move |this, cx| {
@@ -1039,6 +1059,14 @@ impl NovaNota {
 
     // ---------------------------------------------------------------- rascunho
 
+    fn da_tela(&self) -> DaTela {
+        DaTela {
+            dados: self.dados.clone(),
+            visto: self.visto.clone(),
+            so_se_faltar: self.so_se_faltar,
+        }
+    }
+
     /// Grava (ou apaga, se e' o que falta) agora, sem esperar a pausa da digitacao: a janela vai fechar, ou a pasta mudou.
     /// `false` = o que esta' digitado nao foi gravado em lugar nenhum, ou o rascunho de antes continua na pasta.
     pub(super) fn guardar_o_rascunho_agora(&mut self) -> bool {
@@ -1053,22 +1081,24 @@ impl NovaNota {
         }
         self.versao += 1;
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
-        let (dados, so_se_faltar) = (self.dados.clone(), self.so_se_faltar);
+        let da_tela = self.da_tela();
         let fez = rascunho::agora(
             &self.rascunho_gravado,
             self.versao,
             rascunho::PRAZO,
             move || {
                 if apaga {
-                    return servicos.apagar_rascunho(&config).is_ok();
+                    da_tela.tirar(&servicos, &config)
+                } else {
+                    da_tela.gravar(&servicos, &config)
                 }
-                gravar_na_pasta(&servicos, &config, &dados, so_se_faltar)
             },
         );
         if apaga {
             self.por_apagar = !fez;
         } else if fez {
             self.so_se_faltar = false;
+            self.visto = Some(self.dados.clone());
             self.rascunho = EstadoDoRascunho::Salvo;
         } else {
             self.rascunho = EstadoDoRascunho::Falhou;
@@ -1125,22 +1155,22 @@ impl NovaNota {
         let vazio = self.dados.vazio(&self.ctx.hoje());
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
-        let dados = self.dados.clone();
+        let da_tela = self.da_tela();
         let versao = self.versao;
-        let so_se_faltar = self.so_se_faltar;
         let gravado = Arc::clone(&self.rascunho_gravado);
         cx.spawn(async move |this, cx| {
-            let ok = cx
+            let (ok, dados) = cx
                 .background_spawn(async move {
                     // uma gravacao por vez, e so' se esta for a mais nova: a atrasada (pasta de rede) trazia de volta o rascunho
                     // de uma nota que ja' saiu
-                    rascunho::na_vez(&gravado, versao, || {
+                    let fez = rascunho::na_vez(&gravado, versao, || {
                         if vazio {
-                            return servicos.apagar_rascunho(&config).is_ok();
+                            da_tela.tirar(&servicos, &config)
+                        } else {
+                            da_tela.gravar(&servicos, &config)
                         }
-                        gravar_na_pasta(&servicos, &config, &dados, so_se_faltar)
-                    })
-                    .unwrap_or(true)
+                    });
+                    (fez.unwrap_or(true), da_tela.dados)
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -1148,6 +1178,9 @@ impl NovaNota {
                     this.por_apagar = vazio && !ok;
                     this.nao_saiu_da_pasta = this.por_apagar;
                     this.so_se_faltar &= !ok;
+                    if ok && !vazio {
+                        this.visto = Some(dados);
+                    }
                     this.rascunho = match (vazio, ok) {
                         (true, _) => EstadoDoRascunho::Nenhum,
                         (false, true) => EstadoDoRascunho::Salvo,
@@ -1169,7 +1202,7 @@ impl NovaNota {
     }
 
     /// Esvazia o formulario, sem tocar no rascunho da pasta.
-    fn esvaziar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn esvaziar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.dados = self.nota_nova_de_hoje();
         self.do_tomador = None;
         self.tomador_buscado = None;
@@ -1184,6 +1217,7 @@ impl NovaNota {
         // o rascunho que `mudou` agendou nao grava
         self.versao += 1;
         self.por_apagar = false;
+        self.visto = None;
         self.rascunho = EstadoDoRascunho::Nenhum;
     }
 
@@ -1194,11 +1228,10 @@ impl NovaNota {
         self.por_apagar = true;
         let (versao, gravado) = (self.versao, Arc::clone(&self.rascunho_gravado));
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
+        let da_tela = self.da_tela();
         // na mesma trava da gravacao: uma que ainda estava em andamento traria o rascunho de volta
         let tarefa = cx.background_executor().spawn(async move {
-            rascunho::na_vez(&gravado, versao, || {
-                servicos.apagar_rascunho(&config).is_ok()
-            })
+            rascunho::na_vez(&gravado, versao, || da_tela.tirar(&servicos, &config))
         });
         cx.spawn(async move |this, cx| {
             let fez = tarefa.await != Some(false);
