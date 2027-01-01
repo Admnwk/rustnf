@@ -11,7 +11,7 @@ use gpui_kit::component::WindowExt as _;
 use gpui_kit::{AppContext as _, Context, Window};
 use rustnf_app::segredo::Segredo;
 
-use super::{Concluida, EstadoDoRascunho, Etapa, EventoNota, Fase, NovaNota};
+use super::{Concluida, Etapa, EventoNota, Fase, NovaNota};
 use crate::fora;
 use crate::modelo::ambiente::Ambiente;
 use crate::modelo::conferencia::Pendencia;
@@ -263,7 +263,7 @@ impl NovaNota {
                 self.copiada = false;
                 self.pdf = None;
                 if e_a_do_formulario {
-                    self.versao_do_rascunho_para_apagar(cx);
+                    self.apagar_o_rascunho(self.alvo(), cx);
                 }
                 self.atualizar_numero(cx);
                 cx.emit(EventoNota::NotaAutorizada);
@@ -304,26 +304,6 @@ impl NovaNota {
             }
         }
         cx.notify();
-    }
-
-    /// Nota autorizada: o rascunho nao serve mais.
-    fn versao_do_rascunho_para_apagar(&mut self, cx: &mut Context<Self>) {
-        self.versao += 1;
-        self.rascunho = EstadoDoRascunho::Nenhum;
-        let (versao, gravado) = (self.versao, Arc::clone(&self.rascunho_gravado));
-        let servicos = Arc::clone(&self.servicos);
-        let config = self.config.clone();
-        cx.background_executor()
-            .spawn(async move {
-                let mut ultima = gravado
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                if versao >= *ultima {
-                    *ultima = versao;
-                    servicos.apagar_rascunho(&config);
-                }
-            })
-            .detach();
     }
 
     /// Depois da nota autorizada: formulario limpo para a proxima.

@@ -468,8 +468,14 @@ fn a_troca_de_empresa_nao_apaga_a_resposta_que_chegou(cx: &mut TestAppContext) {
 #[test]
 fn o_aviso_de_fechar_com_envio_no_ar_cita_as_configuracoes() {
     use crate::telas::raiz_nfe::texto_do_fechar_com_envio;
-    assert!(texto_do_fechar_com_envio(true).contains("Configurações"));
-    assert!(!texto_do_fechar_com_envio(false).contains("Configurações"));
+    for (config, cadastro) in [(false, false), (true, false), (false, true), (true, true)] {
+        let texto = texto_do_fechar_com_envio(config, cadastro);
+        assert_eq!(texto.contains("Configurações"), config);
+        assert_eq!(
+            texto.contains("cadastro") || texto.contains("produto"),
+            cadastro
+        );
+    }
 }
 
 /// O arquivo de configuracao que sumiu (a pasta de rede fora) nao vira configuracao vazia na tela.
@@ -659,4 +665,393 @@ fn esvaziar_e_trocar_leva_o_rascunho_velho(cx: &mut TestAppContext) {
         });
     })
     .unwrap();
+}
+
+fn fecha(cx: &mut TestAppContext, c: &Cenario) -> bool {
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.raiz.update(cx, |r, cx| r.pode_fechar(window, cx))
+    })
+    .unwrap()
+}
+
+fn configurar(cx: &mut TestAppContext, c: &Cenario, config: &Config) {
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            n.definir_config(config.clone(), true, window, cx)
+        });
+    })
+    .unwrap();
+}
+
+/// Uma nota digitada, ja' no rascunho da pasta. Devolve os servicos e a configuracao dela.
+fn nota_gravada(cx: &mut TestAppContext, c: &Cenario) -> (Arc<Servicos>, Config) {
+    digitar(cx, c, "nota-tomador-nome", "Maria de Teste");
+    cx.executor().advance_clock(Duration::from_millis(900));
+    esperar(cx, c, "o rascunho gravado", |n| !n.rascunho_por_gravar());
+    let (servicos, a) = cx.update(|cx| {
+        let n = c.nova.read(cx);
+        (Arc::clone(&n.servicos), n.config.clone())
+    });
+    assert!(servicos.ler_rascunho(&a).is_some());
+    (servicos, a)
+}
+
+/// Apagou os campos e fechou, ou trocou de empresa, antes da pausa da gravacao: a nota de antes nao volta.
+#[gpui_kit::test]
+fn a_nota_esvaziada_no_ultimo_instante_nao_volta(cx: &mut TestAppContext) {
+    for troca in [false, true] {
+        let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+        let (servicos, a) = nota_gravada(cx, &c);
+        let b = a_empresa(&c, "11222333000262", "empresa-b");
+        std::fs::create_dir_all(&b.notas.pasta).unwrap();
+        let da_b = servicos.ler_rascunho(&a).unwrap();
+        servicos.gravar_rascunho(&b, &da_b).unwrap();
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova.update(cx, |n, cx| {
+                let vazia = n.ctx.nota_nova();
+                n.aplicar_dados(vazia, window, cx);
+                n.mudou(cx);
+            });
+        })
+        .unwrap();
+        if troca {
+            configurar(cx, &c, &b);
+        }
+        assert!(fecha(cx, &c));
+        assert!(servicos.ler_rascunho(&a).is_none());
+        // fechar logo depois da troca nao apaga o rascunho que a empresa nova tinha
+        assert!(servicos.ler_rascunho(&b).is_some());
+    }
+}
+
+/// A mesma empresa mudou so' a pasta: a nota digitada vai para a nova, sem passar por cima do que ela ja' tem.
+#[gpui_kit::test]
+fn a_nota_digitada_vai_para_a_pasta_nova(cx: &mut TestAppContext) {
+    for ocupada in [false, true] {
+        let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+        let (servicos, a) = nota_gravada(cx, &c);
+        let nova = a_empresa(&c, &a.emitente.cnpj, "pasta-nova");
+        std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+        if ocupada {
+            let mut dela = servicos.ler_rascunho(&a).unwrap();
+            dela.tomador_nome = "Da pasta nova".into();
+            dela.identidade = "outra-nota".into();
+            servicos.gravar_rascunho(&nova, &dela).unwrap();
+        }
+        configurar(cx, &c, &nova);
+        // com outro rascunho la', o da tela nao passa por cima, e fechar o perderia: pergunta
+        assert_eq!(fecha(cx, &c), !ocupada);
+        let nome = servicos.ler_rascunho(&nova).map(|d| d.tomador_nome);
+        let esperado = if ocupada {
+            "Da pasta nova"
+        } else {
+            "Maria de Teste"
+        };
+        assert_eq!(nome.as_deref(), Some(esperado));
+    }
+}
+
+/// A pasta que nao grava: fechar pergunta antes, e liberada a pasta a nota vai para ela.
+#[gpui_kit::test]
+fn fechar_com_a_pasta_sem_gravar_pergunta_antes(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    let (servicos, a) = nota_gravada(cx, &c);
+    digitar(cx, &c, "nota-tomador-nome", "Digitado agora");
+    let arquivo = estragar_o_rascunho(&c);
+    assert!(!fecha(cx, &c), "fechou sem dizer que a nota se perde");
+    assert!(existe(cx, &c, "dialog"));
+    clicar(cx, &c, "cancel");
+    std::fs::remove_dir_all(&arquivo).unwrap();
+    assert!(fecha(cx, &c));
+    assert!(servicos.ler_rascunho(&a).is_some());
+}
+
+/// O aviso do que nao veio da nota de modelo continua depois de reabrir a janela.
+#[gpui_kit::test]
+fn o_aviso_do_modelo_volta_com_o_rascunho(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    let b = a_empresa(&c, "11222333000262", "empresa-b");
+    let a = Config::ler(&c.arquivo).unwrap();
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            let mut modelo = n.ctx.nota_nova();
+            modelo.tomador_nome = "Do modelo".into();
+            n.usar_modelo(modelo, window, cx);
+        });
+    })
+    .unwrap();
+    assert!(existe(cx, &c, "veio-do-modelo"));
+    configurar(cx, &c, &b);
+    cx.run_until_parked();
+    assert!(!existe(cx, &c, "veio-do-modelo"));
+    configurar(cx, &c, &a);
+    esperar(cx, &c, "o rascunho de volta", |n| {
+        n.dados.tomador_nome == "Do modelo"
+    });
+    assert!(existe(cx, &c, "veio-do-modelo"));
+}
+
+/// Uma gravacao pendurada na pasta da rede: trocar de empresa devolve a tela no prazo, e a pessoa decide.
+#[gpui_kit::test]
+fn a_gravacao_pendurada_nao_congela_a_janela(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    preencher(cx, &c);
+    let b = a_empresa(&c, "11222333000262", "empresa-b");
+    let trava = cx.update(|cx| Arc::clone(&c.nova.read(cx).rascunho_gravado));
+    let (pegou, espera) = std::sync::mpsc::channel();
+    let (solta, soltar) = std::sync::mpsc::channel::<()>();
+    let pendurada = std::thread::spawn(move || {
+        let _presa = trava.lock().unwrap();
+        pegou.send(()).unwrap();
+        // CALADO-OK: teste: solta quando mandam, ou em 30 s
+        let _ = soltar.recv_timeout(Duration::from_secs(30));
+    });
+    espera.recv().unwrap();
+    let antes = std::time::Instant::now();
+    configurar(cx, &c, &b);
+    assert!(antes.elapsed() < Duration::from_secs(15), "a tela congelou");
+    assert!(cx.update(|cx| c.nova.read(cx).troca_presa));
+    solta.send(()).unwrap();
+    pendurada.join().unwrap();
+}
+
+/// O que o aviso de fechar diz dos rascunhos que a pasta nao aceitou.
+#[test]
+fn o_aviso_de_fechar_diz_qual_rascunho_se_perde() {
+    use crate::telas::raiz_nfe::RascunhosQueFaltam;
+    assert!(RascunhosQueFaltam::default().texto().is_empty());
+    let frases = RascunhosQueFaltam {
+        perdidos: vec!["Nova nota", "Nova NF-e"],
+        ocupados: vec!["Caixa"],
+        antigos: vec!["Nova NF-e"],
+        sem_emitente: vec!["Nova nota"],
+    }
+    .texto();
+    assert!(frases[0].contains("(Nova nota, Nova NF-e)") && frases[0].contains("perdido"));
+    assert!(frases[1].contains("(Nova nota)") && frases[1].contains("CNPJ"));
+    assert!(frases[2].contains("(Caixa)") && frases[2].contains("já tem outro"));
+    assert!(frases[3].contains("(Nova NF-e)") && frases[3].contains("aparece de novo"));
+}
+
+/// Esvaziou a nota e mudou so' a pasta: sai o rascunho da pasta de antes, e o da nova, que ninguem viu, fica.
+#[gpui_kit::test]
+fn a_nota_esvaziada_nao_apaga_o_rascunho_da_pasta_nova(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    let (servicos, a) = nota_gravada(cx, &c);
+    let nova = a_empresa(&c, &a.emitente.cnpj, "pasta-nova");
+    std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+    let dela = servicos.ler_rascunho(&a).unwrap();
+    servicos.gravar_rascunho(&nova, &dela).unwrap();
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            let vazia = n.ctx.nota_nova();
+            n.aplicar_dados(vazia, window, cx);
+            n.mudou(cx);
+        });
+    })
+    .unwrap();
+    configurar(cx, &c, &nova);
+    assert!(fecha(cx, &c));
+    assert!(servicos.ler_rascunho(&a).is_none());
+    assert!(servicos.ler_rascunho(&nova).is_some());
+}
+
+/// A pasta de antes ja' nao gravava e a nova tem outro rascunho: o da nova fica, e a tela diz que o dela nao foi guardado.
+#[gpui_kit::test]
+fn a_nota_que_nao_gravava_nao_passa_por_cima_da_pasta_nova(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    let (servicos, a) = nota_gravada(cx, &c);
+    let nova = a_empresa(&c, &a.emitente.cnpj, "pasta-nova");
+    std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+    let mut dela = servicos.ler_rascunho(&a).unwrap();
+    dela.tomador_nome = "Da pasta nova".into();
+    dela.identidade = "outra-nota".into();
+    servicos.gravar_rascunho(&nova, &dela).unwrap();
+    estragar_o_rascunho(&c);
+    digitar(cx, &c, "nota-tomador-nome", "Digitado agora");
+    configurar(cx, &c, &nova);
+    cx.executor().advance_clock(Duration::from_millis(900));
+    esperar(cx, &c, "a pasta ocupada", |n| {
+        n.rascunho == crate::telas::nota::EstadoDoRascunho::Falhou && n.pasta_ocupada()
+    });
+    assert_eq!(servicos.ler_rascunho(&nova), Some(dela));
+    // a pessoa mexeu: agora e' o dela que vale
+    digitar(cx, &c, "nota-tomador-nome", "Decidido");
+    assert!(fecha(cx, &c));
+    let nome = servicos.ler_rascunho(&nova).map(|d| d.tomador_nome);
+    assert_eq!(nome.as_deref(), Some("Decidido"));
+}
+
+/// A nota saiu e a pasta nao deixa apagar o rascunho dela: a tela avisa na hora, e fechar avisa de novo.
+#[gpui_kit::test]
+fn o_rascunho_que_nao_sai_da_pasta_se_avisa(cx: &mut TestAppContext) {
+    use gpui_kit::component::WindowExt as _;
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    nota_gravada(cx, &c);
+    estragar_o_rascunho(&c);
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| n.limpar(window, cx));
+    })
+    .unwrap();
+    let janela = c.janela;
+    esperar_ate(cx, "o aviso na tela", move |cx| {
+        cx.update_window(janela.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window.notifications(cx).len() == 1
+        })
+        .unwrap()
+    });
+    assert!(!fecha(cx, &c));
+}
+
+/// Sem CNPJ nem CPF na configuracao nao ha' rascunho: fechar diz isso, e nao que a pasta falhou.
+#[gpui_kit::test]
+fn sem_emitente_fechar_pergunta_antes(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    let mut sem = a_empresa(&c, "", "notas");
+    sem.emitente.cpf.clear();
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova
+            .update(cx, |n, cx| n.definir_config(sem, false, window, cx));
+    })
+    .unwrap();
+    digitar(cx, &c, "nota-tomador-nome", "Maria de Teste");
+    assert!(!fecha(cx, &c));
+}
+
+/// A pasta so' mudou de lugar, com o rascunho de um instante antes: o que se digitou agora vai para ela, sem pergunta.
+#[gpui_kit::test]
+fn a_pasta_renomeada_recebe_o_que_se_digitou_agora(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    let (servicos, a) = nota_gravada(cx, &c);
+    let nova = a_empresa(&c, &a.emitente.cnpj, "pasta-nova");
+    std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+    let antes = servicos.ler_rascunho(&a).unwrap();
+    servicos.gravar_rascunho(&nova, &antes).unwrap();
+    digitar(cx, &c, "nota-tomador-nome", "Digitado agora");
+    configurar(cx, &c, &nova);
+    assert!(fecha(cx, &c));
+    let nome = servicos.ler_rascunho(&nova).map(|d| d.tomador_nome);
+    assert_eq!(nome.as_deref(), Some("Digitado agora"));
+}
+
+/// A nota sai com a pasta nova ja' ocupada por outro rascunho: ele fica, e e' o que "Nova nota" abre.
+#[gpui_kit::test]
+fn emitir_com_a_pasta_ocupada_nao_apaga_o_outro_rascunho(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    preencher(cx, &c);
+    let (servicos, a) = cx.update(|cx| {
+        let n = c.nova.read(cx);
+        (Arc::clone(&n.servicos), n.config.clone())
+    });
+    let nova = a_empresa(&c, &a.emitente.cnpj, "pasta-nova");
+    std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+    let mut outro = cx.update(|cx| c.nova.read(cx).dados.clone());
+    outro.tomador_nome = "De outra nota".into();
+    outro.identidade = "outra-nota".into();
+    servicos.gravar_rascunho(&nova, &outro).unwrap();
+    configurar(cx, &c, &nova);
+    clicar(cx, &c, "emitir");
+    clicar(cx, &c, "confirmar-emissao");
+    esperar(cx, &c, "autorizada", |n| {
+        matches!(n.fase, Fase::Concluida(_)) && !n.rascunho_por_gravar()
+    });
+    assert_eq!(servicos.ler_rascunho(&nova).as_ref(), Some(&outro));
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| n.nova_nota(window, cx));
+    })
+    .unwrap();
+    esperar(cx, &c, "o outro rascunho na tela", |n| {
+        n.dados.tomador_nome == "De outra nota"
+    });
+    assert_eq!(servicos.ler_rascunho(&nova), Some(outro));
+}
+
+/// A pasta mudou com a nota ja' autorizada na tela: o rascunho que a nova tinha continua la', e e' o que "Nova nota" abre. A copia
+/// antiga da nota que saiu nao volta.
+#[gpui_kit::test]
+fn a_pasta_que_muda_com_a_nota_concluida_guarda_o_rascunho_dela(cx: &mut TestAppContext) {
+    for da_propria in [false, true] {
+        let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+        let (servicos, a) = nota_gravada(cx, &c);
+        let mut la = servicos.ler_rascunho(&a).unwrap();
+        assert!(!la.identidade.is_empty());
+        preencher(cx, &c);
+        let nova = a_empresa(&c, &a.emitente.cnpj, "pasta-nova");
+        std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+        if !da_propria {
+            la.tomador_nome = "De outra nota".into();
+            la.identidade = "outra-nota".into();
+        }
+        servicos.gravar_rascunho(&nova, &la).unwrap();
+        clicar(cx, &c, "emitir");
+        clicar(cx, &c, "confirmar-emissao");
+        esperar(cx, &c, "autorizada", |n| {
+            matches!(n.fase, Fase::Concluida(_)) && !n.rascunho_por_gravar()
+        });
+        configurar(cx, &c, &nova);
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova.update(cx, |n, cx| n.nova_nota(window, cx));
+        })
+        .unwrap();
+        for _ in 0..20 {
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let nome = cx.update(|cx| c.nova.read(cx).dados.tomador_nome.clone());
+        assert_eq!(nome, if da_propria { "" } else { "De outra nota" });
+        assert_eq!(servicos.ler_rascunho(&nova).is_none(), da_propria);
+    }
+}
+
+/// O rascunho da pasta nova nao se le agora: a nota sai, e a tela nao diz que ele ja' nao esta' la'.
+#[test]
+fn o_rascunho_que_nao_se_le_nao_conta_como_apagado() {
+    use crate::telas::rascunho::Alvo;
+    let pasta = PastaTemporaria::nova("alvo-do-rascunho");
+    let mut config = Config::default();
+    config.notas.pasta = pasta.caminho().to_string_lossy().into_owned();
+    std::fs::write(pasta.caminho().join("r.json"), "{preso").unwrap();
+    let alvo = Alvo {
+        minha: "minha".into(),
+        so_se_faltar: true,
+    };
+    let apaga = || panic!("apagou o que nao se viu");
+    assert!(!alvo.tirar(&config, "r.json", || None, apaga));
+    assert!(alvo.tirar(&config, "r.json", || Some("outra".into()), apaga));
+    assert!(alvo.tirar(&config, "r.json", || Some("minha".into()), || true));
+    assert!(!alvo.gravar(&config, "r.json", || None, || true));
+    assert!(!alvo.gravar(&config, "r.json", || Some(String::new()), || true));
+    assert!(alvo.gravar(&config, "r.json", || Some("minha".into()), || true));
+    assert!(alvo.gravar(&config, "nao-ha.json", || None, || true));
+}
+
+/// Esvaziar a nota na pasta nova tira so' o rascunho dela: o de outra fica, e a copia desta nao volta.
+#[gpui_kit::test]
+fn esvaziar_na_pasta_nova_tira_so_o_desta_nota(cx: &mut TestAppContext) {
+    for da_propria in [false, true] {
+        let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+        let (servicos, a) = nota_gravada(cx, &c);
+        let nova = a_empresa(&c, &a.emitente.cnpj, "pasta-nova");
+        std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+        let mut la = servicos.ler_rascunho(&a).unwrap();
+        if !da_propria {
+            la.identidade = "outra-nota".into();
+        }
+        servicos.gravar_rascunho(&nova, &la).unwrap();
+        configurar(cx, &c, &nova);
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova.update(cx, |n, cx| {
+                let vazia = crate::modelo::nota::DadosNota {
+                    identidade: n.dados.identidade.clone(),
+                    ..n.ctx.nota_nova()
+                };
+                n.aplicar_dados(vazia, window, cx);
+                n.mudou(cx);
+            });
+        })
+        .unwrap();
+        assert!(fecha(cx, &c));
+        assert_eq!(servicos.ler_rascunho(&nova).is_none(), da_propria);
+    }
 }

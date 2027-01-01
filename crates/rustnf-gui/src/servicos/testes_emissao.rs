@@ -316,7 +316,8 @@ fn recusa_da_biblioteca_nao_envia_nada() {
 fn rascunho_ida_e_volta_na_pasta_de_notas_sem_confundir_a_lista() {
     let e = ensaio(&[Desfecho::Autorizada]);
     assert_eq!(e.servicos.ler_rascunho(&e.config), None);
-    let dados = nota_do_caso();
+    let mut dados = nota_do_caso();
+    dados.identificar();
     e.servicos.gravar_rascunho(&e.config, &dados).unwrap();
     assert_eq!(e.servicos.ler_rascunho(&e.config), Some(dados));
     // a pasta de notas continua legivel e o rascunho nao entra na lista
@@ -332,10 +333,10 @@ fn rascunho_ida_e_volta_na_pasta_de_notas_sem_confundir_a_lista() {
     e.servicos
         .gravar_rascunho(&e.config, &nota_do_caso())
         .unwrap();
-    e.servicos.apagar_rascunho(&e.config);
+    e.servicos.apagar_rascunho(&e.config).unwrap();
     assert!(!arquivo.exists());
     // apagar o que nao existe nao e' erro
-    e.servicos.apagar_rascunho(&e.config);
+    e.servicos.apagar_rascunho(&e.config).unwrap();
     // sem pasta configurada nao ha rascunho
     let mut sem = e.config.clone();
     sem.notas.pasta.clear();
@@ -415,4 +416,42 @@ fn o_rascunho_da_unidade_fora_do_ar_conta_como_havendo() {
     let livre = ('D'..='Z').find(|l| !std::path::Path::new(&format!("{l}:\\")).exists());
     c.notas.pasta = format!("{}:\\notas", livre.expect("uma letra livre"));
     assert!(crate::servicos::ha_arquivo(&c, "x.json"));
+}
+
+/// Outro programa (antivirus, backup) segura o arquivo sem deixar apagar: o rascunho de uma nota que ja' saiu nao volta.
+#[cfg(windows)]
+#[test]
+fn o_rascunho_preso_por_outro_programa_nao_volta() {
+    use crate::modelo::{nfce_rascunho, nfe_rascunho, rascunho};
+    use std::os::windows::fs::OpenOptionsExt as _;
+    let e = ensaio(&[Desfecho::Autorizada]);
+    let (s, c) = (&e.servicos, &e.config);
+    let segurar = |nome: &str| {
+        // le e deixa ler e gravar, mas nao apagar
+        std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1 | 2)
+            .open(std::path::Path::new(&c.notas.pasta).join(nome))
+            .unwrap()
+    };
+    s.gravar_rascunho(c, &nota_do_caso()).unwrap();
+    let preso = segurar(rascunho::ARQUIVO);
+    let _ = s.apagar_rascunho(c);
+    assert!(s.ler_rascunho(c).is_none());
+    drop(preso);
+    let r = nfe_rascunho::Rascunho {
+        dados: Default::default(),
+        passo: crate::modelo::nfe_nova::PassoNfe::ParaQuem,
+        enviada: false,
+    };
+    s.gravar_rascunho_nfe(c, &r).unwrap();
+    let preso = segurar(nfe_rascunho::ARQUIVO);
+    let _ = s.apagar_rascunho_nfe(c);
+    assert!(s.ler_rascunho_nfe(c).is_none());
+    drop(preso);
+    s.gravar_rascunho_caixa(c, &Default::default()).unwrap();
+    let preso = segurar(nfce_rascunho::ARQUIVO);
+    let _ = s.apagar_rascunho_caixa(c);
+    assert!(s.ler_rascunho_caixa(c).is_none());
+    drop(preso);
 }

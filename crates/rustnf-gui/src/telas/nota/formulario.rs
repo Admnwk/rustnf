@@ -1198,6 +1198,11 @@ impl Render for NovaNota {
                 this.aplicar_a_config_que_espera(window, cx);
             });
         }
+        if std::mem::take(&mut self.nao_saiu_da_pasta) {
+            cx.defer_in(window, |_, window, cx| {
+                crate::telas::troca_presa::avisar_que_nao_saiu(window, cx)
+            });
+        }
         if let Fase::Concluida(c) = self.fase.clone() {
             return self.tela_de_resultado(c, cx);
         }

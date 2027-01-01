@@ -1323,7 +1323,7 @@ fn a_nota_anterior_vira_o_assistente_preenchido(cx: &mut TestAppContext) {
             n.dados.documento.clone(),
             n.dados.itens.clone(),
             n.passo,
-            n.aviso_do_modelo.clone(),
+            n.dados.avisos_do_modelo.clone(),
         )
     });
     assert_eq!(tela, Tela::NovaNota);

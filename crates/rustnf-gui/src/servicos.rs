@@ -479,7 +479,6 @@ pub(crate) fn tem_empresa(c: &Config) -> bool {
 }
 
 /// Ha' alguma coisa em `nome`, na pasta de notas, mesmo que agora nao se leia (preso por outro programa, rede que piscou)?
-#[cfg(windows)]
 pub(crate) fn ha_arquivo(c: &Config, nome: &str) -> bool {
     let pasta = c.notas.pasta.trim();
     if pasta.is_empty() {
@@ -492,6 +491,34 @@ pub(crate) fn ha_arquivo(c: &Config, nome: &str) -> bool {
         Err(_) => (Path::new(pasta).ancestors().last())
             .is_some_and(|raiz| !raiz.as_os_str().is_empty() && !raiz.exists()),
     }
+}
+
+/// A pasta ja' tem um rascunho em `nome`? Na duvida (preso por outro programa, rede que piscou), sim: nada se grava por cima do que
+/// nao se viu.
+#[cfg(windows)]
+pub(crate) fn ja_tem_rascunho(c: &Config, nome: &str) -> bool {
+    match std::fs::metadata(Path::new(c.notas.pasta.trim()).join(nome)) {
+        Ok(m) => m.is_dir() || m.len() > 0,
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+    }
+}
+
+/// Apaga o rascunho `nome` da pasta de notas. Preso por outro programa, ele fica vazio: assim nao volta como rascunho de uma nota que
+/// ja' saiu. Nao e' erro se ele nao existe.
+///
+/// # Errors
+///
+/// [`ErroTela::Pasta`]: o rascunho continua la', e volta quando a tela reabrir.
+pub(crate) fn apagar_o_arquivo_do_rascunho(c: &Config, nome: &str) -> Result<(), ErroTela> {
+    let pasta = c.notas.pasta.trim();
+    if pasta.is_empty() {
+        return Ok(());
+    }
+    let arquivo = Path::new(pasta).join(nome);
+    if std::fs::remove_file(&arquivo).is_ok() || !ha_arquivo(c, nome) {
+        return Ok(());
+    }
+    std::fs::write(&arquivo, b"").map_err(|_| ErroTela::Pasta)
 }
 
 /// O que um envio em andamento nao pode trocar no meio: quem emite e o ambiente da NFS-e, da NF-e e da NFC-e. A pasta sozinha nao
@@ -919,16 +946,12 @@ impl Servicos {
     }
 
     /// Apaga o rascunho (nao e' erro se ele nao existe).
-    pub fn apagar_rascunho(&self, config: &Config) {
-        let pasta = config.notas.pasta.trim();
-        if !pasta.is_empty() {
-            let arquivo = Path::new(pasta).join(rascunho::ARQUIVO);
-            if std::fs::remove_file(&arquivo).is_err() && arquivo.exists() {
-                // preso por outro programa: vazio, ele nao volta como rascunho de uma nota que ja' saiu
-                // CALADO-OK: se nem isso grava, a confirmacao da emissao avisa que ha' nota igual
-                let _ = std::fs::write(&arquivo, b"");
-            }
-        }
+    ///
+    /// # Errors
+    ///
+    /// [`ErroTela::Pasta`]: o rascunho continua na pasta.
+    pub fn apagar_rascunho(&self, config: &Config) -> Result<(), ErroTela> {
+        apagar_o_arquivo_do_rascunho(config, rascunho::ARQUIVO)
     }
 
     /// Abre o certificado e reune o que o teste de conexao precisa.

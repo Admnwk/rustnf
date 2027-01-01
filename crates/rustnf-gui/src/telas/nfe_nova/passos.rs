@@ -258,7 +258,7 @@ impl NovaNfe {
                     .into_any_element(),
             );
         }
-        if !self.aviso_do_modelo.is_empty() {
+        if !self.dados.avisos_do_modelo.is_empty() {
             let de_onde = if self.dados.corrige.is_some() {
                 ""
             } else {
@@ -267,10 +267,11 @@ impl NovaNfe {
             avisos.push(
                 faixa(
                     Gravidade::Aviso,
-                    format!("{de_onde}{}", self.aviso_do_modelo.join(" ")),
+                    format!("{de_onde}{}", self.dados.avisos_do_modelo.join(" ")),
                     cx,
                 )
                 .id("nfe-aviso-do-modelo")
+                .test_support()
                 .into_any_element(),
             );
         }
@@ -745,6 +746,9 @@ impl NovaNfe {
                             .child(match self.rascunho {
                                 EstadoDoRascunho::Nenhum => "",
                                 EstadoDoRascunho::Alterado => "Guardando o rascunho...",
+                                EstadoDoRascunho::Falhou if self.pasta_ocupada() => {
+                                    crate::telas::rascunho::PASTA_OCUPADA
+                                }
                                 EstadoDoRascunho::Falhou => {
                                     "O rascunho NÃO está sendo guardado: a pasta de notas não grava. Confira a pasta e o espaço em disco antes de fechar."
                                 }
@@ -777,6 +781,11 @@ impl Render for NovaNfe {
         {
             cx.defer_in(window, |this, window, cx| {
                 this.trocar_com_a_resposta_na_tela(window, cx);
+            });
+        }
+        if std::mem::take(&mut self.nao_saiu_da_pasta) {
+            cx.defer_in(window, |_, window, cx| {
+                crate::telas::troca_presa::avisar_que_nao_saiu(window, cx)
             });
         }
         if std::mem::take(&mut self.cadastro_relido) {

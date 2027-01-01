@@ -438,6 +438,9 @@ pub struct DadosNfe {
     /// A nota recusada que se corrige; `None` = venda nova.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub corrige: Option<CorrecaoNfe>,
+    /// O assistente veio de uma nota anterior: o que nao deu para ler dela. Mora aqui para ir ao rascunho: reaberta a janela, o
+    /// aviso continua.
+    pub avisos_do_modelo: Vec<String>,
 }
 
 impl Default for DadosNfe {
@@ -474,6 +477,7 @@ impl Default for DadosNfe {
             especie: String::new(),
             peso_bruto: String::new(),
             corrige: None,
+            avisos_do_modelo: Vec::new(),
         }
     }
 }
@@ -753,10 +757,11 @@ impl DadosNfe {
     /// Nada foi preenchido (o rascunho nao precisa existir).
     #[must_use]
     pub fn vazio(&self) -> bool {
-        // a identidade sozinha nao e' preenchimento
+        // a identidade e os avisos do modelo, sozinhos, nao sao preenchimento
         *self
             == Self {
                 venda: self.venda.clone(),
+                avisos_do_modelo: self.avisos_do_modelo.clone(),
                 ..Self::default()
             }
     }

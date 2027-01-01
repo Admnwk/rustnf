@@ -49,7 +49,7 @@ impl TelaCaixa {
         // o cupom reaberto e' a mesma venda, e o novo envio e' recusado nomeando a nota que ja saiu
         let venda = self.cupom.venda().to_string();
         let corrige = self.cupom.corrige.as_ref().map(|c| c.chave.clone());
-        if !self.gravar_rascunho_agora() {
+        if !self.gravar_antes_do_envio() {
             self.erro = Some(SEM_RASCUNHO.into());
             cx.notify();
             return;
@@ -179,7 +179,7 @@ impl TelaCaixa {
             }
         }
         if (self.cadastro).seguir(&mut self.cupom.itens, &self.contexto)
-            && !self.gravar_rascunho_agora()
+            && !self.gravar_antes_do_envio()
         {
             return Err(SEM_RASCUNHO.into());
         }

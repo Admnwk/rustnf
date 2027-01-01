@@ -349,7 +349,7 @@ impl NovaNota {
                     .into_any_element(),
             );
         }
-        if self.do_modelo {
+        if self.dados.do_modelo {
             avisos.push(
                 faixa(
                     Gravidade::Neutro,
@@ -357,6 +357,7 @@ impl NovaNota {
                     cx,
                 )
                 .id("veio-do-modelo")
+                .test_support()
                 .into_any_element(),
             );
         }
