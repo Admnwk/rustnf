@@ -89,9 +89,7 @@ impl Ultimo {
 
     fn e(&self, bytes: &[u8]) -> bool {
         let vistos = self.vistos();
-        [&vistos.gravado, &vistos.descartado]
-            .into_iter()
-            .any(|v| v.as_deref() == Some(bytes))
+        vistos.gravado.as_deref() == Some(bytes) || vistos.descartado.as_deref() == Some(bytes)
     }
 
     fn vistos(&self) -> MutexGuard<'_, Vistos> {
@@ -235,6 +233,15 @@ pub(super) fn aviso_da_pasta_ocupada<T: 'static>(
 pub(super) fn avisar_que_nao_abriu(window: &mut Window, cx: &mut App) {
     window.push_notification(
         Notification::warning("Não foi possível ler o rascunho que está na pasta de notas. O que está na tela continua como estava.")
+            .title("O rascunho da pasta não abriu"),
+        cx,
+    );
+}
+
+/// "Abrir o da pasta" com a tela mudada enquanto ele era lido: o que esta' na tela fica.
+pub(super) fn avisar_que_a_tela_mudou(window: &mut Window, cx: &mut App) {
+    window.push_notification(
+        Notification::warning("O que está na tela mudou enquanto o rascunho da pasta de notas era lido, e ficou como está. Para trocar pelo da pasta, clique de novo em \"Abrir o da pasta\".")
             .title("O rascunho da pasta não abriu"),
         cx,
     );

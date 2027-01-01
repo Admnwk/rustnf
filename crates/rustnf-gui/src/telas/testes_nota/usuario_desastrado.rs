@@ -1217,6 +1217,34 @@ fn a_gravacao_que_demorou_nao_parece_de_outra_janela(cx: &mut TestAppContext) {
     assert_eq!(nome.as_deref(), Some("Maria da Silva"));
 }
 
+/// "Abrir o da pasta" com a pasta lenta, e a pessoa seguiu mexendo: o que ela fez depois do clique fica. Sem mexer, abre.
+#[gpui_kit::test]
+fn abrir_o_da_pasta_nao_leva_o_que_se_fez_depois_do_clique(cx: &mut TestAppContext) {
+    for mexeu in [true, false] {
+        let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+        let (servicos, a) = nota_gravada(cx, &c);
+        let mut la = servicos.ler_rascunho(&a).unwrap();
+        la.tomador_nome = "Da pasta".into();
+        servicos.gravar_rascunho(&a, &la).unwrap();
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova.update(cx, |n, cx| {
+                n.abrir_o_da_pasta(window, cx);
+                if mexeu {
+                    n.dados.tomador_nome = "Digitado depois".into();
+                    n.mudou(cx);
+                }
+            });
+        })
+        .unwrap();
+        for _ in 0..15 {
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let nome = cx.update(|cx| c.nova.read(cx).dados.tomador_nome.clone());
+        assert_eq!(nome, if mexeu { "Digitado depois" } else { "Da pasta" });
+    }
+}
+
 /// Descartar a nota da tela, no botao ou apagando os campos, nao apaga a versao dela que outra janela gravou: a tela a abre.
 #[gpui_kit::test]
 fn descartar_nao_apaga_a_versao_que_nao_se_viu(cx: &mut TestAppContext) {

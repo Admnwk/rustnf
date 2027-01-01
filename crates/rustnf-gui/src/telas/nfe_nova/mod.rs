@@ -565,6 +565,7 @@ impl NovaNfe {
     pub(super) fn carregar(&mut self, no_lugar: bool, window: &mut Window, cx: &mut Context<Self>) {
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
+        let versao = self.versao;
         cx.spawn_in(window, async move |this, cx| {
             let (s2, c2) = (Arc::clone(&servicos), config.clone());
             let (lido, rasc) = cx
@@ -578,6 +579,10 @@ impl NovaNfe {
                 this.cadastro = lido.cadastro;
                 this.aviso_cadastro = lido.aviso;
                 this.leitura_ruim = !lido.lida;
+                if no_lugar && this.versao != versao {
+                    cx.notify();
+                    return crate::telas::rascunho::avisar_que_a_tela_mudou(window, cx);
+                }
                 if no_lugar {
                     match rasc.filter(|_| matches!(this.fase, Fase::Editando)) {
                         Some(r) => {

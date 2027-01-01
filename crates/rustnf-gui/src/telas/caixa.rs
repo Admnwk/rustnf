@@ -509,6 +509,7 @@ impl TelaCaixa {
     pub(super) fn carregar(&mut self, no_lugar: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.carregado = true;
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
+        let versao = self.versao;
         cx.spawn_in(window, async move |this, cx| {
             let (s, c) = (Arc::clone(&servicos), config.clone());
             let lido = cx
@@ -538,9 +539,10 @@ impl TelaCaixa {
                     this.pendentes_lidos = true;
                 }
                 // a venda que acabou de sair pode ainda estar na pasta nova: nao volta
+                let mudou = no_lugar && this.versao != versao;
                 let volta = |r: &Cupom| {
                     if no_lugar {
-                        return this.vendendo();
+                        return this.vendendo() && !mudou;
                     }
                     let lido = Dela {
                         identidade: r.venda.clone(),
@@ -549,7 +551,9 @@ impl TelaCaixa {
                     this.cupom.vazio() && this.alvo().volta(&lido)
                 };
                 let volta = rascunho.filter(volta);
-                if no_lugar && volta.is_none() {
+                if mudou {
+                    rascunho::avisar_que_a_tela_mudou(window, cx);
+                } else if no_lugar && volta.is_none() {
                     rascunho::avisar_que_nao_abriu(window, cx);
                 }
                 if let Some(r) = volta {

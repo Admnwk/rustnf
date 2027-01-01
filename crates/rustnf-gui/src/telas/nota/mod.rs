@@ -693,6 +693,7 @@ impl NovaNota {
     ) {
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
+        let versao = self.versao;
         cx.spawn_in(window, async move |this, cx| {
             let (lido, config) = cx
                 .background_spawn(async move { (servicos.ler_rascunho(&config), config) })
@@ -701,6 +702,9 @@ impl NovaNota {
                 // a empresa mudou de novo enquanto se lia: este rascunho e' de outra
                 if crate::servicos::outra_pasta(&this.config, &config) {
                     return;
+                }
+                if no_lugar && this.versao != versao {
+                    return rascunho::avisar_que_a_tela_mudou(window, cx);
                 }
                 if no_lugar {
                     match lido.filter(|_| matches!(this.fase, Fase::Editando)) {

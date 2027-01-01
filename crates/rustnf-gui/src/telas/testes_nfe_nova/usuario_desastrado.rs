@@ -847,6 +847,34 @@ fn limpar_com_a_pasta_ocupada_abre_a_outra_venda(cx: &mut TestAppContext) {
     }
 }
 
+/// "Abrir o da pasta" com a pasta lenta, e a pessoa seguiu mexendo: o que ela fez depois do clique fica. Sem mexer, abre.
+#[gpui_kit::test]
+fn abrir_o_da_pasta_nao_leva_o_que_se_fez_depois_do_clique(cx: &mut TestAppContext) {
+    for mexeu in [true, false] {
+        let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+        venda_gravada(cx, &c);
+        let mut la = c.servicos.ler_rascunho_nfe(&c.config).unwrap();
+        la.dados.nome = "Da pasta".into();
+        c.servicos.gravar_rascunho_nfe(&c.config, &la).unwrap();
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova.update(cx, |n, cx| {
+                n.abrir_o_da_pasta(window, cx);
+                if mexeu {
+                    n.dados.nome = "Digitado depois".into();
+                    n.mudou(cx);
+                }
+            });
+        })
+        .unwrap();
+        for _ in 0..15 {
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let nome = cx.update(|cx| c.nova.read(cx).dados.nome.clone());
+        assert_eq!(nome, if mexeu { "Digitado depois" } else { "Da pasta" });
+    }
+}
+
 /// A gravacao passou do prazo e terminou depois: a seguinte nao toma o rascunho da propria tela pelo de outra janela.
 #[gpui_kit::test]
 fn a_gravacao_que_demorou_nao_parece_de_outra_janela(cx: &mut TestAppContext) {

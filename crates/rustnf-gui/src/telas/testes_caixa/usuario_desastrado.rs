@@ -684,6 +684,35 @@ fn limpar_com_a_pasta_ocupada_abre_o_outro_cupom(cx: &mut TestAppContext) {
     }
 }
 
+/// "Abrir o da pasta" com a pasta lenta, e a pessoa seguiu mexendo: o que ela fez depois do clique fica. Sem mexer, abre.
+#[gpui_kit::test]
+fn abrir_o_da_pasta_nao_leva_o_que_se_fez_depois_do_clique(cx: &mut TestAppContext) {
+    for mexeu in [true, false] {
+        let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+        cupom_gravado(cx, &c);
+        let mut la = c.servicos.ler_rascunho_caixa(&c.config).unwrap();
+        for _ in 0..4 {
+            la.itens.push(la.itens[0].clone());
+        }
+        c.servicos.gravar_rascunho_caixa(&c.config, &la).unwrap();
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.caixa.update(cx, |k, cx| {
+                k.abrir_o_da_pasta(window, cx);
+                if mexeu {
+                    k.mudar_quantidade(0, 1, cx);
+                }
+            });
+        })
+        .unwrap();
+        for _ in 0..15 {
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let itens = cx.update(|cx| c.caixa.read(cx).cupom.itens.len());
+        assert_eq!(itens, if mexeu { 1 } else { 5 });
+    }
+}
+
 /// A gravacao passou do prazo e terminou depois: a seguinte nao toma o cupom do proprio caixa pelo de outra janela.
 #[gpui_kit::test]
 fn a_gravacao_que_demorou_nao_parece_de_outra_janela(cx: &mut TestAppContext) {
