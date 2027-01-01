@@ -444,9 +444,20 @@ async fn com_a_venda_sendo_resolvida_o_aviso_nao_emite() {
     let venda = VendaNoAr::tomar(&c.caminho, "stripe-cs_test_a1")
         .unwrap()
         .unwrap();
-    let (st, v) = avisar(&c, "cs_test_a1").await;
-    assert_eq!(st, StatusCode::SERVICE_UNAVAILABLE, "{v}");
-    assert_eq!((envios(&c), pendencias(&c).len()), (0, 0));
+    let mut sem_itens = sessao("cs_test_a1");
+    sem_itens["line_items"] = Value::Null;
+    // nem a venda com dado faltando, nem o Stripe fora do ar, poem na lista a venda que outro esta' resolvendo
+    for resposta in [
+        Ok(sem_itens),
+        Err(ErroApi::Indisponivel),
+        Err(ErroApi::Formato),
+        Ok(sessao("cs_test_a1")),
+    ] {
+        c.stripe.com("cs_test_a1", resposta);
+        let (st, v) = avisar(&c, "cs_test_a1").await;
+        assert_eq!(st, StatusCode::SERVICE_UNAVAILABLE, "{v}");
+        assert_eq!((envios(&c), pendencias(&c).len()), (0, 0));
+    }
     drop(venda);
     let (st, v) = avisar(&c, "cs_test_a1").await;
     assert_eq!(st, StatusCode::OK, "{v}");
