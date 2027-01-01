@@ -33,8 +33,11 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 * **Motor:** o mesmo código Rust na biblioteca, na linha de comando, na API HTTP, no MCP, no programa para Windows e
   no app; só as telas mudam.
 
-## Novidades da 0.62, da 0.61, da 0.60, da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
+## Novidades da 0.63, da 0.62, da 0.61, da 0.60, da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.63.0: valor digitado com ponto vale o que está escrito.** "12.50" virava R$ 1.250,00 em vários campos, e a quantidade "1.500" virava 1,5. Se você digita com
+  ponto, confira as notas que já emitiu. A versão também conserta a troca de empresa com a tela aberta, o clique repetido, a nota repetida e o que se perdia ao fechar
+  a janela. Pela API, outra chave de idempotência agora é outra venda.
 * **0.62.3: a pasta de notas em rede, pendrive ou HD externo que some por um instante não é mais lida como pasta nova.** Antes a lista de NF-e e NFC-e podia
   encolher, e a mesma venda podia sair em duas notas. Agora o programa confere se a pasta responde e, se não, para com aviso.
 * **0.62.2: a empresa sem inscrição estadual do Rio Grande do Sul emite pela SEFAZ-RS.** A SVRS recusava a nota dela. A nota emitida antes de a empresa tirar a
