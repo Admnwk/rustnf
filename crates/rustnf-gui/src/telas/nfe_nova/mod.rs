@@ -956,6 +956,7 @@ impl NovaNfe {
     ) {
         let sair = (self.do_cliente.as_ref())
             .map(|p| p.a_largar(documento, |c| c.texto(&self.dados)))
+            // CALADO-OK: nada veio preenchido de outro cliente, e a tela fica como a pessoa deixou
             .unwrap_or_default();
         // as respostas saem mesmo que o nome e o endereco tenham sido digitados: elas vieram com o outro documento
         let respostas = (self.respostas_do_cliente.as_ref())

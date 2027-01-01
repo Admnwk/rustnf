@@ -375,6 +375,7 @@ fn como_entrega(d: &DadosNfe, p: &mut Vec<PendenciaNfe>) {
                 como_escrever_a_quantidade(peso),
             ));
         }
+        // CALADO-OK: o que nao e' numero conta como faltando, e a pendencia pede a quantidade
         let sem_volumes = d.volumes.trim().parse::<u64>().unwrap_or(0) == 0;
         let tem_dados = kg.is_some_and(|k| k > 0) || !d.especie.trim().is_empty();
         if sem_volumes && tem_dados {

@@ -987,7 +987,7 @@ fn o_aviso_de_transmitir_sai_quando_a_nota_acaba_de_outro_jeito(cx: &mut TestApp
         cx.update(|cx| {
             let k = c.caixa.read(cx);
             assert!(matches!(k.desfecho, Some(DesfechoCaixa::Offline { .. })));
-            let erro = k.erro.clone().unwrap_or_default();
+            let erro = k.erro.as_deref().expect("a tela diz que nao leu");
             assert!(erro.contains("Não deu para ver"), "{erro}");
         });
         std::fs::write(&lista, boa).unwrap();
