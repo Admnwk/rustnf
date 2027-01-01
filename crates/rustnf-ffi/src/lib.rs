@@ -1384,8 +1384,11 @@ fn esquecer_a_que_nao_saiu(
         Value::String(n) => n.trim().parse().ok(),
         n => n.as_u64(),
     };
+    let sem_zeros = |serie: &str| serie.trim().trim_start_matches('0').to_string();
+    let serie = congelado["serie"].as_str().map(sem_zeros);
     for s in notas.sem_resposta()? {
-        if Some(s.numero) == numero && s.ambiente == ambiente && s.primeira_em == s.enviada_em {
+        let a_mesma = Some(s.numero) == numero && Some(sem_zeros(&s.serie)) == serie;
+        if a_mesma && s.ambiente == ambiente && s.primeira_em == s.enviada_em {
             notas.esquecer_sem_resposta(&s, None)?;
         }
     }
@@ -4072,6 +4075,23 @@ mod testes {
             motor.notas(&config).unwrap().sem_resposta().unwrap().len(),
             1
         );
+    }
+
+    /// O mesmo numero em outra serie e' outra nota: a falha de uma nao tira da conferencia a que pode ter saido.
+    #[test]
+    fn sem_internet_nao_esquece_a_de_outra_serie() {
+        let (_p, motor, mut config) = com_empresa("sem-internet-serie");
+        let gravador = Gravador::novo(&[
+            (Status::Pendente, 0, "tempo esgotado"),
+            (Status::Pendente, 0, CONEXAO_NAO_ABRIU),
+        ]);
+        assert!(motor.emitir_com(&gravador, &config, &servico()).is_err());
+        motor.desistir_pendente().unwrap();
+        let antes = motor.notas(&config).unwrap().sem_resposta().unwrap();
+        assert_eq!(antes.len(), 1);
+        config.emitente.serie = "2".into();
+        assert!(motor.emitir_com(&gravador, &config, &servico()).is_err());
+        assert_eq!(motor.notas(&config).unwrap().sem_resposta().unwrap(), antes);
     }
 
     /// A lista da empresa de antes que nao se le so' agora: a troca nao acontece, em vez de juntar as duas para sempre.
