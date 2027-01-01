@@ -522,15 +522,22 @@ async fn confirmar_reservado<M: Motor>(
                     }
                 }
             }
-            Some(e) => {
-                let a = z.falhar(id, &e.mensagem())?;
-                Ok((a, saida))
-            }
+            Some(e) => match z.falhar(id, &e.mensagem()) {
+                Ok(a) => Ok((a, saida)),
+                // a resposta do orgao e' o que a pessoa precisa saber: o erro da pasta sozinho a esconderia
+                Err(f) => {
+                    saida.corpo["pedido_nao_fechado"] = json!(format!(
+                        "o pedido {id} ficou em execucao sem registro da falha ({})",
+                        f.mensagem()
+                    ));
+                    Ok((a, saida))
+                }
+            },
         },
-        Err(e) => {
-            z.falhar(id, &e.mensagem())?;
-            Err(e)
-        }
+        Err(e) => Err(match z.falhar(id, &e.mensagem()) {
+            Ok(_) => e,
+            Err(f) => pedido_preso(e, id, &f),
+        }),
     }
 }
 

@@ -145,6 +145,14 @@ impl Cursor {
             .filter(|e| distribuicao || e.motivo == MotivoEspera::ConsumoIndevido)
     }
 
+    /// A espera gravada, para mostrar: a que passou continua dita, e a que a busca nao respeita (mais de duas horas adiante,
+    /// gravada com o relogio adiantado) nao se mostra.
+    #[must_use]
+    pub fn espera_a_mostrar(&self, agora: DateTime<Utc>) -> Option<Espera> {
+        self.espera
+            .filter(|e| e.ate <= agora || self.espera_para(true, agora).is_some())
+    }
+
     /// Ha NSU a buscar por `consNSU`.
     #[must_use]
     pub fn tem_lacunas(&self) -> bool {

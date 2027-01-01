@@ -329,3 +329,16 @@ fn a_nota_sem_resposta_diz_o_ambiente_so_quando_sabe() {
         .collect();
     assert_eq!(ditos, [&json!("producao"), &json!("teste"), &Value::Null]);
 }
+
+/// A faixa inutilizada nao tem chave: `depois_de` nela dizia "esta nota nao esta (mais) nesta lista".
+#[test]
+fn a_pagina_das_faixas_manda_usar_pular() {
+    let p = PastaTemporaria::nova("emitidas-faixas-depois-de");
+    for modelo in ["nfe", "nfce"] {
+        let p_de = pedido(json!({"modelo": modelo, "situacao": "inutilizada", "depois_de": "x"}));
+        let e = listar(p.caminho(), &p_de).unwrap_err();
+        assert!(e.mensagem().contains("use pular"), "{e:?}");
+        let p_pular = pedido(json!({"modelo": modelo, "situacao": "inutilizada", "pular": 1}));
+        assert!(listar(p.caminho(), &p_pular).is_ok());
+    }
+}

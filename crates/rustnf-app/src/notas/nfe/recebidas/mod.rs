@@ -27,6 +27,7 @@ mod registro;
 #[cfg(test)]
 mod testes;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use rustnf::nfe::sefaz::dfe::{Conteudo, Cursor, Doc};
@@ -37,7 +38,7 @@ pub use registro::{Recebida, SituacaoRecebida};
 use super::{chave_estrita, gravar_json, EventoGuardado};
 use crate::atomico;
 use crate::notas::trava::{BuscaExclusiva, Trava};
-use crate::notas::{ler_json, ErroNotas};
+use crate::notas::{ler_versionado, ErroNotas, VERSAO};
 
 const INDICE: &str = "indice.json";
 const OUTROS: &str = "outros";
@@ -49,6 +50,22 @@ struct Indice {
     recebidas: Vec<Recebida>,
     /// NSU cujo documento nao abriu ou nao foi lido: o cursor ja passou por eles, e `sincronizar` os pede de novo.
     ilegiveis: Vec<String>,
+    /// Quantas vezes o Ambiente Nacional respondeu que nao tem mais o NSU ilegivel.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    nao_localizados: BTreeMap<String, u32>,
+}
+
+/// Depois de quantas respostas "nao localizado" o NSU ilegivel deixa de ser pedido: cada pedido conta no limite de consultas
+/// do CNPJ.
+const DESISTE_DEPOIS_DE: u32 = 3;
+
+/// Os NSU cujo documento chegou e nao abriu.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ParaReler {
+    /// Os que se pedem de novo, na ordem da vez: os que o Ambiente Nacional ja disse nao ter vao para o fim.
+    pub a_reler: Vec<String>,
+    /// Os que ele nao tem mais e nao se pedem: o que chegou deles esta em `outros/`.
+    pub sem_volta: Vec<String>,
 }
 
 /// A pasta dos documentos recebidos.
@@ -103,7 +120,7 @@ impl NotasRecebidas {
     }
 
     fn indice(&self) -> Result<Indice, ErroNotas> {
-        ler_json(&self.pasta.join(INDICE))
+        ler_versionado(&self.pasta.join(INDICE), VERSAO)
     }
 
     fn gravar_indice(&self, mut indice: Indice) -> Result<(), ErroNotas> {
@@ -175,13 +192,33 @@ impl NotasRecebidas {
             .ok_or(ErroNotas::NaoEncontrada)
     }
 
-    /// Os NSU cujo documento nao abriu ou nao foi lido, para pedir de novo.
+    /// Os NSU cujo documento nao abriu ou nao foi lido: os que se pedem de novo, e os que nao adianta mais pedir.
     ///
     /// # Errors
     ///
     /// [`ErroNotas::Corrompido`] ou [`ErroNotas::Leitura`].
-    pub fn ilegiveis(&self) -> Result<Vec<String>, ErroNotas> {
-        Ok(self.indice()?.ilegiveis)
+    pub fn para_reler(&self) -> Result<ParaReler, ErroNotas> {
+        let indice = self.indice()?;
+        // CALADO-OK: sem conta anotada, o Ambiente Nacional nunca disse que nao o tem, e ele se pede de novo
+        let vezes = |n: &String| indice.nao_localizados.get(n).copied().unwrap_or(0);
+        let (sem_volta, mut a_reler): (Vec<String>, Vec<String>) = (indice.ilegiveis.iter())
+            .cloned()
+            .partition(|n| vezes(n) >= DESISTE_DEPOIS_DE);
+        a_reler.sort_by(|a, b| (vezes(a), a).cmp(&(vezes(b), b)));
+        Ok(ParaReler { a_reler, sem_volta })
+    }
+
+    /// O Ambiente Nacional respondeu que nao tem o NSU ilegivel: ele perde a vez e, na terceira resposta, nao se pede mais.
+    ///
+    /// # Errors
+    ///
+    /// Os de leitura e gravacao do indice.
+    pub(crate) fn anotar_nao_localizado(&self, nsu: &str) -> Result<(), ErroNotas> {
+        let _trava = Trava::obter(&self.pasta)?;
+        let mut indice = self.indice()?;
+        let vezes = indice.nao_localizados.entry(nsu.to_string()).or_insert(0);
+        *vezes = vezes.saturating_add(1);
+        self.gravar_indice(indice)
     }
 
     /// O XML que ha da nota: a NF-e completa se ja veio, senao o resumo.
@@ -323,6 +360,7 @@ impl NotasRecebidas {
         };
         if !d.e_ilegivel() {
             indice.ilegiveis.retain(|n| *n != nsu);
+            indice.nao_localizados.remove(&nsu);
         }
         // sem chave de NF-e valida (outro esquema, ilegivel, chave torta): vai para `outros/`, nunca se perde
         let chave = d.chave();

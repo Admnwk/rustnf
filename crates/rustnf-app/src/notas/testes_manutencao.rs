@@ -6,6 +6,7 @@ use rustnf::nfse::leitura::ler_nfse;
 
 use super::testes::{chave, registro};
 use super::*;
+use crate::disco::falha::{self, Defeito};
 use crate::testes_comuns::PastaTemporaria;
 
 /// Uma nota com outra data, outro tomador e outra situacao.
@@ -442,11 +443,37 @@ fn reindexar_aproveita_tambem_a_substituida_e_a_em_analise_fiscal() {
 #[test]
 fn a_lista_de_outro_mes_na_mesma_pasta_nao_e_trocada() {
     let pasta = PastaTemporaria::nova("nome-livre-da-lista");
-    assert_eq!(nome_livre_da_lista(pasta.caminho()), "notas.csv");
-    std::fs::write(pasta.caminho().join("notas.csv"), "a do mes passado").unwrap();
-    assert_eq!(nome_livre_da_lista(pasta.caminho()), "notas-2.csv");
-    std::fs::write(pasta.caminho().join("notas-2.csv"), "x").unwrap();
-    assert_eq!(nome_livre_da_lista(pasta.caminho()), "notas-3.csv");
+    let notas = Notas::abrir(pasta.caminho().join("notas")).unwrap();
+    guardar_nota(&notas, 42);
+    let lista = notas.listar().unwrap();
+    let destino = pasta.caminho().join("destino");
+    std::fs::create_dir_all(&destino).unwrap();
+    std::fs::write(destino.join("notas.csv"), "a do mes passado").unwrap();
+    for esperado in ["notas-2.csv", "notas-3.csv"] {
+        let (feito, nome) = notas.exportar_sem_trocar_a_lista(&lista, &destino).unwrap();
+        assert_eq!((feito.copiadas, nome.as_str()), (1, esperado));
+        assert!(std::fs::read_to_string(destino.join(nome))
+            .unwrap()
+            .contains(&chave(42)));
+    }
+    // a pasta de rede que nao responde, em qualquer ponto: erro, e nunca o nome de uma lista que esta' la'
+    let mut falhas = 0;
+    for defeito in [Defeito::Sumiu, Defeito::Piscou, Defeito::Preso] {
+        for n in 1..200 {
+            falha::ligar(defeito, n);
+            let feito = notas.exportar_sem_trocar_a_lista(&lista, &destino);
+            if falha::desligar().is_none() {
+                break;
+            }
+            falhas += usize::from(feito.is_err());
+            assert_eq!(
+                std::fs::read_to_string(destino.join("notas.csv")).unwrap(),
+                "a do mes passado",
+                "{defeito:?} na chamada {n}"
+            );
+        }
+    }
+    assert!(falhas > 3, "{falhas}");
 }
 
 #[test]
@@ -473,6 +500,91 @@ fn a_pasta_de_versao_mais_nova_e_recusada() {
     )
     .unwrap();
     assert_eq!(notas.listar().unwrap_err(), ErroNotas::MaisNovo);
+    // com uma situacao que so' a versao nova tem, a lista nao passa por estragada: refeita aqui, perderia o que so' a nova sabe
+    let texto = format!(
+        r#"{{"versao": 99, "notas": [{{"chave": "{}", "situacao": "inventada"}}]}}"#,
+        chave(42)
+    );
+    let indice = p.caminho().join("indice.json");
+    std::fs::write(&indice, &texto).unwrap();
+    assert_eq!(notas.listar().unwrap_err(), ErroNotas::MaisNovo);
+    assert_eq!(notas.reindexar().unwrap_err(), ErroNotas::MaisNovo);
+    assert_eq!(std::fs::read_to_string(&indice).unwrap(), texto);
+}
+
+/// A lista some, ou estraga, com o cancelamento no ar: a prova fica ao lado da nota, e a lista refeita a traz cancelada.
+#[test]
+fn o_cancelamento_com_a_lista_sumida_volta_na_lista_refeita() {
+    for estragada in [false, true] {
+        let p = PastaTemporaria::nova("notas-cancela-sem-lista");
+        let notas = Notas::abrir(p.caminho()).unwrap();
+        for n in [42, 43] {
+            guardar_nota(&notas, n);
+        }
+        let indice = p.caminho().join(INDICE);
+        let esperado = if estragada {
+            std::fs::write(&indice, "{").unwrap();
+            ErroNotas::Corrompido
+        } else {
+            std::fs::remove_file(&indice).unwrap();
+            ErroNotas::IndiceSumiu
+        };
+        let evento = crate::testes_sefin::evento_xml(&chave(42), "101101", 1);
+        let feito = notas.marcar_cancelada_com_evento(&chave(42), &evento);
+        assert_eq!(feito.unwrap_err(), esperado);
+        // a nota que nao esta na pasta nao ganha arquivo
+        let de_fora = crate::testes_sefin::evento_xml(&chave(77), "101101", 1);
+        assert!(notas
+            .marcar_cancelada_com_evento(&chave(77), &de_fora)
+            .is_err());
+        let feito = notas.reindexar().unwrap();
+        assert_eq!((feito.notas, feito.canceladas, feito.ignorados), (2, 1, 0));
+        assert_eq!(
+            notas.registro(&chave(42)).unwrap().situacao,
+            Situacao::Cancelada
+        );
+    }
+}
+
+/// A original que chega depois da substituta (achada por consulta, por exemplo) ja' entra sem valor, tambem na pasta cuja lista e'
+/// de uma versao que nao anotava as substituicoes.
+#[test]
+fn a_original_guardada_depois_da_substituta_nao_vale() {
+    for de_antes in [false, true] {
+        let p = PastaTemporaria::nova("notas-original-depois");
+        let notas = Notas::abrir(p.caminho()).unwrap();
+        guardar_nota(&notas, 41);
+        let subst = format!(
+            "<subst><chSubstda>{}</chSubstda></subst></infDPS>",
+            chave(42)
+        );
+        let xml = xml_de_nota(44).replace("</infDPS>", &subst);
+        notas
+            .guardar(&Registro::da_nfse(&ler_nfse(&xml).unwrap()), &xml)
+            .unwrap();
+        let indice = p.caminho().join(INDICE);
+        if de_antes {
+            let texto = std::fs::read_to_string(&indice).unwrap();
+            let mut v: serde_json::Value = serde_json::from_str(&texto).unwrap();
+            assert!(v.as_object_mut().unwrap().remove("substituidas").is_some());
+            std::fs::write(&indice, v.to_string()).unwrap();
+        }
+        for n in [42, 43] {
+            guardar_nota(&notas, n);
+        }
+        let situacoes = || [41, 42, 43, 44].map(|n| notas.registro(&chave(n)).unwrap().situacao);
+        let esperado = [
+            Situacao::Autorizada,
+            Situacao::Substituida,
+            Situacao::Autorizada,
+            Situacao::Autorizada,
+        ];
+        assert_eq!(situacoes(), esperado, "lista de antes: {de_antes}");
+        notas.reindexar().unwrap();
+        // a lista refeita tambem sabe da substituicao, e guardar de novo nao a desfaz
+        guardar_nota(&notas, 42);
+        assert_eq!(situacoes(), esperado);
+    }
 }
 
 /// A lista sumida nao se refaz sozinha so' com a nota do momento: o numero nao sai, e o XML que ja' voltou se guarda.

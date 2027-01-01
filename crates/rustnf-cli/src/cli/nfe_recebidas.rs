@@ -129,5 +129,11 @@ fn texto_do_cursor(v: &Value) -> String {
     t.push_str(&format!(
         "faixas de NSU a buscar: {faixas}\ndocumentos que nao abriram (serao relidos): {ilegiveis}\n"
     ));
+    let sem_volta = v["ilegiveis_sem_volta"].as_array().map_or(0, Vec::len);
+    if sem_volta > 0 {
+        t.push_str(&format!(
+            "documentos que nao abriram e o Ambiente Nacional nao tem mais: {sem_volta} (o que chegou esta em nfe/recebidas/outros)\n"
+        ));
+    }
     t
 }

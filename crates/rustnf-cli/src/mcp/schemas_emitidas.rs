@@ -32,7 +32,7 @@ pub fn lista() -> Value {
             "busca": texto("So' as que casam com o texto: nome do cliente (sem acento), CPF/CNPJ dele, numero ou chave."),
             "limite": {"type": "integer", "minimum": 1, "maximum": LIMITE_MAXIMO, "description": format!("Quantas notas trazer; padrao {LIMITE_PADRAO}.")},
             "pular": {"type": "integer", "minimum": 0, "description": "Quantas pular do comeco, para a pagina seguinte."},
-            "depois_de": {"type": "string", "description": "No lugar de pular: a chave da ultima nota da pagina anterior. A nota emitida no meio tempo nao repete nenhuma."}
+            "depois_de": {"type": "string", "description": "No lugar de pular: a chave da ultima nota da pagina anterior. A nota emitida no meio tempo nao repete nenhuma. Com situacao inutilizada, use pular: a faixa nao tem chave."}
         },
         "required": ["modelo"],
         "additionalProperties": false

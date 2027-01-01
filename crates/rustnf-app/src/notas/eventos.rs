@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 
 use rustnf::nfse::leitura::ler_evento;
 
+use super::manutencao::subpastas;
 use super::{chave_estrita, ErroNotas, Notas, Registro, Situacao};
 use crate::atomico;
 
@@ -53,7 +54,8 @@ pub(super) fn nome_de_evento(nome: &str) -> Option<(&str, &str, u32)> {
 impl Notas {
     /// Guarda o XML de um evento REGISTRADO (o que a Sefin devolve, com o `infEvento`) ao lado do XML da nota, como
     /// `<chave>-<tipo>-<sequencia>.xml`, e devolve o caminho. O tipo e a sequencia saem do proprio XML; a chave dele tem
-    /// de ser a pedida. Guardar de novo troca o arquivo.
+    /// de ser a pedida. Guardar de novo troca o arquivo. Com a lista sumida ou ilegivel, o evento vai para o lado do XML da nota
+    /// e a falha da lista volta assim mesmo.
     ///
     /// # Errors
     ///
@@ -61,7 +63,12 @@ impl Notas {
     /// [`ErroNotas::Corrompido`] (o XML nao e' o evento registrado desta nota) ou [`ErroNotas::Gravacao`].
     pub fn guardar_evento(&self, chave: &str, xml: &str) -> Result<PathBuf, ErroNotas> {
         let chave = chave_estrita(chave)?;
-        let nota = self.caminho_do_xml_guardado(chave)?;
+        let (nota, sem_a_lista) = match self.caminho_do_xml_guardado(chave) {
+            Ok(nota) => (nota, None),
+            // a lista sumiu com o pedido no ar: a prova fica ao lado da nota, e refazer a lista a acha
+            Err(e) if e.a_lista_nao_abre() => (self.achar_o_xml(chave)?.ok_or(e)?, Some(e)),
+            Err(e) => return Err(e),
+        };
         let evento = ler_evento(xml).map_err(|_| ErroNotas::Corrompido)?;
         let so_alnum =
             |s: &str| -> String { s.chars().filter(char::is_ascii_alphanumeric).collect() };
@@ -76,7 +83,20 @@ impl Notas {
         }
         let destino = nota.with_file_name(nome);
         atomico::gravar(&destino, xml.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
-        Ok(destino)
+        sem_a_lista.map_or(Ok(destino), Err)
+    }
+
+    /// O XML da nota, procurado nas pastas dos meses: sem a lista, ninguem diz em qual ele esta.
+    fn achar_o_xml(&self, chave: &str) -> Result<Option<PathBuf>, ErroNotas> {
+        for ano in subpastas(&self.pasta, 4)? {
+            for mes in subpastas(&ano, 2)? {
+                let xml = mes.join(format!("{chave}.xml"));
+                if crate::disco::ha(&xml).map_err(|_| ErroNotas::Leitura)? {
+                    return Ok(Some(xml));
+                }
+            }
+        }
+        Ok(None)
     }
 
     /// Os eventos guardados de uma nota do indice, por tipo e sequencia. Sem nenhum: lista vazia.
@@ -116,8 +136,14 @@ impl Notas {
         chave: &str,
         xml_evento: &str,
     ) -> Result<bool, ErroNotas> {
-        self.definir_situacao(chave, Situacao::Cancelada)?;
-        Ok(!xml_evento.trim().is_empty() && self.guardar_evento(chave, xml_evento).is_ok())
+        let marcou = self.definir_situacao(chave, Situacao::Cancelada);
+        if matches!(marcou, Err(e) if !e.a_lista_nao_abre()) {
+            return marcou.map(|()| false);
+        }
+        // sem a lista, o evento guardado e' o que deixa a lista refeita saber do cancelamento
+        let guardou =
+            !xml_evento.trim().is_empty() && self.guardar_evento(chave, xml_evento).is_ok();
+        marcou.map(|()| guardou)
     }
 }
 

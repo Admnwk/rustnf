@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use rustnf::nfe::vigencias::Ambiente;
 use serde::{Deserialize, Serialize};
 
-use super::super::{ler_json, trava::Trava, ErroNotas};
+use super::super::{ler_versionado, trava::Trava, ErroNotas};
 use super::{gravar_json, serie_nfe, Indice, NotasNfe, Registro, Situacao, NUMERO_MAXIMO};
 
 const ESTADO: &str = "estado.json";
@@ -215,11 +215,7 @@ impl NotasNfe {
 
     /// O `estado.json` como esta'. O de uma versao mais nova se recusa: regravado aqui, o que esta nao conhece sumiria.
     fn estado_gravado(&self) -> Result<Estado, ErroNotas> {
-        let estado: Estado = ler_json(&self.pasta.join(ESTADO))?;
-        if estado.versao > VERSAO {
-            return Err(ErroNotas::MaisNovo);
-        }
-        Ok(estado)
+        ler_versionado(&self.pasta.join(ESTADO), VERSAO)
     }
 
     pub(super) fn gravar_estado(&self, mut estado: Estado) -> Result<(), ErroNotas> {

@@ -84,7 +84,7 @@ pub struct PedidoLista {
     /// Quantas notas pular do comeco (as mais recentes).
     pub pular: Option<usize>,
     /// Comeca depois da nota desta chave (a ultima da pagina anterior), no lugar de `pular`: a nota emitida entre duas paginas
-    /// nao repete nenhuma.
+    /// nao repete nenhuma. As faixas inutilizadas nao tem chave: nelas so' vale `pular`.
     pub depois_de: Option<String>,
 }
 
@@ -252,6 +252,11 @@ pub fn listar(raiz: &Path, p: &PedidoLista) -> Result<Value, Erro> {
         if de.is_some() || ate.is_some() || !busca.trim().is_empty() {
             return Err(Erro::Entrada(
                 "situacao inutilizada lista faixas de numeros, sem data nem cliente: tire de, ate e busca".into(),
+            ));
+        }
+        if pagina.depois_de.is_some() {
+            return Err(Erro::Entrada(
+                "depois_de: a faixa inutilizada nao tem chave; para a pagina seguinte das faixas use pular".into(),
             ));
         }
         let (desta, mut corpo) = pagina.cortar(modelo, notas.inutilizacoes()?, |_| "")?;

@@ -42,7 +42,7 @@ mod testes_totais;
 mod totais;
 pub(crate) mod trava;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -54,9 +54,7 @@ use serde::{Deserialize, Serialize};
 pub use eventos::{EventoGuardado, EVENTOS_DE_CANCELAMENTO};
 pub use filtro::{chave_da_busca, sem_acento, Filtro};
 pub(crate) use manutencao::campo as campo_csv;
-pub use manutencao::{
-    csv, nome_livre_da_lista, Exportadas, Reindexado, INDICE_ANTERIOR, INDICE_ILEGIVEL, LISTA_CSV,
-};
+pub use manutencao::{csv, Exportadas, Reindexado, INDICE_ANTERIOR, INDICE_ILEGIVEL, LISTA_CSV};
 pub use mes::{NotasDoMes, Por};
 pub use pacote::{
     frase_sem_ambiente, modelos_em_palavras, selecionar_mes, selecionar_mes_em, EmTeste,
@@ -99,7 +97,8 @@ pub fn nuvem_da_pasta(pasta: &str) -> Option<&'static str> {
     })
 }
 
-/// A versao dos arquivos que este programa entende.
+/// A versao dos arquivos que este programa entende: a do arquivo de uma mais nova nao se regrava aqui, porque os campos que
+/// esta nao conhece sumiriam calados ([`ler_versionado`]).
 const VERSAO: u32 = 1;
 /// Maior nDPS: 15 digitos.
 pub(crate) const NUMERO_MAXIMO: u64 = 999_999_999_999_999;
@@ -256,6 +255,14 @@ impl fmt::Display for ErroNotas {
 
 impl std::error::Error for ErroNotas {}
 
+impl ErroNotas {
+    /// A lista da pasta sumiu, estragou ou nao se le agora. Quem ja' tem na mao o XML que a Sefin ou a SEFAZ registrou o guarda
+    /// assim mesmo: refazer a lista o acha, e sem ele a nota cancelada voltava como autorizada.
+    pub(crate) fn a_lista_nao_abre(self) -> bool {
+        matches!(self, Self::IndiceSumiu | Self::Corrompido | Self::Leitura)
+    }
+}
+
 impl From<ErroNotas> for Erro {
     fn from(e: ErroNotas) -> Self {
         match e {
@@ -270,6 +277,9 @@ impl From<ErroNotas> for Erro {
 struct Indice {
     versao: u32,
     notas: Vec<Registro>,
+    /// As chaves que notas desta pasta substituiram, estejam ou nao na lista. `None` = a lista e' de uma versao que nao anotava.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    substituidas: Option<BTreeSet<String>>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -327,8 +337,38 @@ fn serie_normal(serie: &str) -> Result<String, ErroNotas> {
 }
 
 fn ler_json<T: for<'de> Deserialize<'de> + Default>(caminho: &Path) -> Result<T, ErroNotas> {
-    let Some(f) = crate::disco::abrir_na_pasta(caminho).map_err(|_| ErroNotas::Leitura)? else {
+    match bytes_do_json(caminho)? {
+        Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| ErroNotas::Corrompido),
+        None => Ok(T::default()),
+    }
+}
+
+/// Como [`ler_json`], para o arquivo que leva a `versao`: a mais nova que `conhecida` e' [`ErroNotas::MaisNovo`], ainda que
+/// o resto nao se entenda (uma situacao que so' ela tem, por exemplo). Lida so' depois do arquivo inteiro, a versao nao
+/// era vista, e o arquivo passava por estragado: refeito aqui, perdia o que so' a mais nova sabe.
+fn ler_versionado<T: for<'de> Deserialize<'de> + Default>(
+    caminho: &Path,
+    conhecida: u32,
+) -> Result<T, ErroNotas> {
+    #[derive(Deserialize)]
+    struct SoAVersao {
+        #[serde(default)]
+        versao: u64,
+    }
+    let Some(bytes) = bytes_do_json(caminho)? else {
         return Ok(T::default());
+    };
+    let versao = serde_json::from_slice::<SoAVersao>(&bytes);
+    if versao.is_ok_and(|v| v.versao > u64::from(conhecida)) {
+        return Err(ErroNotas::MaisNovo);
+    }
+    serde_json::from_slice(&bytes).map_err(|_| ErroNotas::Corrompido)
+}
+
+/// Os bytes do arquivo; `None` = ele nao existe.
+fn bytes_do_json(caminho: &Path) -> Result<Option<Vec<u8>>, ErroNotas> {
+    let Some(f) = crate::disco::abrir_na_pasta(caminho).map_err(|_| ErroNotas::Leitura)? else {
+        return Ok(None);
     };
     let mut bytes = Vec::new();
     f.take(LIMITE_DO_INDICE + 1)
@@ -337,7 +377,7 @@ fn ler_json<T: for<'de> Deserialize<'de> + Default>(caminho: &Path) -> Result<T,
     if bytes.len() as u64 > LIMITE_DO_INDICE {
         return Err(ErroNotas::Corrompido);
     }
-    serde_json::from_slice(&bytes).map_err(|_| ErroNotas::Corrompido)
+    Ok(Some(bytes))
 }
 
 /// O XML guardado em `caminho`. `None` = ele nao esta la, e' uma pasta, passa de `limite` bytes ou nem texto e'; o que existe e nao se le agora
@@ -351,14 +391,6 @@ fn xml_se_ha(caminho: &Path, limite: u64) -> Result<Option<String>, ErroNotas> {
     }
     let bytes = crate::disco::bytes_se_ha(caminho).map_err(|_| ErroNotas::Leitura)?;
     Ok(bytes.and_then(|b| String::from_utf8(b).ok()))
-}
-
-/// O arquivo de uma versao mais nova do programa nao se regrava aqui: os campos que esta nao conhece sumiriam calados.
-fn versao_conhecida(versao: u32) -> Result<(), ErroNotas> {
-    if versao > VERSAO {
-        return Err(ErroNotas::MaisNovo);
-    }
-    Ok(())
 }
 
 fn gravar_json<T: Serialize>(caminho: &Path, valor: &T) -> Result<(), ErroNotas> {
@@ -401,13 +433,11 @@ impl Notas {
 
     /// O indice como esta no arquivo; sem o arquivo, vazio.
     fn indice_do_arquivo(&self) -> Result<Indice, ErroNotas> {
-        let i: Indice = ler_json(&self.pasta.join(INDICE))?;
-        versao_conhecida(i.versao).map(|()| i)
+        ler_versionado(&self.pasta.join(INDICE), VERSAO)
     }
 
     fn estado(&self) -> Result<Estado, ErroNotas> {
-        let e: Estado = ler_json(&self.pasta.join(ESTADO))?;
-        versao_conhecida(e.versao).map(|()| e)
+        ler_versionado(&self.pasta.join(ESTADO), VERSAO)
     }
 
     fn caminho_do_xml(&self, chave: &str, emissao: &str) -> Result<PathBuf, ErroNotas> {
@@ -430,10 +460,10 @@ impl Notas {
         }
         let _trava = Trava::obter(&self.pasta)?;
         let mut indice = match self.indice() {
-            Err(ErroNotas::IndiceSumiu) => {
+            Err(e) if e.a_lista_nao_abre() => {
                 // a lista sumiu com a nota no ar: o XML autorizado se guarda, e refazer a lista o acha com os outros
                 atomico::gravar(&caminho, xml.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
-                return Err(ErroNotas::IndiceSumiu);
+                return Err(e);
             }
             r => r?,
         };
@@ -447,16 +477,49 @@ impl Notas {
             indice.notas.remove(i);
         }
         atomico::gravar(&caminho, xml.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
+        self.anotar_as_substituidas(&mut indice, &novo.emissao);
+        let substituida = chave_substituida(xml);
+        if let Some(anotadas) = &mut indice.substituidas {
+            anotadas.extend(substituida.clone());
+        }
+        // a que esta substituiu, e esta mesma, se a substituta dela chegou antes
+        let ja_substituida = (indice.substituidas.iter().flatten()).find(|c| **c == novo.chave);
+        let perdem: BTreeSet<String> = substituida
+            .into_iter()
+            .chain(ja_substituida.cloned())
+            .collect();
         indice.versao = 1;
         indice.notas.push(novo);
-        manutencao::tirar_as_substituidas(
-            &mut indice.notas,
-            &chave_substituida(xml).into_iter().collect(),
-        );
+        manutencao::tirar_as_substituidas(&mut indice.notas, &perdem);
         indice
             .notas
             .sort_by(|a, b| (&a.emissao, &a.chave).cmp(&(&b.emissao, &b.chave)));
         gravar_json(&self.pasta.join(INDICE), &indice)
+    }
+
+    /// Poe na lista que nao as tem (a de uma versao anterior) as chaves que as notas da pasta substituiram, lidas dos XML. So' quando
+    /// entra uma nota mais velha que outra da lista: a emitida agora ninguem substituiu ainda, e nao espera por isso.
+    fn anotar_as_substituidas(&self, indice: &mut Indice, emissao: &str) {
+        if indice.substituidas.is_some() {
+            return;
+        }
+        if indice.notas.is_empty() {
+            indice.substituidas = Some(BTreeSet::new());
+            return;
+        }
+        if indice.notas.iter().all(|r| r.emissao.as_str() < emissao) {
+            return;
+        }
+        let lidas: Result<Vec<Option<String>>, ErroNotas> = (indice.notas.iter())
+            .map(|r| {
+                let caminho = self.caminho_do_xml(&r.chave, &r.emissao)?;
+                let xml = xml_se_ha(&caminho, manutencao::LIMITE_XML)?;
+                Ok(xml.and_then(|xml| chave_substituida(&xml)))
+            })
+            .collect();
+        // CALADO-OK: o XML que nao se leu agora nao impede de guardar a nota que a Sefin autorizou; a lista segue sem a anotacao, e a
+        // proxima nota velha a procura de novo
+        indice.substituidas = lidas.ok().map(|l| l.into_iter().flatten().collect());
     }
 
     /// As notas do indice, da mais recente para a mais antiga.

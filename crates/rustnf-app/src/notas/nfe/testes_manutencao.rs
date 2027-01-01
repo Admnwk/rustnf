@@ -268,3 +268,73 @@ fn reindexar_nao_abre_o_arquivo_de_nome_alheio() {
         assert!(!onde.contains("x-"), "{n}: {onde}");
     }
 }
+
+/// A lista some com o cancelamento no ar: o `procEventoNFe` que a SEFAZ registrou fica ao lado da nota, e a lista refeita a traz
+/// cancelada. Antes ele se perdia, e ela voltava como autorizada.
+#[tokio::test]
+async fn o_cancelamento_com_a_lista_sumida_volta_na_lista_refeita() {
+    let c = Cenario::novo("nfe-man-cancela-sem-lista", vec![]);
+    let indice = c.notas.pasta().join("indice.json");
+    let registrado = evento("135", "Evento registrado", "135260000000200");
+    c.roteiro(vec![
+        (AUT, envio("100", "Autorizado o uso da NF-e", NPROT)),
+        (EVT, e_a_lista_some(registrado, &c)),
+    ]);
+    let nota = emitir(&c.ctx(), pedido(), true).await.unwrap();
+    let just = "Cancelamento de teste da pasta";
+    let feito = cancelar(&c.ctx(), &nota.chave, just, None).await;
+    assert!(!indice.exists());
+    // a SEFAZ registrou, e a resposta diz que a pasta nao guardou na lista
+    let j = feito.unwrap().para_json();
+    assert!(j["aviso"].as_str().is_some_and(|a| !a.is_empty()), "{j}");
+    let feito = c.notas.reindexar().unwrap();
+    assert_eq!((feito.notas, feito.canceladas, feito.ignorados), (1, 1, 0));
+    let r = c.notas.registro(&nota.chave).unwrap();
+    assert_eq!((r.situacao, r.eventos.len()), (Situacao::Cancelada, 1));
+}
+
+/// A resposta `r`, e a lista da pasta some na hora em que ela chega.
+fn e_a_lista_some(r: Resp, c: &Cenario) -> Resp {
+    let indice = c.notas.pasta().join("indice.json");
+    Resp::Din(Box::new(move |corpo| {
+        std::fs::remove_file(&indice).unwrap();
+        match &r {
+            Resp::Din(f) => f(corpo),
+            _ => unreachable!(),
+        }
+    }))
+}
+
+/// A lista some com a nota no ar: o `nfeProc` com o resumo da nota fica na pasta, e a lista refeita a traz autorizada. Sem o resumo,
+/// nao se sabe se ele e' o desta nota: ela volta pendente, e a retomada pergunta.
+#[tokio::test]
+async fn a_autorizada_com_a_lista_sumida_volta_na_lista_refeita() {
+    for (com_resumo, esperado) in [(true, Situacao::Autorizada), (false, Situacao::Pendente)] {
+        let c = Cenario::novo("nfe-man-conclui-sem-lista", vec![]);
+        let autorizada = envio("100", "Autorizado o uso da NF-e", NPROT);
+        let resposta = Resp::Din(Box::new(move |corpo| {
+            let Resp::Din(f) = &autorizada else {
+                unreachable!()
+            };
+            let Resp::R(http, xml) = f(corpo) else {
+                unreachable!()
+            };
+            let xml = String::from_utf8(xml).unwrap();
+            let resumo = entre(corpo, "<DigestValue>", "</DigestValue>");
+            assert!(!resumo.is_empty());
+            let do_prot = format!("<digVal>{resumo}</digVal><cStat>100<");
+            let xml = if com_resumo {
+                xml.replace("<cStat>100<", &do_prot)
+            } else {
+                xml
+            };
+            Resp::R(http, xml.into_bytes())
+        }));
+        c.roteiro(vec![(AUT, e_a_lista_some(resposta, &c))]);
+        let feito = emitir(&c.ctx(), pedido(), true).await.unwrap();
+        assert!(!c.notas.pasta().join("indice.json").exists());
+        let lido = c.notas.reindexar().unwrap();
+        assert_eq!((lido.notas, lido.ignorados), (1, 0));
+        assert_eq!(c.notas.registro(&feito.chave).unwrap().situacao, esperado);
+    }
+}

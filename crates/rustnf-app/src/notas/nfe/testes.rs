@@ -241,6 +241,36 @@ fn a_faixa_inutilizada_fica_guardada_mesmo_com_a_lista_sumida() {
     assert_eq!(std::fs::read_to_string(xml).unwrap(), "<ProcInutNFe/>");
 }
 
+/// Como a de cima, com a faixa de teste no nome que uma versao anterior usava: ela sai do nome, e a de producao fica nele.
+#[test]
+fn a_faixa_de_teste_de_antes_nao_impede_de_guardar_a_de_producao_sem_a_lista() {
+    let (_p, n) = abrir("nfe-inutiliza-sem-lista-antiga");
+    n.guardar_pendente(&registro(1, 1), "<NFe/>").unwrap();
+    let pasta = n.pasta().join("inutilizacao/2026");
+    std::fs::create_dir_all(&pasta).unwrap();
+    let antiga = "<ProcInutNFe><tpAmb>2</tpAmb></ProcInutNFe>";
+    std::fs::write(pasta.join("1-2-3-procInutNFe.xml"), antiga).unwrap();
+    std::fs::remove_file(n.pasta().join("indice.json")).unwrap();
+    let faixa = Inutilizacao {
+        id: "ID35261122233300018155001000000002000000003".into(),
+        serie: "1".into(),
+        inicio: 2,
+        fim: 3,
+        ano: "2026".into(),
+        ambiente: "producao".into(),
+        protocolo: "135260000000009".into(),
+        situacao: Situacao::Inutilizada,
+    };
+    assert_eq!(
+        n.guardar_inutilizacao(&faixa, "<ProcInutNFe/>")
+            .unwrap_err(),
+        ErroNotas::IndiceSumiu
+    );
+    let ler = |nome: &str| std::fs::read_to_string(pasta.join(nome)).unwrap();
+    assert_eq!(ler("1-2-3-procInutNFe.xml"), "<ProcInutNFe/>");
+    assert_eq!(ler("1-2-3-homologacao-procInutNFe.xml"), antiga);
+}
+
 #[test]
 fn numero_pulado_se_inutiliza_e_a_faixa_aparece_no_indice() {
     let (_p, n) = abrir("nfe-inutiliza");

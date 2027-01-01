@@ -7,7 +7,7 @@
 
 use rustnf::nfse::base::so_alnum;
 use rustnf::nfse::eventos::SUBSTITUICAO;
-use rustnf::nfse::leitura::{diferencas_da_dps, ler_evento, Nfse};
+use rustnf::nfse::leitura::{diferencas_da_dps, ler_evento, Mensagem, Nfse};
 use rustnf::nfse::sefin::{Resultado, Status};
 use rustnf::nfse::{id_da_dps, Dps};
 use serde_json::{json, Value};
@@ -696,6 +696,10 @@ pub struct Cancelada {
     pub marcada: Option<bool>,
 }
 
+/// O que se diz quando a Sefin recusou o cancelamento e nao respondeu se a nota ja' estava cancelada.
+const NAO_CONFERIU_O_CANCELAMENTO: &str =
+    "A Sefin nao respondeu se esta nota ja estava cancelada: consulte a nota antes de pedir de novo";
+
 /// Cancela a NFS-e (veja [`emissao::cancelar`]) e, com `notas`, marca a nota como cancelada na pasta. Nota que nao
 /// esta na pasta nao e' erro.
 ///
@@ -741,6 +745,18 @@ pub async fn cancelar_pedido_completo(
             let recusa = std::mem::take(&mut resultado.erros);
             resultado.alertas.extend(recusa);
             evento = ja.xml_retorno;
+        } else if ja.status != Status::NaoEncontrada {
+            // a Sefin recusa o repetido com um codigo que nao fala em repeticao (E0824, na nota sem tomador): sem a
+            // conferencia, a recusa sozinha diria que a nota vale
+            resultado.erros.push(Mensagem {
+                codigo: String::new(),
+                descricao: NAO_CONFERIU_O_CANCELAMENTO.into(),
+                complemento: String::new(),
+            });
+            resultado.frase = format!(
+                "{}. {NAO_CONFERIU_O_CANCELAMENTO}",
+                resultado.frase.trim_end_matches('.')
+            );
         }
     }
     let marcada = match notas {
@@ -759,7 +775,7 @@ mod testes {
     use std::task::{Context, Poll, Waker};
 
     use async_trait::async_trait;
-    use rustnf::nfse::leitura::{ler_nfse, Mensagem};
+    use rustnf::nfse::leitura::ler_nfse;
 
     use super::*;
     use crate::testes_comuns::PastaTemporaria;
@@ -1085,7 +1101,7 @@ mod testes {
         let notas = Notas::abrir(pasta.caminho()).unwrap();
         let indice = pasta.caminho().join("indice.json");
         let gravador = Gravador {
-            estraga: Some(indice.clone()),
+            estraga: Some(indice),
             ..Gravador::novo(Status::Autorizada)
         };
         let emitente = Emitente::default();
@@ -1099,7 +1115,8 @@ mod testes {
         ))
         .unwrap();
         assert_eq!((e.guardada, e.aviso), (Some(false), Some(AVISO_PASTA)));
-        std::fs::remove_file(indice).unwrap();
+        // o XML ficou ao lado da lista estragada, e refaze-la o traz
+        assert_eq!(notas.reindexar().unwrap().notas, 1);
         assert_eq!(notas.sem_resposta().unwrap().len(), 1);
         let l = bloquear(conferir_sem_resposta(
             &Gravador::novo(Status::Autorizada),
@@ -1980,6 +1997,28 @@ mod testes {
         .unwrap();
         assert_eq!(json["status"], "registrado");
         assert_eq!(json["recuperada"], true);
+        // a Sefin recusou e nao respondeu se a nota ja' estava cancelada: a recusa sozinha diria que ela vale
+        for cancelada in [Status::Pendente, Status::Indisponivel, Status::Erro] {
+            let (_pasta, notas, chave) = pasta_com_a_nota("cancelar-sem-conferir");
+            let emissor = DeCancelamento {
+                status: Status::Rejeitada,
+                cancelamentos: AtomicUsize::new(0),
+                cancelada,
+            };
+            let c = bloquear(cancelar_pedido_completo(
+                &emissor,
+                &chave,
+                "1",
+                "justificativa de teste",
+                Some(&notas),
+            ));
+            assert_eq!((c.resultado.status, c.marcada), (Status::Rejeitada, None));
+            assert!(c.resultado.frase.contains("consulte a nota"));
+            let ultimo = c.resultado.erros.last().unwrap();
+            assert!(ultimo.descricao.contains("consulte a nota"), "{ultimo:?}");
+            let e = emissao::resultado_json(&c.resultado).unwrap_err();
+            assert_eq!(e.mensagem().matches("consulte a nota").count(), 1, "{e:?}");
+        }
         // a chave colada com espacos e pontos marca a nota da pasta
         let (_pasta, notas, chave) = pasta_com_a_nota("cancelar-colada");
         let c = bloquear(cancelar_pedido_completo(

@@ -68,7 +68,7 @@ pub use nfe_recebidas::{baixar_nota, buscar_notas, responder_nota, RecebidaDaPas
 pub use nfse_recebidas::{buscar_nfse_recebidas, NfseRecebidaDaPasta, NfseRecebidasDaPasta};
 pub use notas::{
     cancelar_nota, conferir_cancelamento, consultar_nota, AbrirArquivos, Destino, DoSistema,
-    NotaDaPasta,
+    NotaDaPasta, NotasExportadas,
 };
 pub use stripe::resultado_do_teste;
 
