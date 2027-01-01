@@ -31,7 +31,7 @@ pub(super) const PRAZO_DA_VENDA: Duration = Duration::from_secs(20);
 pub(super) const PASTA_OCUPADA: &str = "O rascunho NÃO está sendo guardado: a pasta de notas já tem outro, ou uma versão diferente deste, ou não responde. Escolha com qual ficar: o outro se perde.";
 
 /// Emitir com a [`PASTA_OCUPADA`]: a venda que sai grava o rascunho dela, e o outro se perderia sem a pessoa escolher.
-pub(super) const ESCOLHA_ANTES: &str = "A pasta de notas já tem outro rascunho, e emitir esta venda passaria por cima dele. Escolha com qual ficar e emita de novo. Nada foi enviado.";
+pub(super) const ESCOLHA_ANTES: &str = "A pasta de notas já tem outro rascunho, ou um que não pôde ser lido, e emitir esta venda passaria por cima dele. Escolha com qual ficar e emita de novo. Nada foi enviado.";
 
 /// O que aconteceu com o rascunho na pasta.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

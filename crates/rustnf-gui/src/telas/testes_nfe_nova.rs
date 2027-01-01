@@ -801,7 +801,8 @@ fn o_formulario_esvaziado_nao_guarda_a_identidade(cx: &mut TestAppContext) {
     });
 }
 
-/// O rascunho vai ao disco com a marca ANTES do envio: se ele nao grava, nada sai.
+/// O rascunho vai ao disco com a marca ANTES do envio: se ele nao grava, nada sai. O que a pasta tem e nao se le pede a escolha
+/// primeiro; escolhido o da tela, a recusa diz que ele nao se guardou.
 #[gpui_kit::test]
 fn sem_gravar_o_rascunho_a_nota_nao_sai(cx: &mut TestAppContext) {
     let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
@@ -812,6 +813,21 @@ fn sem_gravar_o_rascunho_a_nota_nao_sai(cx: &mut TestAppContext) {
         std::fs::remove_file(&arquivo).unwrap();
     }
     std::fs::create_dir_all(arquivo.join("x")).unwrap();
+    clicar(cx, &c, "nfe-enviar");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "o pedido de escolher", move |cx| {
+        cx.update(|cx| {
+            let n = nova.read(cx);
+            matches!(n.fase, Fase::Editando) && n.pasta_ocupada()
+        })
+    });
+    assert_eq!(c.transporte.chamadas_de(AUT), 0);
+    clicar(cx, &c, "nfe-rascunho-ficar");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "a escolha", move |cx| {
+        cx.update(|cx| !nova.read(cx).pasta_ocupada())
+    });
+    esperar_a_conferencia(cx, &c);
     clicar(cx, &c, "nfe-enviar");
     let nova = c.nova.clone();
     esperar_ate(cx, "a recusa", move |cx| {
