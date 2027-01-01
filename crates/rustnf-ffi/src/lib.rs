@@ -698,14 +698,21 @@ impl Motor {
                 continue;
             }
             quem.pendente |= existe(&pasta.join(ARQUIVO_PENDENTE))?;
-            match abrir_notas(pasta).and_then(|n| n.listar().map_err(falha)) {
+            match ler_notas(pasta).and_then(|n| n.listar()) {
                 // a chave da NFS-e: municipio (7), ambiente (1), tipo de inscricao (1; 2 = CNPJ), inscricao (14)
                 Ok(notas) => quem.cnpjs.extend(
                     (notas.iter())
                         .filter(|r| r.chave.get(8..9) == Some("2"))
                         .filter_map(|r| r.chave.get(9..23).map(str::to_uppercase)),
                 ),
-                Err(_) => quem.ilegivel = true,
+                // estragada, a lista nao volta a se ler sozinha, e a pessoa nao pode ficar presa a' empresa de antes
+                Err(ErroNotas::Corrompido | ErroNotas::MaisNovo) => quem.ilegivel = true,
+                // o que falhou so' agora nao decide de quem e' a pasta: as duas empresas ficariam juntas para sempre
+                Err(_) => {
+                    return Err(falha(
+                        "nao foi possivel ler agora as notas da empresa de antes, e nada mudou; tente de novo",
+                    ))
+                }
             }
         }
         Ok(quem)
@@ -1274,6 +1281,8 @@ impl Motor {
             _ if !ja_pendente && r.http == 0 && r.detalhe == CONEXAO_NAO_ABRIU => {
                 // CALADO-OK: a pendente que nao se apagou aparece na tela, e tentar de novo nao duplica: nada saiu
                 let _ = self.apagar_pendente(config);
+                // CALADO-OK: a anotacao que sobra so' faz o pacote do mes avisar de uma nota a conferir
+                let _ = esquecer_a_que_nao_saiu(notas, &congelado, emissor.ambiente());
                 return Err(falha(AVISO_NADA_SAIU));
             }
             _ if sem_resposta(r) => {
@@ -1352,12 +1361,35 @@ fn existe(caminho: &Path) -> Result<bool, ErroMotor> {
 }
 
 /// No aparelho nao ha linha de comando para refazer a lista que sumiu: ela se refaz aqui, dos XML guardados.
-fn abrir_notas(pasta: PathBuf) -> Result<Notas, ErroMotor> {
-    let notas = Notas::abrir(pasta).map_err(falha)?;
+fn ler_notas(pasta: PathBuf) -> Result<Notas, ErroNotas> {
+    let notas = Notas::abrir(pasta)?;
     if matches!(notas.listar(), Err(ErroNotas::IndiceSumiu)) {
-        notas.reindexar().map_err(falha)?;
+        notas.reindexar()?;
     }
     Ok(notas)
+}
+
+fn abrir_notas(pasta: PathBuf) -> Result<Notas, ErroMotor> {
+    ler_notas(pasta).map_err(falha)
+}
+
+/// A conexao nem abriu: a DPS anotada antes do envio nao conta como nota que pode existir. A que ja' tinha saido antes com o mesmo
+/// numero (a pessoa desistiu dela) continua anotada.
+fn esquecer_a_que_nao_saiu(
+    notas: &Notas,
+    congelado: &Value,
+    ambiente: u8,
+) -> Result<(), ErroNotas> {
+    let numero = match &congelado["numero"] {
+        Value::String(n) => n.trim().parse().ok(),
+        n => n.as_u64(),
+    };
+    for s in notas.sem_resposta()? {
+        if Some(s.numero) == numero && s.ambiente == ambiente && s.primeira_em == s.enviada_em {
+            notas.esquecer_sem_resposta(&s, None)?;
+        }
+    }
+    Ok(())
 }
 
 fn so_alfanumericos(texto: &str) -> String {
@@ -4014,10 +4046,56 @@ mod testes {
             .unwrap_err();
         assert!(e.to_string().contains("nada foi enviado"), "{e}");
         assert!(motor.pendente().unwrap().is_none());
+        let sem_resposta = || motor.notas(&config).unwrap().sem_resposta().unwrap().len();
+        assert_eq!(sem_resposta(), 0, "o pacote do mes avisaria de uma nota");
         // a que esgotou o tempo pode ter saido, e continua pendente mesmo que o reenvio nem conecte
         assert!(motor.emitir_com(&gravador, &config, &servico()).is_err());
         assert!(motor.reenviar_com(&gravador, &config).is_err());
         assert!(motor.pendente().unwrap().is_some());
+        assert_eq!(sem_resposta(), 1);
+    }
+
+    /// Desistiu da que PODE ter saido, e a nota seguinte, com o mesmo numero, nem conectou: a de antes continua a conferir.
+    #[test]
+    fn sem_internet_nao_esquece_a_que_pode_ter_saido_antes() {
+        let (_p, motor, config) = com_empresa("sem-internet-antes");
+        let gravador = Gravador::novo(&[
+            (Status::Pendente, 0, "tempo esgotado"),
+            (Status::Pendente, 0, CONEXAO_NAO_ABRIU),
+        ]);
+        assert!(motor.emitir_com(&gravador, &config, &servico()).is_err());
+        motor.desistir_pendente().unwrap();
+        // a conta e' em segundos
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        assert!(motor.emitir_com(&gravador, &config, &servico()).is_err());
+        assert_eq!(
+            motor.notas(&config).unwrap().sem_resposta().unwrap().len(),
+            1
+        );
+    }
+
+    /// A lista da empresa de antes que nao se le so' agora: a troca nao acontece, em vez de juntar as duas para sempre.
+    #[test]
+    fn a_leitura_que_falha_na_troca_nao_junta_as_empresas() {
+        let (_p, motor, config) = com_empresa_da_nota("troca-sem-ler");
+        let gravador = Gravador::novo(&[(Status::Autorizada, 200, "")]);
+        motor.emitir_com(&gravador, &config, &servico()).unwrap();
+        let da_a = motor.empresa().unwrap();
+        let lista = motor.pasta_notas(&config).unwrap().join("indice.json");
+        let guardada = lista.with_extension("guardada");
+        std::fs::rename(&lista, &guardada).unwrap();
+        std::fs::create_dir(&lista).unwrap();
+        let b = Empresa {
+            cnpj: "11222333000262".into(),
+            proximo_numero: 1,
+            ..da_a
+        };
+        assert!(motor.salvar_empresa(b.clone()).is_err());
+        std::fs::remove_dir(&lista).unwrap();
+        std::fs::rename(&guardada, &lista).unwrap();
+        assert_eq!(motor.empresa().unwrap().cnpj, config.emitente.cnpj);
+        motor.salvar_empresa(b).unwrap();
+        assert!(motor.notas_emitidas().unwrap().is_empty());
     }
 
     #[test]
