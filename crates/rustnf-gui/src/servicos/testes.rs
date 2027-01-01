@@ -118,9 +118,19 @@ fn salvar_nao_apaga_a_mudanca_de_outro_programa() {
         "{erro:?}"
     );
     assert_eq!(Config::ler(&arquivo).unwrap().servidor.porta, 9002);
-    // lida, mas nao mostrada (a pessoa ja' digitava): continua recusando
-    s.carregar().unwrap();
-    s.esquecer_a_leitura();
+    // lida, mas nao mostrada (a pessoa ja' digitava, ou a tela ainda nao recebeu a leitura): continua recusando
+    let lida = s.reler().unwrap();
+    assert_eq!(lida.carga.config.servidor.porta, 9002);
+    assert!(s.salvar(&carga.config).is_err());
+    assert_eq!(Config::ler(&arquivo).unwrap().servidor.porta, 9002);
+    // mostrada, grava
+    assert!(s.aceitar(&lida).unwrap());
+    s.salvar(&lida.carga.config).unwrap();
+    // a leitura de antes de uma gravacao desta janela ja' nao vale
+    let velha = s.reler().unwrap();
+    s.salvar(&Config::default()).unwrap();
+    assert!(!s.aceitar(&velha).unwrap());
+    std::fs::write(&arquivo, "[servidor]\nporta = 9003\n").unwrap();
     assert!(s.salvar(&carga.config).is_err());
     // lida de novo, grava
     let carga = s.carregar().unwrap();

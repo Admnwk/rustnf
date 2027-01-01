@@ -425,3 +425,33 @@ fn a_correcao_aceita_o_vencimento_que_passou() {
     d.corrige.as_mut().unwrap().emissao = hoje.to_string();
     assert!(vencida(&d));
 }
+
+/// Trocado o documento, a situacao fiscal de um cliente nao vai na nota do outro; a que a pessoa mudou depois e' dela, e fica.
+#[test]
+fn as_respostas_do_cliente_saem_com_o_documento_dele() {
+    let com = |consumo, contribuinte| DadosNfe {
+        consumo,
+        contribuinte,
+        ..DadosNfe::default()
+    };
+    let (final_, nao) = (Some(Consumo::Final), Some(Contribuinte::Nao));
+    let r = RespostasDoCliente::de(Some("A".into()), &com(final_, nao)).unwrap();
+    let mut d = com(final_, nao);
+    assert!(!r.largar("A", &mut d));
+    assert_eq!((d.consumo, d.contribuinte), (final_, nao));
+    assert!(r.largar("B", &mut d));
+    assert_eq!((d.consumo, d.contribuinte), (None, None));
+    let mut d = com(Some(Consumo::Revenda), nao);
+    assert!(r.largar("B", &mut d));
+    assert_eq!((d.consumo, d.contribuinte), (Some(Consumo::Revenda), None));
+    // so' o que a pasta trouxe e' do cliente: o consumo que a pessoa ja' tinha respondido fica
+    let r = RespostasDoCliente::com_mais(None, "A".into(), &com(final_, None), &com(final_, nao))
+        .unwrap();
+    let mut d = com(final_, nao);
+    assert!(r.largar("B", &mut d));
+    assert_eq!((d.consumo, d.contribuinte), (final_, None));
+    assert_eq!(
+        RespostasDoCliente::de(Some("A".into()), &com(None, None)),
+        None
+    );
+}

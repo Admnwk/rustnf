@@ -941,3 +941,125 @@ fn esvaziar_na_pasta_nova_tira_so_o_desta_venda(cx: &mut TestAppContext) {
         assert_eq!(c.servicos.ler_rascunho_caixa(&nova).is_none(), da_propria);
     }
 }
+
+/// A venda sem internet que a SEFAZ recusou ou que foi cancelada: o aviso do caixa deixa de mandar transmitir. A nota se procura na
+/// pasta da venda, mesmo depois de trocar de empresa, e a pasta que nao se le nao vira "a nota sumiu".
+#[gpui_kit::test]
+fn o_aviso_de_transmitir_sai_quando_a_nota_acaba_de_outro_jeito(cx: &mut TestAppContext) {
+    for troca in [false, true] {
+        let c = cenario(cx, "", RoteiroNfce::Fora, false, false);
+        mostrar_o_caixa(cx, &c);
+        vender_dois_cafes_com_cinquenta(cx, &c);
+        tecla(cx, &c, "ctrl-enter");
+        let d = esperar_o_desfecho(cx, &c);
+        let DesfechoCaixa::Offline { chave, .. } = d else {
+            panic!("{d:?}")
+        };
+        if troca {
+            let b = a_empresa_b(&c);
+            std::fs::create_dir_all(&b.notas.pasta).unwrap();
+            configurar(cx, &c, &b);
+        }
+        let a_pasta_mudou = |cx: &mut TestAppContext| {
+            cx.update(|cx| {
+                c.caixa.update(cx, |k, _| k.erro = None);
+                c.dialogo
+                    .update(cx, |_, cx| cx.emit(EventoDialogoNfe::MudouAPasta));
+            });
+            for _ in 0..15 {
+                cx.run_until_parked();
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        // nada mudou na nota: o aviso fica
+        a_pasta_mudou(cx);
+        assert!(
+            matches!(desfecho(cx, &c), Some(DesfechoCaixa::Offline { .. })),
+            "{:?}",
+            desfecho(cx, &c)
+        );
+        let notas = NotasNfe::abrir_nfce(&c.notas).unwrap();
+        // a lista ilegivel: o aviso fica, e a tela diz que nao deu para conferir
+        let lista = notas.pasta().join("indice.json");
+        let boa = std::fs::read(&lista).unwrap();
+        std::fs::write(&lista, "{estragada").unwrap();
+        a_pasta_mudou(cx);
+        cx.update(|cx| {
+            let k = c.caixa.read(cx);
+            assert!(matches!(k.desfecho, Some(DesfechoCaixa::Offline { .. })));
+            let erro = k.erro.clone().unwrap_or_default();
+            assert!(erro.contains("Não deu para ver"), "{erro}");
+        });
+        std::fs::write(&lista, boa).unwrap();
+        notas
+            .anotar_recusa(&chave, "778 - Informado NCM inexistente")
+            .unwrap();
+        a_pasta_mudou(cx);
+        let d = desfecho(cx, &c).unwrap();
+        assert!(d.titulo().contains("recusada"), "{d:?}");
+        assert!(!d.deixa_pendente() && d.texto().contains("778"), "{d:?}");
+    }
+}
+
+/// Trocaram de empresa enquanto o produto novo gravava: ele fica no cadastro da empresa dele, e o cupom e a lista da outra nao mudam.
+#[gpui_kit::test]
+fn o_produto_novo_nao_entra_no_cupom_da_outra_empresa(cx: &mut TestAppContext) {
+    use gpui_kit::component::WindowExt as _;
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    let b = a_empresa_b(&c);
+    std::fs::create_dir_all(&b.notas.pasta).unwrap();
+    let mut da_b = c.servicos.ler_produtos(&c.config).cadastro.produtos;
+    da_b.truncate(1);
+    da_b[0].codigo = "B1".into();
+    da_b[0].descricao = "Produto da empresa B".into();
+    c.servicos.guardar_produtos(&b, da_b).unwrap();
+    for gravando in [true, false] {
+        configurar(cx, &c, &c.config);
+        cx.run_until_parked();
+        cx.update(|cx| {
+            c.caixa.update(cx, |k, cx| {
+                k.novo_aberto = true;
+                cx.notify();
+            })
+        });
+        digitar(cx, &c, "caixa-novo-nome", "Pao de queijo");
+        digitar(cx, &c, "caixa-novo-valor", "7,50");
+        digitar(cx, &c, "caixa-novo-ncm", "19059090");
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.caixa.update(cx, |k, cx| {
+                if gravando {
+                    k.guardar_o_produto_novo(window, cx);
+                }
+                k.definir_config(b.clone(), true, window, cx);
+            });
+        })
+        .unwrap();
+        let caixa = c.caixa.clone();
+        esperar_ate(cx, "o cadastro da empresa B", move |cx| {
+            cx.update(|cx| {
+                let k = caixa.read(cx);
+                !k.gravando_o_novo && k.cadastro.tem("B1")
+            })
+        });
+        cx.run_until_parked();
+        cx.update(|cx| {
+            let k = c.caixa.read(cx);
+            assert!(k.cupom.itens.is_empty(), "{:?}", k.cupom.itens);
+            assert_eq!(k.cadastro.produtos.len(), 1, "a lista e' a da empresa B");
+            assert!(!k.novo_aberto, "o formulario era da outra empresa");
+        });
+        let avisos = cx
+            .update_window(c.janela.into(), |_, window, cx| {
+                window.notifications(cx).len()
+            })
+            .unwrap();
+        assert!(avisos > 0, "gravando: {gravando}");
+        let tem = |k: &Config| {
+            (c.servicos.ler_produtos(k).cadastro.produtos)
+                .iter()
+                .any(|p| p.descricao == "Pao de queijo")
+        };
+        assert!(tem(&c.config) && !tem(&b), "gravando: {gravando}");
+    }
+}

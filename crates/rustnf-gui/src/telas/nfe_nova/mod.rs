@@ -31,7 +31,7 @@ use crate::modelo::nfe_campos::{CampoItem, CampoNova};
 use crate::modelo::nfe_config::ResultadoSefaz;
 use crate::modelo::nfe_emissao::{AvisoNfe, ConferenciaNfe, DesfechoNfeEmissao};
 use crate::modelo::nfe_ibscbs::sem_o_cadastro;
-use crate::modelo::nfe_modelo::{ClienteConhecido, ModeloNfe};
+use crate::modelo::nfe_modelo::{ClienteConhecido, ModeloNfe, RespostasDoCliente};
 use crate::modelo::nfe_nova::{pendencias, ContextoNfe, DadosNfe, PassoNfe, PendenciaNfe};
 use crate::modelo::nfe_produtos::Cadastro;
 use crate::modelo::nfe_rascunho::{codificar, Rascunho};
@@ -169,6 +169,8 @@ pub(super) struct NovaNfe {
     pub(super) cliente_preenchido: Option<String>,
     /// O que a tela pos nos campos do cliente, e de quem: sai quando o CPF/CNPJ passa a ser outro.
     do_cliente: Option<Preenchido<CampoNova>>,
+    /// As respostas sobre o cliente que vieram com ele: saem do mesmo jeito.
+    respostas_do_cliente: Option<RespostasDoCliente>,
     /// O dialogo "Escolher cliente".
     pub(super) escolher: Entity<EscolherCadastro>,
     /// O dialogo "Buscar NCM" e o produto (id da linha) para quem ele foi aberto.
@@ -309,6 +311,7 @@ impl NovaNfe {
             cliente_buscado: None,
             cliente_preenchido: None,
             do_cliente: None,
+            respostas_do_cliente: None,
             escolher,
             buscar_ncm,
             ncm_da_linha: None,
@@ -897,6 +900,7 @@ impl NovaNfe {
                     .into_iter()
                     .filter(|c| *c != CampoNova::Documento);
                 let antes: Vec<_> = campos.map(|c| (c, c.texto(&this.dados))).collect();
+                let sem = this.dados.clone();
                 let feitos = c.completar(&mut this.dados);
                 if feitos.is_empty() {
                     return;
@@ -909,6 +913,12 @@ impl NovaNfe {
                     .map(|(c, _, agora)| (c, agora))
                     .collect();
                 this.do_cliente = Preenchido::com_mais(this.do_cliente.take(), doc.clone(), postos);
+                this.respostas_do_cliente = RespostasDoCliente::com_mais(
+                    this.respostas_do_cliente.take(),
+                    doc.clone(),
+                    &sem,
+                    &this.dados,
+                );
                 for campo in CampoNova::TODOS {
                     let texto = campo.texto(&this.dados);
                     this.por_no_campo(campo, &texto, window, cx);
@@ -924,9 +934,11 @@ impl NovaNfe {
 
     /// Anota que os campos do cliente, como estao, sao de quem tem o documento que esta na tela.
     pub(super) fn anotar_o_cliente(&mut self) {
+        // o documento pela metade (o rascunho voltou no meio da digitacao) nao e' de ninguem: completa-lo nao troca o cliente
+        let titular = Some(self.dados.documento_limpo()).filter(|d| documento_confere(d));
+        self.respostas_do_cliente = RespostasDoCliente::de(titular.clone(), &self.dados);
         self.do_cliente = Preenchido::novo(
-            // o documento pela metade (o rascunho voltou no meio da digitacao) nao e' de ninguem: completa-lo nao troca o cliente
-            Some(self.dados.documento_limpo()).filter(|d| documento_confere(d)),
+            titular,
             CAMPOS_DO_CLIENTE_NFE
                 .into_iter()
                 .filter(|c| *c != CampoNova::Documento)
@@ -942,19 +954,26 @@ impl NovaNfe {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let sair = match &self.do_cliente {
-            Some(p) => p.a_largar(documento, |c| c.texto(&self.dados)),
-            None => return,
-        };
-        if sair.is_empty() {
+        let sair = (self.do_cliente.as_ref())
+            .map(|p| p.a_largar(documento, |c| c.texto(&self.dados)))
+            .unwrap_or_default();
+        // as respostas saem mesmo que o nome e o endereco tenham sido digitados: elas vieram com o outro documento
+        let respostas = (self.respostas_do_cliente.as_ref())
+            .is_some_and(|r| r.largar(documento, &mut self.dados));
+        if respostas {
+            self.respostas_do_cliente = None;
+        }
+        if sair.is_empty() && !respostas {
             return;
         }
-        for campo in sair {
-            campo.definir(&mut self.dados, "");
-            self.por_no_campo(campo, "", window, cx);
+        if !sair.is_empty() {
+            for campo in sair {
+                campo.definir(&mut self.dados, "");
+                self.por_no_campo(campo, "", window, cx);
+            }
+            (self.dados.consumo, self.dados.contribuinte) = (None, None);
+            self.do_cliente = None;
         }
-        (self.dados.consumo, self.dados.contribuinte) = (None, None);
-        self.do_cliente = None;
         self.mudou(cx);
     }
 

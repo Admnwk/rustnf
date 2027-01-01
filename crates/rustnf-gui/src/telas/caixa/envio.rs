@@ -212,6 +212,7 @@ impl TelaCaixa {
             self.recarregar_pendentes(cx);
         }
         self.desfecho = Some(d);
+        self.config_do_desfecho = self.config.clone();
         window.refresh();
         cx.notify();
     }

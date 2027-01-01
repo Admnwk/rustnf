@@ -51,6 +51,7 @@ fn gravidade_do(d: &DesfechoCaixa) -> Gravidade {
         | DesfechoCaixa::Recusada { .. } => Gravidade::Erro,
         DesfechoCaixa::SemResposta { .. }
         | DesfechoCaixa::SefazFora { .. }
+        | DesfechoCaixa::Encerrada { .. }
         | DesfechoCaixa::Offline { .. } => Gravidade::Aviso,
     }
 }

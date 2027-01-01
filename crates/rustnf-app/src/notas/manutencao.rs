@@ -114,6 +114,9 @@ pub struct Reindexado {
     /// So' na NF-e: nem a lista anterior nem o arquivo ao lado dela dizem quais notas um EPEC substituiu, e uma pendente pode
     /// ser a de uma venda que ja' tem nota.
     pub substituicoes_perdidas: bool,
+    /// So' na NF-e: nem a lista anterior nem o arquivo ao lado dela dizem quais notas foram canceladas sem o evento na pasta, e
+    /// uma delas pode ter voltado como autorizada.
+    pub canceladas_perdidas: bool,
 }
 
 /// As notas de `chaves` perderam o valor: a substituta de cada uma esta' na pasta, e a Sefin so' a autoriza cancelando a outra. So'

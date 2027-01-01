@@ -412,3 +412,54 @@ async fn o_fim_que_so_a_lista_sabe_nao_se_perde_ao_refazer() {
         }
     }
 }
+
+/// A autorizada que a consulta mostrou cancelada (o evento saiu por outro programa, e nao esta' na pasta): com a lista sumida ou
+/// estragada, o XML dela so' diz que um dia valeu. O arquivo ao lado da lista sabe; sem ele, quem refaz a lista e' avisado.
+#[tokio::test]
+async fn a_cancelada_sem_evento_nao_volta_valendo_com_a_lista_perdida() {
+    let c = pasta_cheia("nfe-man-cancelada-sem-evento").await;
+    let lista = c.notas.listar().unwrap();
+    let chave = &lista.iter().find(|r| r.numero == "1").unwrap().chave;
+    let (indice, ao_lado) = (
+        c.notas.pasta().join("indice.json"),
+        c.notas.pasta().join("canceladas.json"),
+    );
+    c.notas
+        .concluir(chave, Situacao::Cancelada, None, NPROT, "101")
+        .unwrap();
+    for estragada in [false, true] {
+        if estragada {
+            std::fs::write(&indice, "{estragada").unwrap();
+        } else {
+            std::fs::remove_file(&indice).unwrap();
+        }
+        let feito = c.notas.reindexar().unwrap();
+        assert!(!feito.canceladas_perdidas);
+        let r = c.notas.registro(chave).unwrap();
+        assert_eq!(
+            (r.situacao, r.cstat.as_str(), r.protocolo.as_str()),
+            (Situacao::Cancelada, "101", NPROT),
+            "estragada: {estragada}"
+        );
+    }
+    // a cancelada com o evento na pasta nao precisa do arquivo
+    let guardadas = std::fs::read_to_string(&ao_lado).unwrap();
+    let so_ela: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(&guardadas).unwrap();
+    assert!(
+        so_ela.len() == 1 && so_ela.contains_key(chave),
+        "{guardadas}"
+    );
+    // o arquivo ilegivel com a lista boa: nada se perde, e ele volta inteiro
+    std::fs::write(&ao_lado, "{estragado").unwrap();
+    assert!(!c.notas.reindexar().unwrap().canceladas_perdidas);
+    assert_eq!(
+        c.notas.registro(chave).unwrap().situacao,
+        Situacao::Cancelada
+    );
+    assert_eq!(std::fs::read_to_string(&ao_lado).unwrap(), guardadas);
+    // os dois ilegiveis: nao ha' como saber, e isso se diz
+    std::fs::write(&ao_lado, "{estragado").unwrap();
+    std::fs::write(&indice, "{estragada").unwrap();
+    assert!(c.notas.reindexar().unwrap().canceladas_perdidas);
+}

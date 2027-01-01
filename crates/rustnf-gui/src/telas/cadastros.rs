@@ -290,6 +290,11 @@ impl TelaCadastros {
         self.config = config;
         self.pronta = pronta;
         self.carregado &= !mudou;
+        if mudou {
+            // a previa dizia o que entraria no cadastro da outra pasta
+            self.arquivos.esquecer_a_conferencia();
+            self.arquivos.resultado = None;
+        }
         if pronta && !self.carregado {
             self.recarregar(cx);
         }

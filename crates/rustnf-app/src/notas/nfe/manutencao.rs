@@ -25,6 +25,10 @@ use crate::atomico;
 pub const INDICE_ANTERIOR: &str = "indice.anterior.json";
 /// Quem substituiu quem (o EPEC no lugar da nota sem resposta), fora do indice.
 const SUBSTITUICOES: &str = "substituicoes.json";
+/// `tpEvento` do cancelamento.
+const CANCELAMENTO: &str = "110111";
+/// As canceladas que nenhum evento guardado diz (so' a consulta mostrou), fora do indice.
+const CANCELADAS_SEM_EVENTO: &str = "canceladas.json";
 /// O nome da copia do indice ilegivel que [`NotasNfe::reindexar`] substituiu (a [`INDICE_ANTERIOR`] fica como estava).
 pub const INDICE_ILEGIVEL: &str = "indice.ilegivel.json";
 /// O nome da lista que [`NotasNfe::exportar`] grava junto dos XML.
@@ -289,6 +293,33 @@ impl NotasNfe {
         gravar_json(&caminho, &pares)
     }
 
+    /// A cancelada sem o evento guardado (o protocolo e o `cStat` dela) tambem num arquivo ao lado: os XML dizem que ela vale, e com o
+    /// indice sumido ou estragado ela voltaria autorizada. So' grava quando muda.
+    pub(super) fn gravar_as_canceladas_sem_evento(&self, indice: &Indice) -> Result<(), ErroNotas> {
+        let caminho = self.pasta.join(CANCELADAS_SEM_EVENTO);
+        let mut canceladas: BTreeMap<String, (String, String)> =
+            match super::super::ler_json(&caminho) {
+                Err(ErroNotas::Leitura) => return Err(ErroNotas::Leitura),
+                // CALADO-OK: estragado, refaz-se do indice, que e' quem vale
+                lido => lido.unwrap_or_default(),
+            };
+        let antes = canceladas.clone();
+        // a que nao esta' no indice fica: com ele sumido, so' este arquivo a sabe
+        for r in &indice.notas {
+            let sem_evento = r.situacao == Situacao::Cancelada
+                && !r.eventos.iter().any(|e| e.tipo == CANCELAMENTO);
+            if sem_evento {
+                canceladas.insert(r.chave.clone(), (r.protocolo.clone(), r.cstat.clone()));
+            } else {
+                canceladas.remove(&r.chave);
+            }
+        }
+        if canceladas == antes {
+            return Ok(());
+        }
+        gravar_json(&caminho, &canceladas)
+    }
+
     /// Refaz o `indice.json` a partir dos arquivos guardados: serve quando o indice se perdeu ou ficou ilegivel. O indice
     /// que havia fica copiado ao lado ([`INDICE_ANTERIOR`]). A situacao sai dos arquivos (o `nfeProc` autoriza ou denega, o
     /// evento 110111 cancela, o 110140 sem `nfeProc` e' EPEC, a NF-e assinada so' e' pendente); o que nao esta nos arquivos
@@ -330,6 +361,17 @@ impl NotasNfe {
                     feito.substituicoes_perdidas = feito.indice_ilegivel
                         || (anterior.notas.iter())
                             .all(|r| r.substituida_por.is_empty() && r.substitui.is_empty());
+                    BTreeMap::new()
+                }
+            };
+        let canceladas: BTreeMap<String, (String, String)> =
+            match super::super::ler_json(&self.pasta.join(CANCELADAS_SEM_EVENTO)) {
+                Err(ErroNotas::Leitura) => return Err(ErroNotas::Leitura),
+                Ok(lido) => lido,
+                // como o das substituicoes: se a lista anterior tambem nao sabe de nenhuma, quem a refez tem de saber
+                Err(_) => {
+                    feito.canceladas_perdidas = feito.indice_ilegivel
+                        || (anterior.notas.iter()).all(|r| r.situacao != Situacao::Cancelada);
                     BTreeMap::new()
                 }
             };
@@ -390,7 +432,7 @@ impl NotasNfe {
             };
             r.eventos.push(ev.clone());
             match ev.tipo.as_str() {
-                "110111" => r.situacao = Situacao::Cancelada,
+                CANCELAMENTO => r.situacao = Situacao::Cancelada,
                 "110140" => {
                     if r.situacao == Situacao::Pendente {
                         r.situacao = Situacao::Epec;
@@ -454,6 +496,16 @@ impl NotasNfe {
                     r.ja_recusada = a.ja_recusada;
                 }
             }
+            // a cancelada sem evento, com o indice perdido: o `nfeProc` dela so' diz que um dia valeu
+            if let Some((protocolo, cstat)) = canceladas.get(&r.chave) {
+                if !matches!(r.situacao, Situacao::Cancelada | Situacao::Denegada) {
+                    r.situacao = Situacao::Cancelada;
+                    if r.protocolo.is_empty() {
+                        r.protocolo.clone_from(protocolo);
+                    }
+                    r.cstat.clone_from(cstat);
+                }
+            }
             if let Some((por, de)) = substituicoes.get(&r.chave) {
                 // o EPEC que nao chegou a ser guardado nao substitui nada
                 if r.substituida_por.is_empty() && com_xml.contains(por) {
@@ -489,6 +541,8 @@ impl NotasNfe {
         };
         novo.notas
             .sort_by(|a, b| (&a.emissao, &a.chave).cmp(&(&b.emissao, &b.chave)));
+        // refeito o indice, os arquivos ao lado dele acompanham: o que estava ilegivel volta inteiro
+        self.gravar_as_canceladas_sem_evento(&novo)?;
         gravar_json(&caminho_do_indice, &novo)?;
         Ok(feito)
     }

@@ -19,6 +19,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::notification::Notification;
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, ScrollHandle, SharedString,
     Subscription, Window,
@@ -173,6 +175,8 @@ pub(super) struct TelaCaixa {
     pub(super) fase: Fase,
     pub(super) vista: Vista,
     pub(super) desfecho: Option<DesfechoCaixa>,
+    /// A configuracao com que a venda do `desfecho` saiu: a nota dela esta' naquela pasta.
+    pub(super) config_do_desfecho: Config,
     /// A configuracao de outra empresa, pasta ou ambiente que chegou com uma venda a caminho.
     pub(super) config_que_espera: Option<(Config, bool)>,
     /// A troca de empresa espera porque o rascunho do cupom nao gravou: nada se emite ate' guardar ou descartar.
@@ -352,6 +356,7 @@ impl TelaCaixa {
             fase: Fase::Vendendo,
             vista: Vista::Venda,
             desfecho: None,
+            config_do_desfecho: Config::default(),
             config_que_espera: None,
             troca_presa: false,
             cupom_do_desfecho: EstadoDoCupom::Parado,
@@ -437,6 +442,9 @@ impl TelaCaixa {
             }
         }
         self.troca_presa = false;
+        if outra_empresa && self.novo_aberto {
+            self.largar_o_produto_novo(window, cx);
+        }
         if mudou_a_pasta && (self.carregado || com_cupom_dela) {
             // a mesma empresa que so' mudou a pasta segue com tudo o que estava aberto
             if outra_empresa {
@@ -692,7 +700,8 @@ impl TelaCaixa {
         else {
             return;
         };
-        let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
+        // a da venda: depois de trocar de empresa ou de pasta, a nota nao esta' na de agora, e isso nao quer dizer nada
+        let (servicos, config) = (Arc::clone(&self.servicos), self.config_do_desfecho.clone());
         cx.spawn(async move |this, cx| {
             let c = chave.clone();
             let novo = cx
@@ -701,10 +710,21 @@ impl TelaCaixa {
             this.update(cx, |this, cx| {
                 // outra venda pode ter tomado o aviso enquanto se lia
                 let a_mesma = this.desfecho.as_ref().and_then(|d| d.chave()) == Some(&chave);
-                if let (Some(d), true) = (novo, a_mesma) {
-                    this.desfecho = Some(d);
-                    cx.notify();
+                if !a_mesma {
+                    return;
                 }
+                match novo {
+                    Ok(None) => return,
+                    Ok(Some(d)) => this.desfecho = Some(d),
+                    // o aviso de antes fica, mas ele pode ja' nao valer
+                    Err(e) => {
+                        this.erro = Some(format!(
+                            "Não deu para ver como ficou a nota da última venda. {} Confira em Notas.",
+                            e.texto()
+                        ));
+                    }
+                }
+                cx.notify();
             })
             // CALADO-OK: a janela fechou no meio; nao ha tela para atualizar
             .ok();
@@ -1133,6 +1153,27 @@ impl TelaCaixa {
         cx.notify();
     }
 
+    /// A empresa mudou com o formulario do produto novo aberto: guardado agora, ele entraria no cadastro da outra. O que ja' esta'
+    /// gravando termina no da empresa dele.
+    fn largar_o_produto_novo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let digitou = [&self.e.np_descricao, &self.e.np_valor, &self.e.np_ncm]
+            .into_iter()
+            .any(|e| !e.read(cx).value().trim().is_empty());
+        if digitou && (!self.gravando_o_novo || self.outro_formulario) {
+            window.push_notification(
+                Notification::warning(
+                    "A empresa mudou: o produto novo que estava aberto no caixa era da outra e não foi guardado.",
+                )
+                .title("Produto não guardado")
+                .autohide(false),
+                cx,
+            );
+        }
+        self.novo_aberto = false;
+        self.outro_formulario = false;
+        self.erro_do_novo = None;
+    }
+
     /// Guarda o produto novo no cadastro (o mesmo arquivo da NF-e) e o poe no cupom. O NCM de 8 digitos e' obrigatorio.
     pub(super) fn guardar_o_produto_novo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.novo_aberto || self.gravando_o_novo {
@@ -1167,17 +1208,37 @@ impl TelaCaixa {
         self.erro_do_novo = None;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
-            let (s, c) = (Arc::clone(&servicos), config.clone());
+            let (s, c, nome) = (
+                Arc::clone(&servicos),
+                config.clone(),
+                novo.descricao.clone(),
+            );
             let r = cx
                 .background_spawn(async move { s.criar_produto(&c, &novo) })
                 .await;
-            let lido = cx
-                .background_spawn(async move { servicos.ler_produtos(&config) })
+            let (lido, config) = cx
+                .background_spawn(async move { (servicos.ler_produtos(&config), config) })
                 .await;
             this.update_in(cx, |this, window, cx| {
-                (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
                 this.gravando_o_novo = false;
                 let outro = std::mem::take(&mut this.outro_formulario);
+                if crate::servicos::outra_pasta(&this.config, &config) {
+                    // a empresa ou a pasta mudou no meio: a lista e o cupom de agora nao sao os deste produto
+                    this.novo_aberto &= outro;
+                    let texto = match r {
+                        Ok(_) => format!("\"{nome}\" foi guardado no cadastro da pasta de notas de antes, e não entrou neste cupom."),
+                        Err(e) => format!("\"{nome}\" não foi guardado no cadastro da pasta de notas de antes. {}", e.texto()),
+                    };
+                    window.push_notification(
+                        Notification::warning(texto)
+                            .title("A pasta de notas mudou")
+                            .autohide(false),
+                        cx,
+                    );
+                    cx.notify();
+                    return;
+                }
+                (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
                 match r {
                     Ok(codigo) => {
                         this.novo_aberto &= outro;

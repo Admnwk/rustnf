@@ -237,11 +237,7 @@ impl FormCliente {
         poe(CampoCliente::InscricaoMunicipal, &c.inscricao_municipal);
         poe(CampoCliente::InscricaoEstadual, &c.inscricao_estadual);
         poe(CampoCliente::Email, &c.email);
-        // o telefone com codigo do pais (12 a 14 digitos) nao cabe na mascara: cortado, virava outro numero ao guardar
-        let com_o_pais = c.telefone.chars().filter(char::is_ascii_digit).count() > 11;
-        if !com_o_pais {
-            poe(CampoCliente::Telefone, &c.telefone);
-        }
+        poe(CampoCliente::Telefone, &c.telefone);
         poe(CampoCliente::Nif, &c.nif);
         if let Some(e) = &c.endereco {
             poe(CampoCliente::Cep, &e.cep);
@@ -256,9 +252,6 @@ impl FormCliente {
             poe(CampoCliente::Estado, &e.estado);
             f.municipio.clone_from(&e.municipio);
             f.uf.clone_from(&e.uf);
-        }
-        if com_o_pais {
-            f.textos.insert(CampoCliente::Telefone, c.telefone.clone());
         }
         f
     }

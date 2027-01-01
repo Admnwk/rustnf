@@ -18,7 +18,8 @@ use rustnf::nfe::vigencias::Ambiente;
 use rustnf_app::config::Config;
 use rustnf_app::erro::Erro;
 use rustnf_app::nfce::{self, danfce, Modo, Pendente};
-use rustnf_app::notas::nfe::{ambiente_de, NotasNfe, Situacao};
+use rustnf_app::notas::nfe::{ambiente_de, NotasNfe};
+use rustnf_app::notas::ErroNotas;
 use rustnf_app::segredo::Segredo;
 use serde_json::Value;
 
@@ -254,27 +255,20 @@ impl Servicos {
             .map_err(|_| ErroTela::LeituraDaPasta)
     }
 
-    /// Como ficou a NFC-e `chave` que esperava a SEFAZ, se ela ja' tem desfecho na pasta. `None` = segue esperando (ou nao deu para
-    /// ler, e a tela fica como esta).
-    #[must_use]
-    pub fn desfecho_da_nfce(&self, config: &Config, chave: &str) -> Option<DesfechoCaixa> {
-        let r = self.notas_nfce(config).ok()?.registro(chave).ok()?;
-        match r.situacao {
-            Situacao::Autorizada => Some(DesfechoCaixa::Autorizada {
-                chave: r.chave,
-                numero: r.numero,
-                serie: r.serie,
-                protocolo: r.protocolo,
-                recuperada: false,
-                corrigida: false,
-                sem_gravar: false,
-                outro_conteudo: r.outro_conteudo,
-            }),
-            Situacao::Denegada => Some(DesfechoCaixa::Denegada {
-                motivo: format!("código {} da SEFAZ", r.cstat),
-                guia: None,
-            }),
-            _ => None,
+    /// Como ficou a NFC-e `chave` que esperava a SEFAZ. `None` = segue esperando.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroTela::Pasta`] ou [`ErroTela::LeituraDaPasta`]: nao se sabe como ela ficou.
+    pub fn desfecho_da_nfce(
+        &self,
+        config: &Config,
+        chave: &str,
+    ) -> Result<Option<DesfechoCaixa>, ErroTela> {
+        match self.notas_nfce(config)?.registro(chave) {
+            Ok(r) => Ok(DesfechoCaixa::do_registro(&r)),
+            Err(ErroNotas::NaoEncontrada) => Ok(Some(DesfechoCaixa::fora_da_lista(chave))),
+            Err(_) => Err(ErroTela::LeituraDaPasta),
         }
     }
 

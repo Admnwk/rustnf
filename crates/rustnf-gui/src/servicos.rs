@@ -399,6 +399,27 @@ impl Conexao for ConexaoReal {
     }
 }
 
+/// Os bytes do arquivo de configuracao como foram lidos: `None` = nunca lido; `Some(None)` = nao havia arquivo.
+type Bytes = Option<Option<Vec<u8>>>;
+
+/// O arquivo de configuracao lido, antes de valer.
+struct Leitura {
+    config: Config,
+    arquivo: Option<PathBuf>,
+    novo: bool,
+    bytes: Bytes,
+    inicio: Option<NaiveDate>,
+}
+
+/// O arquivo de configuracao lido de novo, que so' vale depois de [`Servicos::aceitar`].
+pub struct Releitura {
+    /// O que a tela mostraria.
+    pub carga: Carga,
+    antes: Bytes,
+    bytes: Bytes,
+    inicio: Option<NaiveDate>,
+}
+
 impl Preparo {
     /// Monta o preparo com o transporte que o chamador quiser (os testes usam um proprio).
     #[must_use]
@@ -454,7 +475,7 @@ pub struct Servicos {
     calendario: Calendario,
     /// O arquivo de configuracao como estava na ultima leitura ou gravacao desta janela (`None` dentro = nao existia):
     /// salvar por cima de um arquivo que outro programa mudou depois disso perderia a mudanca dele.
-    lido: Arc<std::sync::Mutex<Option<Option<Vec<u8>>>>>,
+    lido: Arc<std::sync::Mutex<Bytes>>,
     /// As NFS-e cujo XML esta janela ja leu: a chave e se ela e' de teste (`Servicos::notas_de_teste`).
     ambiente_das_notas: Arc<std::sync::Mutex<std::collections::HashMap<String, bool>>>,
 }
@@ -683,13 +704,62 @@ impl Servicos {
     ///
     /// [`ErroTela::Configuracao`] se o arquivo existe e nao pode ser lido.
     pub fn carregar(&self) -> Result<Carga, ErroTela> {
-        let env = &*self.env;
         // ler, lembrar e aplicar o inicio da cobranca sob a MESMA trava de `salvar`: uma carga que leu o arquivo antes
         // de uma gravacao nao aplica o inicio velho por cima do novo
         let mut lido = self
             .lido
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let l = self.ler_o_arquivo()?;
+        self.aplicar_calendario(l.inicio)?;
+        *lido = l.bytes.clone();
+        drop(lido);
+        Ok(self.carga(l))
+    }
+
+    /// Le o arquivo de configuracao de novo SEM conta-lo como visto: entre a leitura e a hora em que a tela a mostra, um Salvar ainda
+    /// recusa a mudanca de outro programa. Quem mostra a leitura chama [`Self::aceitar`] antes.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroTela::Configuracao`], como [`Self::carregar`].
+    pub fn reler(&self) -> Result<Releitura, ErroTela> {
+        let antes = (self.lido.lock())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let l = self.ler_o_arquivo()?;
+        let (bytes, inicio) = (l.bytes.clone(), l.inicio);
+        Ok(Releitura {
+            carga: self.carga(l),
+            antes,
+            bytes,
+            inicio,
+        })
+    }
+
+    /// A tela vai mostrar `r`: o arquivo passa a contar como visto, e o inicio da cobranca dele vale. `false` = esta janela gravou ou
+    /// leu o arquivo depois daquela leitura, que ja' e' velha: nada muda.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroTela::Configuracao`] se o inicio da cobranca nao pode valer: o arquivo segue por ver.
+    pub fn aceitar(&self, r: &Releitura) -> Result<bool, ErroTela> {
+        let mut lido = self
+            .lido
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *lido != r.antes {
+            return Ok(false);
+        }
+        self.aplicar_calendario(r.inicio)?;
+        *lido = r.bytes.clone();
+        Ok(true)
+    }
+
+    fn ler_o_arquivo(&self) -> Result<Leitura, ErroTela> {
+        let env = &*self.env;
+        // os bytes ANTES da leitura: se outro programa grava entre as duas, o Salvar seguinte recusa
+        let bytes = self.local_do_arquivo().map(|c| std::fs::read(c).ok());
         let (config, arquivo, novo) = match Config::carregar_com(self.explicito.as_deref(), env) {
             Ok((c, a)) => {
                 let novo = a.is_none();
@@ -706,9 +776,19 @@ impl Servicos {
         let inicio = self
             .inicio_cobranca(&config)
             .map_err(|e| ErroTela::Configuracao(texto_da_configuracao(&e)))?;
-        *lido = self.local_do_arquivo().map(|c| std::fs::read(c).ok());
-        self.aplicar_calendario(inicio)?;
-        drop(lido);
+        Ok(Leitura {
+            config,
+            arquivo,
+            novo,
+            bytes,
+            inicio,
+        })
+    }
+
+    /// O que a tela precisa da leitura, com a tabela da NCM da pasta dela.
+    fn carga(&self, l: Leitura) -> Carga {
+        let env = &*self.env;
+        let (config, arquivo, novo) = (l.config, l.arquivo, l.novo);
         let (ambiente, variaveis, pasta) = match Efetiva::de(config.clone(), arquivo.clone(), env) {
             Ok(e) => (
                 Ambiente::de_config(&e.config.sefin.ambiente),
@@ -723,20 +803,14 @@ impl Servicos {
         };
         // a tabela da NCM gravada na pasta que nao abre deixa a embutida em uso; "Atualizar a tabela" grava outra por cima
         let ncm_nao_abriu = self.ncm.carregar(&pasta).is_err();
-        Ok(Carga {
+        Carga {
             config,
             arquivo,
             arquivo_novo: novo,
             variaveis,
             ambiente,
             ncm_nao_abriu,
-        })
-    }
-
-    /// A leitura que a tela nao mostrou (a pessoa ja' digitava) nao conta como vista: o Salvar seguinte recusa, em vez de passar
-    /// por cima do que outro programa gravou.
-    pub fn esquecer_a_leitura(&self) {
-        *(self.lido.lock()).unwrap_or_else(std::sync::PoisonError::into_inner) = Some(None);
+        }
     }
 
     /// Confere e grava a configuracao (de forma atomica) no arquivo em uso.

@@ -94,3 +94,118 @@ fn apagar_um_servico_pelo_botao_tira_so_ele(cx: &mut TestAppContext) {
     let ficaram = servicos_do_disco(&c);
     assert!(ficaram.len() == 2 && ficaram.iter().all(|s| s.codigo != sai));
 }
+
+/// So' vale a conferencia do que esta' na tela: outro arquivo, outra opcao ou outra pasta, e a resposta que chega depois nao conta.
+#[gpui_kit::test]
+fn a_conferencia_do_arquivo_de_antes_nao_se_importa(cx: &mut TestAppContext) {
+    let c = cenario(cx);
+    aberta(cx, &c, 4);
+    let arquivo = |nome: &str, linhas: &str| {
+        let a = c.pasta.caminho().join(nome);
+        std::fs::write(&a, format!("apelido;documento;nome\n{linhas}")).unwrap();
+        a.to_string_lossy().into_owned()
+    };
+    let a = arquivo("a.csv", "novo1;12345678909;Novo Um\n");
+    let b = arquivo("b.csv", "maria;52998224725;Maria Trocada\n");
+    clicar(cx, &c, "cadastros-importar-exportar");
+    let conferir = |cx: &mut TestAppContext, caminho: &str| {
+        let (tela, caminho) = (c.tela.clone(), caminho.to_string());
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            tela.update(cx, |t, cx| {
+                t.digitar_caminho(&caminho, window, cx);
+                t.conferir_arquivo(window, cx);
+            });
+        })
+        .unwrap();
+    };
+    let previsto = |cx: &mut TestAppContext| {
+        for _ in 0..15 {
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        cx.update(|cx| match c.tela.read(cx).arquivos.conferido.clone() {
+            Some(Conferido::Previsto { previsao, .. }) => Some((
+                previsao.previsao.importacao.criados,
+                previsao.previsao.importacao.substituidos,
+                previsao.previsao.recusadas.len(),
+            )),
+            _ => None,
+        })
+    };
+    // escolheu o B com o A ainda sendo lido: vale o B
+    conferir(cx, &a);
+    conferir(cx, &b);
+    assert_eq!(previsto(cx), Some((0, 0, 1)));
+    // com o A pronto na tela, escolher o B tira o A na hora: Importar nao grava o arquivo de antes
+    conferir(cx, &a);
+    assert_eq!(previsto(cx), Some((1, 0, 0)));
+    conferir(cx, &b);
+    assert!(!cx.update(|cx| c.tela.read(cx).arquivos.pode_importar()));
+    // a opcao mudou com a leitura no ar: a previa e' a da opcao de agora
+    clicar(cx, &c, "cadastros-substituir");
+    assert!(cx.update(|cx| c.tela.read(cx).arquivos.substituir));
+    assert_eq!(previsto(cx), Some((0, 1, 0)));
+    // e a pasta mudou: a previa era do cadastro da outra
+    let mut outra = c.config.clone();
+    outra.notas.pasta = (c.pasta.caminho().join("outra"))
+        .to_string_lossy()
+        .into_owned();
+    std::fs::create_dir_all(&outra.notas.pasta).unwrap();
+    conferir(cx, &a);
+    cx.update(|cx| {
+        c.tela
+            .update(cx, |t, cx| t.definir_config(outra.clone(), true, cx))
+    });
+    assert_eq!(previsto(cx), None);
+}
+
+/// A importacao que termina depois de a pasta mudar avisa de onde e', e nao mexe no que a tela mostra agora.
+#[gpui_kit::test]
+fn a_importacao_que_volta_noutra_pasta_so_avisa(cx: &mut TestAppContext) {
+    use gpui_kit::component::WindowExt as _;
+    let c = cenario(cx);
+    aberta(cx, &c, 4);
+    let a = c.pasta.caminho().join("a.csv");
+    std::fs::write(&a, "apelido;documento;nome\nnovo1;12345678909;Novo Um\n").unwrap();
+    clicar(cx, &c, "cadastros-importar-exportar");
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.tela.update(cx, |t, cx| {
+            t.digitar_caminho(&a.to_string_lossy(), window, cx);
+            t.conferir_arquivo(window, cx);
+        });
+    })
+    .unwrap();
+    let tela = c.tela.clone();
+    esperar_ate(cx, "o arquivo conferido", move |cx| {
+        cx.update(|cx| tela.read(cx).arquivos.pode_importar())
+    });
+    let mut outra = c.config.clone();
+    outra.notas.pasta = (c.pasta.caminho().join("outra"))
+        .to_string_lossy()
+        .into_owned();
+    std::fs::create_dir_all(&outra.notas.pasta).unwrap();
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.tela.update(cx, |t, cx| {
+            t.importar_agora(window, cx);
+            t.definir_config(outra.clone(), true, cx);
+        });
+    })
+    .unwrap();
+    let tela = c.tela.clone();
+    esperar_ate(cx, "o fim da importacao", move |cx| {
+        cx.update(|cx| !tela.read(cx).salvando)
+    });
+    cx.run_until_parked();
+    assert_eq!(clientes_do_disco(&c).len(), 5, "entrou na pasta dela");
+    assert_eq!(
+        cx.update(|cx| c.tela.read(cx).arquivos.resultado.clone()),
+        None
+    );
+    assert_eq!(cx.update(|cx| c.tela.read(cx).total_de_clientes), 0);
+    let avisos = cx
+        .update_window(c.janela.into(), |_, window, cx| {
+            window.notifications(cx).len()
+        })
+        .unwrap();
+    assert_eq!(avisos, 1);
+}

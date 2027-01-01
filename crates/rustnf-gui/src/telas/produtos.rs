@@ -42,7 +42,7 @@ use crate::modelo::nfe_ibscbs::leva_o_grupo;
 use crate::modelo::nfe_nova::{ContextoNfe, ItemNfe};
 use crate::modelo::nfe_produtos::{Cadastro, Lido, Produto};
 use crate::modelo::nfe_seletivo::dia_do_cadastro;
-use crate::servicos::Servicos;
+use crate::servicos::{ErroTela, Servicos};
 use crate::telas::digitacao::{entrar_no_dinheiro, reescrever, sair_do_dinheiro};
 
 /// O que o preco do cadastro quer dizer para quem leva o IBS e a CBS na nota.
@@ -107,6 +107,24 @@ pub(super) struct TelaProdutos {
     /// O dialogo "Buscar classificacao" (do IBS/CBS).
     pub(super) buscar_class_trib: Entity<BuscarCodigo>,
     _subs: Vec<Subscription>,
+}
+
+/// O que se mandou guardar, para o fim da gravacao saber se o formulario ainda e' o mesmo.
+pub(super) struct Enviado {
+    edicao: Edicao,
+    buffer: ItemNfe,
+    abertura: u64,
+    /// O codigo do produto antes da edicao (`None` = produto novo).
+    codigo_de_antes: Option<String>,
+    descricao: String,
+}
+
+/// Dois avisos num so': o que veio primeiro nao se perde.
+fn juntos(a: Option<String>, b: Option<String>) -> Option<String> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(format!("{a} {b}")),
+        (a, b) => a.or(b),
+    }
 }
 
 impl TelaProdutos {
@@ -241,8 +259,7 @@ impl TelaProdutos {
             self.cadastro = Cadastro::default();
         }
         if pronta && !self.carregado {
-            let aviso = self.aviso_da_troca.take();
-            self.recarregar_com(aviso, cx);
+            self.recarregar(cx);
         }
         cx.notify();
     }
@@ -254,25 +271,20 @@ impl TelaProdutos {
                 != (self.original.as_ref()).map_or_else(ItemNfe::default, Produto::para_item)
     }
 
-    /// Le o cadastro de novo, fora da tela (a Nova NF-e pode ter guardado produtos).
-    pub(super) fn recarregar(&mut self, cx: &mut Context<Self>) {
-        self.recarregar_com(None, cx);
-    }
-
     /// Fica com o que foi lido de `pasta`. A leitura que falhou nao esvazia a lista (o aviso diz o que houve), e a que comecou
-    /// antes de a pasta mudar nao entra na lista da outra.
-    fn receber(&mut self, lido: Lido, pasta: &Config, aviso: Option<String>) {
+    /// antes de a pasta mudar nao entra na lista da outra. O aviso da troca de pasta sai junto do que a leitura trouxer.
+    fn receber(&mut self, lido: Lido, pasta: &Config) {
         if crate::servicos::outra_pasta(&self.config, pasta) {
             return;
         }
-        self.aviso = lido.aviso.or(aviso);
+        self.aviso = juntos(self.aviso_da_troca.take(), lido.aviso);
         if lido.lida {
             self.cadastro = lido.cadastro;
         }
     }
 
-    /// Como [`Self::recarregar`], com o aviso da tela quando a leitura nao traz outro.
-    fn recarregar_com(&mut self, aviso: Option<String>, cx: &mut Context<Self>) {
+    /// Le o cadastro de novo, fora da tela (a Nova NF-e pode ter guardado produtos).
+    pub(super) fn recarregar(&mut self, cx: &mut Context<Self>) {
         if !self.pronta {
             return;
         }
@@ -284,12 +296,21 @@ impl TelaProdutos {
                 .background_spawn(async move { (servicos.ler_produtos(&config), config) })
                 .await;
             this.update(cx, |this, cx| {
-                this.receber(lido, &config, aviso);
+                this.receber(lido, &config);
                 cx.notify();
             })
             .ok();
         })
         .detach();
+    }
+
+    /// Poe na lista o produto como foi gravado, no lugar do de codigo `antes` (o que se editou) ou no fim.
+    fn por_na_lista(&mut self, p: Produto, antes: Option<&str>) {
+        let lista = &mut self.cadastro.produtos;
+        match lista.iter().position(|q| Some(q.codigo.as_str()) == antes) {
+            Some(i) => lista[i] = p,
+            None => lista.push(p),
+        }
     }
 
     /// Abre outro produto (ou um novo). Com um aberto e mexido, pergunta antes: o que foi digitado nele se perderia.
@@ -364,9 +385,7 @@ impl TelaProdutos {
             return;
         }
         let anterior = self.original.clone();
-        let enviado = (self.edicao.clone(), self.buffer.clone());
-        let abertura = self.abertura;
-        let descricao = produto.descricao.clone();
+        let enviado = self.o_que_vai();
         self.salvando = true;
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
@@ -379,40 +398,71 @@ impl TelaProdutos {
                 })
                 .await;
             this.update(cx, |this, cx| {
-                this.salvando = false;
-                this.receber(lido, &config, None);
-                // a pessoa abriu outro (ou seguiu digitando) enquanto este gravava: o formulario de agora fica
-                let o_mesmo = enviado == (this.edicao.clone(), this.buffer.clone());
-                let o_aberto = this.abertura == abertura && this.edicao != Edicao::Nenhuma;
-                match r {
-                    Ok(_) if o_mesmo => this.edicao = Edicao::Nenhuma,
-                    Ok(codigo) if o_aberto => {
-                        // seguiu digitando no mesmo: o proximo Guardar troca o que acabou de ser gravado, achado pelo codigo (outro
-                        // produto pode ter a mesma descricao)
-                        let i = (this.cadastro.produtos.iter()).position(|p| p.codigo == codigo);
-                        if let Some(i) = i {
-                            this.original = Some(this.cadastro.produtos[i].clone());
-                            this.edicao = Edicao::Existente(i);
-                        } else {
-                            this.edicao = Edicao::Nenhuma;
-                        }
-                    }
-                    Ok(_) => {}
-                    Err(e) if o_mesmo || o_aberto => this.erro = Some(e.texto()),
-                    // o erro e' do produto de antes, e nao do que esta' na tela
-                    Err(e) => {
-                        this.aviso = Some(format!(
-                            "O produto \"{}\" não foi guardado. {}",
-                            descricao,
-                            e.texto()
-                        ));
-                    }
-                }
+                this.salvou(&enviado, r, lido, &config);
                 cx.notify();
             })
             .ok();
         })
         .detach();
+    }
+
+    /// O formulario como esta', para [`Self::salvou`] comparar.
+    pub(super) fn o_que_vai(&self) -> Enviado {
+        Enviado {
+            edicao: self.edicao.clone(),
+            buffer: self.buffer.clone(),
+            abertura: self.abertura,
+            codigo_de_antes: self.original.as_ref().map(|o| o.codigo.clone()),
+            descricao: self.buffer.descricao.trim().to_string(),
+        }
+    }
+
+    /// A gravacao terminou (`r`), e a lista se releu (`lido`) da pasta de `config`.
+    pub(super) fn salvou(
+        &mut self,
+        enviado: &Enviado,
+        r: Result<Produto, ErroTela>,
+        lido: Lido,
+        config: &Config,
+    ) {
+        self.salvando = false;
+        let releu = lido.lida;
+        let daqui = !crate::servicos::outra_pasta(&self.config, config);
+        self.receber(lido, config);
+        if let (Ok(p), true, false) = (&r, daqui, releu) {
+            // gravou, e a lista nao se releu: o produto entra nela como ficou no cadastro
+            self.por_na_lista(p.clone(), enviado.codigo_de_antes.as_deref());
+        }
+        // a pessoa abriu outro (ou seguiu digitando) enquanto este gravava: o formulario de agora fica
+        let o_mesmo = enviado.edicao == self.edicao && enviado.buffer == self.buffer;
+        let o_aberto = self.abertura == enviado.abertura && self.edicao != Edicao::Nenhuma;
+        match r {
+            Ok(_) if o_mesmo => self.edicao = Edicao::Nenhuma,
+            Ok(gravado) if o_aberto => {
+                // seguiu digitando no mesmo: o proximo Guardar troca o que acabou de ser gravado, achado pelo codigo (outro
+                // produto pode ter a mesma descricao)
+                let i = (self.cadastro.produtos.iter()).position(|p| p.codigo == gravado.codigo);
+                if let Some(i) = i {
+                    self.original = Some(self.cadastro.produtos[i].clone());
+                    self.edicao = Edicao::Existente(i);
+                } else {
+                    // outro programa o apagou logo depois: o que se digitou fica, e Guardar o cria de novo
+                    self.original = None;
+                    self.edicao = Edicao::Novo;
+                }
+            }
+            Ok(_) => {}
+            Err(e) if o_mesmo || o_aberto => self.erro = Some(e.texto()),
+            // o erro e' do produto de antes, e nao do que esta' na tela
+            Err(e) => {
+                let texto = format!(
+                    "O produto \"{}\" não foi guardado. {}",
+                    enviado.descricao,
+                    e.texto()
+                );
+                self.aviso = juntos(Some(texto), self.aviso.take());
+            }
+        }
     }
 
     fn pedir_para_apagar(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -451,7 +501,7 @@ impl TelaProdutos {
             this.update_in(cx, |this, window, cx| {
                 match r {
                     Ok((lido, config)) => {
-                        this.receber(lido, &config, None);
+                        this.receber(lido, &config);
                         // so' fecha o formulario do produto que saiu: o de outro (ou um novo) segue com o que foi digitado
                         if (this.original.as_ref()).is_some_and(|o| o.codigo == codigo) {
                             this.edicao = Edicao::Nenhuma;

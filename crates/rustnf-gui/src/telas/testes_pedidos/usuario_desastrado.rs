@@ -110,3 +110,45 @@ fn a_troca_de_empresa_espera_a_confirmacao_do_pedido(cx: &mut TestAppContext) {
     let aviso = cx.update(|cx| c.tela.read(cx).aviso.clone()).unwrap().1;
     assert!(aviso.starts_with("Pedido da empresa de antes"), "{aviso}");
 }
+
+/// Com outro pedido a caminho da Sefin, "Confirmar mesmo assim" fica desligado: o clique nao faria nada.
+#[gpui_kit::test]
+fn com_outro_pedido_no_ar_o_acima_do_limite_fica_desligado(cx: &mut TestAppContext) {
+    use crate::telas::pedidos::Etapa;
+    let c = normal(cx);
+    abrir(cx, &c, &c.ids.acima_do_limite);
+    let tela = c.tela.clone();
+    esperar_ate(cx, "o limite do pedido", move |cx| {
+        cx.update(|cx| tela.read(cx).limite_do_pedido.is_some())
+    });
+    let no_ar = |sim: bool, cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            c.tela.update(cx, |t, cx| {
+                t.fase = if sim {
+                    Fase::Trabalhando {
+                        id: c.ids.nfse_restrita.clone(),
+                        etapa: Etapa::Enviando,
+                    }
+                } else {
+                    Fase::Parada
+                };
+                cx.notify();
+            })
+        });
+    };
+    let desligado = |cx: &mut TestAppContext| {
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window.find("pedido-acima-do-limite").disabled()
+        })
+        .unwrap()
+    };
+    no_ar(true, cx);
+    assert_eq!(desligado(cx), Some(true));
+    clicar(cx, &c, "pedido-acima-do-limite");
+    assert!(!existe(cx, &c, "pedido-acima-ok"));
+    no_ar(false, cx);
+    assert_ne!(desligado(cx), Some(true));
+    clicar(cx, &c, "pedido-acima-do-limite");
+    assert!(existe(cx, &c, "pedido-acima-ok"));
+}

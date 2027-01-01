@@ -12,6 +12,7 @@ use gpui_kit::component::WindowExt as _;
 use gpui_kit::{AppContext as _, Context, Window};
 
 use super::raiz::{Aviso, Raiz};
+use super::raiz_nfe::{avisar_que_mudou, Testado};
 use crate::fora;
 use crate::modelo::campo::Campo;
 use crate::servicos::ErroTela;
@@ -71,7 +72,7 @@ impl Raiz {
         let config = self.formulario.para_config();
         let senha = self.senha_digitada(cx);
         let servicos = Arc::clone(&self.servicos);
-        let testado = super::raiz_nfe::o_que_se_testa(&config);
+        let testado = Testado::novo(&config, self.senha_digitada(cx));
         self.ocupado.certificado = true;
         self.resultado_cert = None;
         self.erros_externos.remove(&Campo::Pfx);
@@ -83,10 +84,12 @@ impl Raiz {
                     async move { servicos.testar_certificado(&config, senha.as_ref()) },
                 )
                 .await;
-            this.update_in(cx, |this, _, cx| {
+            this.update_in(cx, |this, window, cx| {
                 this.ocupado.certificado = false;
-                if testado != super::raiz_nfe::o_que_se_testa(&this.formulario.para_config()) {
-                    // o certificado (ou o ambiente) ja' e' outro: o resultado seria lido como o dele
+                let agora = Testado::novo(&this.formulario.para_config(), this.senha_digitada(cx));
+                if !testado.vale_para(&agora) {
+                    // o certificado, a senha ou o ambiente ja' e' outro: o resultado seria lido como o dele
+                    avisar_que_mudou(window, cx);
                     cx.notify();
                     return;
                 }
@@ -201,7 +204,7 @@ impl Raiz {
         let senha = self.senha_digitada(cx);
         let servicos = Arc::clone(&self.servicos);
         let conexao = servicos.conexao();
-        let testado = super::raiz_nfe::o_que_se_testa(&config);
+        let testado = Testado::novo(&config, self.senha_digitada(cx));
         self.ocupado.conexao = true;
         self.resultado_conexao = None;
         self.erros_externos.remove(&Campo::Pfx);
@@ -224,9 +227,11 @@ impl Raiz {
                 },
                 Err(e) => Err(e),
             };
-            this.update_in(cx, |this, _, cx| {
+            this.update_in(cx, |this, window, cx| {
                 this.ocupado.conexao = false;
-                if testado != super::raiz_nfe::o_que_se_testa(&this.formulario.para_config()) {
+                let agora = Testado::novo(&this.formulario.para_config(), this.senha_digitada(cx));
+                if !testado.vale_para(&agora) {
+                    avisar_que_mudou(window, cx);
                     cx.notify();
                     return;
                 }

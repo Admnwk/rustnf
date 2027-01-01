@@ -14,7 +14,7 @@ use rustnf::nfe::sefaz::Desfecho;
 use rustnf_app::erro::Erro;
 use rustnf_app::nfce::{Emissao, Gravada, Pendente, Prazo};
 use rustnf_app::nfe::{numero_inutilizado, Emitida};
-use rustnf_app::notas::nfe::Situacao;
+use rustnf_app::notas::nfe::{Registro, Situacao};
 
 use super::mascara::frase;
 use super::nfce_caixa::PendenciaCaixa;
@@ -114,6 +114,14 @@ pub enum DesfechoCaixa {
         /// As pendencias.
         pendencias: Vec<PendenciaCaixa>,
     },
+    /// A nota que esperava a SEFAZ acabou por outro caminho (cancelada, recusada na retomada, fora da lista): o aviso de aguardar
+    /// ou transmitir ja' nao vale.
+    Encerrada {
+        /// O titulo curto.
+        titulo: String,
+        /// O que houve e o que fazer.
+        texto: String,
+    },
 }
 
 impl DesfechoCaixa {
@@ -124,6 +132,64 @@ impl DesfechoCaixa {
             Ok(Emissao::Enviada(e)) => Self::da_enviada(&e),
             Ok(Emissao::Offline(g)) => Self::da_offline(&g),
             Err(e) => Self::do_erro(&e),
+        }
+    }
+
+    /// O desfecho da nota que esperava a SEFAZ, pelo `registro` dela na pasta. `None` = segue esperando.
+    #[must_use]
+    pub fn do_registro(r: &Registro) -> Option<Self> {
+        match r.situacao {
+            Situacao::Autorizada => Some(Self::Autorizada {
+                chave: r.chave.clone(),
+                numero: r.numero.clone(),
+                serie: r.serie.clone(),
+                protocolo: r.protocolo.clone(),
+                recuperada: false,
+                corrigida: false,
+                sem_gravar: false,
+                outro_conteudo: r.outro_conteudo,
+            }),
+            Situacao::Denegada => Some(Self::Denegada {
+                motivo: format!("código {} da SEFAZ", r.cstat),
+                guia: None,
+            }),
+            Situacao::Cancelada => Some(Self::Encerrada {
+                titulo: format!("NFC-e nº {} cancelada", r.numero),
+                texto: "A nota desta venda foi cancelada na SEFAZ: não há mais nada a transmitir.".into(),
+            }),
+            Situacao::Pendente | Situacao::Epec if r.recusa_de_inutilizado() => {
+                Some(Self::Encerrada {
+                    titulo: format!("NFC-e nº {} recusada", r.numero),
+                    texto: frase(TEXTO_SEGUE_INUTILIZADA),
+                })
+            }
+            Situacao::Pendente | Situacao::Epec if !r.recusa.is_empty() => Some(Self::Encerrada {
+                titulo: format!("NFC-e nº {} recusada", r.numero),
+                texto: format!(
+                    "A SEFAZ recusou a transmissão ({}). O cliente já levou o cupom, então a nota se corrige com a mesma chave: em \"Fechar o caixa\", use \"Corrigir esta venda\".",
+                    r.recusa
+                ),
+            }),
+            Situacao::Pendente | Situacao::Epec | Situacao::Inutilizada => None,
+        }
+    }
+
+    /// O desfecho da nota que esperava a SEFAZ e ja' nao esta' na lista: a retomada terminou sem autoriza-la.
+    #[must_use]
+    pub fn fora_da_lista(chave: &str) -> Self {
+        // na chave, o numero sao 9 algarismos depois da serie, e o tipo de emissao vem logo a seguir (9 = sem internet)
+        let numero = chave
+            .get(25..34)
+            .map_or("", |n| n.trim_start_matches('0'))
+            .to_string();
+        let texto = if chave.get(34..35) == Some("9") {
+            "A nota desta venda, emitida sem internet, saiu da lista sem ser autorizada: o cupom que o cliente levou não vale como nota. Fale com o seu contador antes de emitir outra."
+        } else {
+            "A SEFAZ não autorizou a nota desta venda, e ela saiu da lista. Se a venda aconteceu, monte o cupom e emita de novo."
+        };
+        Self::Encerrada {
+            titulo: format!("NFC-e nº {numero} não autorizada"),
+            texto: texto.into(),
         }
     }
 
@@ -310,6 +376,7 @@ impl DesfechoCaixa {
             Self::SefazFora { numero, .. } => format!("NFC-e nº {numero}: SEFAZ parada"),
             Self::Offline { numero, .. } => format!("NFC-e nº {numero} emitida sem internet"),
             Self::Recusada { .. } => "A venda ainda não pode ser emitida".into(),
+            Self::Encerrada { titulo, .. } => titulo.clone(),
         }
     }
 
@@ -420,6 +487,7 @@ impl DesfechoCaixa {
                 .first()
                 .map(|p| format!("{} {}", p.mensagem, p.como_resolver))
                 .unwrap_or_default(),
+            Self::Encerrada { texto, .. } => texto.clone(),
         }
     }
 }

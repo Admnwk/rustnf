@@ -768,6 +768,11 @@ fn notas(acao: AcaoNotasNfe, config: Option<&Path>) -> Result<(), Erro> {
                     "aviso: substituicoes.json esta ilegivel, e a lista refeita nao sabe quais notas um EPEC substituiu. Antes de retomar uma pendente, confira se a venda dela ja' nao saiu em outra nota (em EPEC ou autorizada)"
                 );
             }
+            if feito.canceladas_perdidas {
+                eprintln!(
+                    "aviso: canceladas.json esta ilegivel, e a lista refeita nao sabe quais notas foram canceladas sem o evento guardado na pasta. Confira na SEFAZ (consulta pela chave) a autorizada que voce lembra de ter cancelado"
+                );
+            }
             if feito.ignorados > 0 {
                 eprintln!(
                     "aviso: {} de fora ({} uma NF-e nem um evento legivel, ou {} fora do lugar)",

@@ -133,6 +133,65 @@ impl ClienteConhecido {
     }
 }
 
+/// As respostas sobre o cliente (uso ou revenda, inscricao estadual) que estavam na tela com o documento dele. Trocado o documento, a
+/// que continua igual sai: a situacao fiscal de um cliente nao vai na nota de outro.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RespostasDoCliente {
+    titular: String,
+    consumo: Option<Consumo>,
+    contribuinte: Option<Contribuinte>,
+}
+
+impl RespostasDoCliente {
+    /// As respostas que estao em `d`, como do documento `titular`. `None` = sem documento ou sem resposta.
+    #[must_use]
+    pub fn de(titular: Option<String>, d: &DadosNfe) -> Option<Self> {
+        Some(Self {
+            titular: titular?,
+            consumo: d.consumo,
+            contribuinte: d.contribuinte,
+        })
+        .filter(|r| r.consumo.is_some() || r.contribuinte.is_some())
+    }
+
+    /// Junta as de `antes`, se eram do mesmo documento, as que a tela acabou de responder: as que `d` tem e `sem` nao tinha.
+    #[must_use]
+    pub fn com_mais(
+        antes: Option<Self>,
+        titular: String,
+        sem: &DadosNfe,
+        d: &DadosNfe,
+    ) -> Option<Self> {
+        let antes = antes.filter(|a| a.titular == titular);
+        let (consumo, contribuinte) = antes.map_or((None, None), |a| (a.consumo, a.contribuinte));
+        Some(Self {
+            titular,
+            consumo: d.consumo.filter(|_| sem.consumo.is_none()).or(consumo),
+            contribuinte: d
+                .contribuinte
+                .filter(|_| sem.contribuinte.is_none())
+                .or(contribuinte),
+        })
+        .filter(|r| r.consumo.is_some() || r.contribuinte.is_some())
+    }
+
+    /// O documento passou a ser `documento`: tira de `d` a resposta do outro que ainda esta' como ficou. Diz se tirou alguma.
+    pub fn largar(&self, documento: &str, d: &mut DadosNfe) -> bool {
+        if documento == self.titular {
+            return false;
+        }
+        let consumo = self.consumo.is_some() && d.consumo == self.consumo;
+        let contribuinte = self.contribuinte.is_some() && d.contribuinte == self.contribuinte;
+        if consumo {
+            d.consumo = None;
+        }
+        if contribuinte {
+            d.contribuinte = None;
+        }
+        consumo || contribuinte
+    }
+}
+
 /// A NF-e anterior como assistente: os dados e o que nao deu para ler.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModeloNfe {

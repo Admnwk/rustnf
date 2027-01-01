@@ -182,11 +182,12 @@ pub const TEXTO_SEM_RESPOSTA: &str = "A Sefin Nacional não respondeu (ou está 
 pub const EXPLICACAO_DE_TENTAR_DE_NOVO: &str = "Tentar de novo reenvia exatamente o mesmo pedido (mesmo número de DPS e mesma data e hora de emissão). Se a nota já existir na Sefin, ela é recuperada, sem duplicar.";
 
 /// O aviso de quem desiste de uma tentativa sem desfecho. O numero da DPS nao avanca na desistencia: a proxima
-/// emissao usa o mesmo, e a Sefin devolve a nota anterior se ela existir.
+/// emissao usa o mesmo, e a Sefin devolve a nota anterior se ela existir. Conferida em Notas e achada, o numero dela fecha, e a
+/// proxima emissao ja' seria outra nota da mesma venda: por isso o aviso manda olhar la' primeiro.
 #[must_use]
 pub fn aviso_de_desistir(serie: &str, numero: u64) -> String {
     format!(
-        "A nota PODE ter sido autorizada (DPS número {numero}, série {serie}). A próxima emissão usa esse mesmo número: se a nota anterior existir na Sefin, é ela que volta, e a tela avisa quando os dados dela não são os do formulário."
+        "A nota PODE ter sido autorizada (DPS número {numero}, série {serie}). Confira em Notas antes de emitir de novo: se ela aparecer lá, esta venda já tem nota. Sem conferir, a próxima emissão usa esse mesmo número: se a nota anterior existir na Sefin, é ela que volta, e a tela avisa quando os dados dela não são os do formulário."
     )
 }
 
@@ -439,5 +440,6 @@ mod testes {
         assert!(a.contains("número 42"));
         assert!(a.contains("série 1"));
         assert!(a.contains("mesmo número"));
+        assert!(a.contains("Confira em Notas") && a.contains("já tem nota"));
     }
 }

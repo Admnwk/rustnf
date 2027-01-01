@@ -13,6 +13,7 @@ use gpui_kit::component::WindowExt as _;
 use gpui_kit::{AppContext as _, Context, Window};
 
 use super::raiz::{Aviso, Raiz};
+use super::raiz_nfe::{avisar_que_mudou, Testado};
 use crate::modelo::campo::Campo;
 use crate::modelo::passos::Passo;
 use crate::servicos::ErroTela;
@@ -61,6 +62,7 @@ impl Raiz {
     ) {
         let config = self.formulario.para_config();
         let digitada = self.senha_digitada(cx);
+        let testado = Testado::novo(&config, self.senha_digitada(cx));
         let servicos = Arc::clone(&self.servicos);
         self.ocupado.passo = true;
         self.erros_externos.remove(&Campo::Pfx);
@@ -93,6 +95,20 @@ impl Raiz {
                 .await;
             this.update_in(cx, |this, window, cx| {
                 this.ocupado.passo = false;
+                let agora = Testado::novo(&this.formulario.para_config(), this.senha_digitada(cx));
+                if !testado.vale_para(&agora) {
+                    // o que se conferiu nao e' o que esta' na tela: o passo nao segue com um certificado que ninguem abriu
+                    avisar_que_mudou(window, cx);
+                    this.atualizar_certificado(cx);
+                    cx.notify();
+                    return;
+                }
+                if this.passo != Passo::Certificado {
+                    // a pessoa voltou um passo: seguir daqui a tiraria de onde ela esta'
+                    this.atualizar_certificado(cx);
+                    cx.notify();
+                    return;
+                }
                 match r {
                     Ok((aviso, avisos)) => {
                         if !avisos.is_empty() {

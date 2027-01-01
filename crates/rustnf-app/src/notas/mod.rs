@@ -261,6 +261,14 @@ impl ErroNotas {
     pub(crate) fn a_lista_nao_abre(self) -> bool {
         matches!(self, Self::IndiceSumiu | Self::Corrompido | Self::Leitura)
     }
+
+    /// O `erro` e' da pasta ocupada por outro programa, ou que nao se le nem grava agora: o mesmo pedido, mais tarde, pode dar certo.
+    #[must_use]
+    pub fn passa_sozinho(erro: &Erro) -> bool {
+        // a pasta vira `Erro::Entrada` com a frase dela, e so' a frase a separa do dado que esta' errado
+        matches!(erro, Erro::Entrada(t)
+            if [Self::Bloqueada, Self::Pasta, Self::Leitura, Self::Gravacao].iter().any(|e| *t == e.to_string()))
+    }
 }
 
 impl From<ErroNotas> for Erro {

@@ -325,7 +325,8 @@ fn desfecho_na_tela(
     desfecho: &DesfechoDoPedido,
     cx: &mut Context<TelaPedidos>,
 ) -> AnyElement {
-    let _ = t;
+    // um pedido por vez: com outro no ar, confirmar este nao faria nada
+    let outro = matches!(t.fase, Fase::Trabalhando { .. });
     let g = desfecho.gravidade();
     let mut corpo = v_flex()
         .id("pedido-desfecho")
@@ -373,6 +374,7 @@ fn desfecho_na_tela(
                         .label("Confirmar mesmo assim")
                         .outline()
                         .small()
+                        .disabled(outro)
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.pedir_acima_do_limite(window, cx);
                         })),

@@ -12,7 +12,7 @@
 //!
 //! A resposta ao Stripe: 2xx quando o aviso foi tratado (nota, pedido aguardando, pendencia ou nada a fazer); 400 para a
 //! assinatura ou o evento que nao valem; 5xx quando tentar de novo resolve (o Stripe repete o aviso por ate' 3 dias): o
-//! Stripe ou a Sefin sem responder, ou a chave do Stripe recusada (que a pessoa corrige).
+//! Stripe ou a Sefin sem responder, a pasta de notas ocupada, ou a chave do Stripe recusada (que a pessoa corrige).
 
 use std::sync::Arc;
 
@@ -23,6 +23,7 @@ use axum::response::Response;
 use chrono::Utc;
 use rustnf_app::agente::Acao;
 use rustnf_app::config::ModoStripe;
+use rustnf_app::notas::ErroNotas;
 use rustnf_app::segredo::Segredo;
 use rustnf_app::stripe::api::Sessoes;
 use rustnf_app::stripe::evento::{self, Acao as AcaoDoEvento};
@@ -104,9 +105,9 @@ impl Estado {
 
 /// O erro da emissao que o aviso repetido pelo Stripe resolve: a rede, a falha interna e o conflito da chave de
 /// idempotencia (outro aviso da mesma venda em andamento: a repeticao acha o resultado gravado e tira a pendencia; com a
-/// chave ja usada com outro pedido, a pendencia fica para a pessoa).
+/// chave ja usada com outro pedido, a pendencia fica para a pessoa), e a pasta de notas ocupada ou sem gravar por um instante.
 fn passa_sozinho(e: &Erro) -> bool {
-    matches!(e, Erro::Rede(_) | Erro::Interno | Erro::Conflito(_))
+    matches!(e, Erro::Rede(_) | Erro::Interno | Erro::Conflito(_)) || ErroNotas::passa_sozinho(e)
 }
 
 const JA_RESOLVIDA: &str = "a venda ja foi resolvida a mao";
@@ -257,4 +258,25 @@ pub(super) async fn listar(State(e): State<Arc<Estado>>) -> Resposta {
     let raiz = e.raiz().ok_or(Erro::Interno)?;
     let lista = pendencias::listar(raiz).map_err(|_| Erro::Interno)?;
     ok(&json!({"pendencias": lista}))
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// A pasta ocupada no instante do aviso respondia 200: o Stripe nao repetia, e a venda virava trabalho manual.
+    #[test]
+    fn a_pasta_ocupada_pede_o_aviso_de_novo_e_o_dado_errado_nao() {
+        for e in [
+            ErroNotas::Bloqueada,
+            ErroNotas::Leitura,
+            ErroNotas::Gravacao,
+        ] {
+            assert!(passa_sozinho(&Erro::from(e)), "{e}");
+        }
+        for e in [ErroNotas::SerieInvalida, ErroNotas::Corrompido] {
+            assert!(!passa_sozinho(&Erro::from(e)), "{e}");
+        }
+        assert!(!passa_sozinho(&Erro::Entrada("valor: invalido".into())));
+    }
 }

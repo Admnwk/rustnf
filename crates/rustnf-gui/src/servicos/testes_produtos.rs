@@ -524,3 +524,38 @@ fn o_aviso_da_passagem_interrompida_diz_os_codigos_trocados() {
         "{a}"
     );
 }
+
+/// O produto do arquivo antigo cujo codigo ja' e' de outro no cadastro nao some calado: a tela diz qual ficou de fora.
+#[test]
+fn o_produto_antigo_com_o_codigo_tomado_e_avisado() {
+    let e = ensaio(1);
+    let criar = |codigo: &str, descricao: &str| {
+        e.comum()
+            .gravar(
+                ProdutoDoCadastro {
+                    codigo: codigo.into(),
+                    descricao: descricao.into(),
+                    ncm: "09012100".into(),
+                    unidade: "UN".into(),
+                    ..ProdutoDoCadastro::default()
+                },
+                Modo::Criar,
+            )
+            .unwrap();
+    };
+    criar("P1", "Pao de queijo");
+    criar("P2", "Broa");
+    let mut antigo = nfe_produtos::Cadastro::default();
+    antigo.guardar(da_janela("P1", "Cafe torrado"));
+    // o mesmo produto, que ja' passou: nao ha' o que avisar
+    antigo.guardar(da_janela("P2", "BROA"));
+    std::fs::write(e.notas().join(nfe_produtos::ARQUIVO), antigo.codificar()).unwrap();
+    let aviso = e.servicos.ler_produtos(&e.config).aviso.unwrap();
+    assert!(
+        aviso.contains("1 produto do arquivo antigo não entrou")
+            && aviso.contains("P1, Cafe torrado")
+            && !aviso.contains("P2"),
+        "{aviso}"
+    );
+    assert_eq!(e.comum().resolver("P1").unwrap().descricao, "Pao de queijo");
+}

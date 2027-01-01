@@ -156,6 +156,36 @@ fn entrega_por_transportadora_leva_os_dados_e_os_volumes() {
     assert!(m.xml.contains("<pesoB>12.500</pesoB>"));
 }
 
+/// O peso e a especie sem a quantidade de volumes ficavam fora da nota sem aviso: a tela pede a quantidade.
+#[test]
+fn peso_ou_especie_sem_volumes_pede_a_quantidade() {
+    let c = contexto(1, None);
+    let pede = |volumes: &str, especie: &str, peso: &str, entrega: Entrega| {
+        let mut d = dados_basicos();
+        d.entrega = entrega;
+        d.volumes = volumes.into();
+        d.especie = especie.into();
+        d.peso_bruto = peso.into();
+        pendencias(&d, &c)
+            .iter()
+            .any(|p| p.mensagem.contains("quantidade de volumes"))
+    };
+    for (volumes, especie, peso) in [("", "", "12,5"), ("0", "CAIXA", ""), ("", "CAIXA", "12,5")] {
+        assert!(
+            pede(volumes, especie, peso, Entrega::Propria),
+            "{volumes} {especie} {peso}"
+        );
+    }
+    for (volumes, especie, peso) in [("3", "CAIXA", "12,5"), ("", "", ""), ("", "", "0")] {
+        assert!(
+            !pede(volumes, especie, peso, Entrega::Propria),
+            "{volumes} {especie} {peso}"
+        );
+    }
+    // no balcao a tela nem mostra os volumes
+    assert!(!pede("", "CAIXA", "12,5", Entrega::Balcao));
+}
+
 #[test]
 fn entrega_propria_e_cliente_busca_passam() {
     for (e, mod_frete) in [(Entrega::Propria, 3), (Entrega::ClienteBusca, 4)] {

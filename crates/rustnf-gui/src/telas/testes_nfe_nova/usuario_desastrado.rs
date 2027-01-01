@@ -1145,3 +1145,108 @@ fn desistir_da_contingencia_e_retomar_deixa_o_outro_rascunho(cx: &mut TestAppCon
     cx.run_until_parked();
     assert_eq!(c.servicos.ler_rascunho_nfe(&c.config), Some(dela));
 }
+
+/// Com o nome e o endereco ja' digitados, a pasta so' completa as respostas do cliente: trocado o documento, elas saem.
+#[gpui_kit::test]
+fn trocar_o_documento_tira_as_respostas_do_cliente_de_antes(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    ate_o_conferir_com_produto_do_cadastro(cx, &c);
+    clicar(cx, &c, "nfe-enviar");
+    assert!(esperar_o_desfecho(cx, &c).a_venda_tem_nota());
+    clicar(cx, &c, "nfe-nova-nota-limpa");
+    for (campo, texto) in [
+        ("nfe-Nome", "Nome que digitei"),
+        ("nfe-Logradouro", "Rua que digitei"),
+        ("nfe-Numero", "7"),
+        ("nfe-Bairro", "Centro"),
+        ("nfe-CodMunicipio", "3550308"),
+        ("nfe-Documento", "52998224725"),
+    ] {
+        digitar(cx, &c, campo, texto);
+    }
+    let nova = c.nova.clone();
+    esperar_ate(cx, "as respostas da pasta", move |cx| {
+        cx.update(|cx| nova.read(cx).dados.contribuinte.is_some())
+    });
+    digitar(cx, &c, "nfe-Documento", "11222333000181");
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let d = &c.nova.read(cx).dados;
+        assert_eq!((d.consumo, d.contribuinte), (None, None));
+        assert_eq!(
+            (d.nome.as_str(), d.logradouro.as_str()),
+            ("Nome que digitei", "Rua que digitei")
+        );
+    });
+}
+
+/// O produto gravou e a lista nao se releu: ele entra nela como ficou, e o que se digitou depois continua no formulario.
+#[gpui_kit::test]
+fn a_releitura_que_falha_nao_fecha_o_produto_que_se_edita(cx: &mut TestAppContext) {
+    use crate::modelo::nfe_produtos::{Cadastro, Lido};
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    na_tela_de_produtos(cx, &c);
+    clicar(cx, &c, "produto-editar-0");
+    digitar(cx, &c, "produto-Valor", "11,00");
+    let antes = c.servicos.ler_produtos(&c.config).cadastro.produtos[0].clone();
+    let mut novo = antes.clone();
+    novo.valor = "11,00".into();
+    let gravado = (c.servicos.salvar_produto(&c.config, &novo, Some(&antes))).unwrap();
+    let enviado = cx.update(|cx| c.produtos.read(cx).o_que_vai());
+    // seguiu digitando enquanto gravava
+    digitar(cx, &c, "produto-Valor", "12,00");
+    cx.update(|cx| {
+        c.produtos.update(cx, |p, cx| {
+            let lido = Lido {
+                cadastro: Cadastro::default(),
+                aviso: Some("não deu para ler".into()),
+                lida: false,
+            };
+            p.salvou(&enviado, Ok(gravado), lido, &c.config);
+            assert_eq!(p.total(), 3);
+            cx.notify();
+        });
+    });
+    cx.run_until_parked();
+    assert!(
+        existe(cx, &c, "produto-salvar"),
+        "o formulario segue aberto"
+    );
+    clicar(cx, &c, "produto-salvar");
+    let (servicos, config, codigo) = (Arc::clone(&c.servicos), c.config.clone(), antes.codigo);
+    esperar_ate(cx, "o segundo valor no cadastro", move |cx| {
+        cx.run_until_parked();
+        (servicos.ler_produtos(&config).cadastro.produtos)
+            .iter()
+            .any(|p| p.codigo == codigo && p.valor == "12,00")
+    });
+    assert_eq!(
+        c.servicos.ler_produtos(&c.config).cadastro.produtos.len(),
+        3
+    );
+}
+
+/// Trocou de empresa com um produto aberto, e o cadastro da nova nao se le: os dois avisos aparecem.
+#[gpui_kit::test]
+fn o_aviso_da_leitura_nao_esconde_o_do_produto_nao_guardado(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    na_tela_de_produtos(cx, &c);
+    clicar(cx, &c, "produtos-novo");
+    digitar(cx, &c, "produto-Descricao", "PRODUTO DA EMPRESA A");
+    let b = a_empresa(&c, "11222333000262", "empresa-b");
+    let cadastros = std::path::Path::new(&b.notas.pasta).join("cadastros");
+    std::fs::create_dir_all(&cadastros).unwrap();
+    std::fs::write(cadastros.join("produtos.json"), "{estragado").unwrap();
+    let da_leitura = c.servicos.ler_produtos(&b).aviso.unwrap();
+    cx.update(|cx| {
+        c.produtos
+            .update(cx, |p, cx| p.definir_config(b.clone(), true, cx))
+    });
+    let p = c.produtos.clone();
+    esperar_ate(cx, "os dois avisos", move |cx| {
+        cx.update(|cx| {
+            (p.read(cx).aviso_na_tela())
+                .is_some_and(|a| a.contains("não foi guardado") && a.contains(&da_leitura))
+        })
+    });
+}

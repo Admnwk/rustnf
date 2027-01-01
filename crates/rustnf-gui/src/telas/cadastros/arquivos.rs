@@ -52,6 +52,8 @@ pub(in crate::telas) struct EstadoDeArquivos {
     /// "Substituir os cadastros que ja existem": desligado de inicio.
     pub(in crate::telas) substituir: bool,
     conferindo: bool,
+    /// Conta as conferencias: so' vale a resposta da ultima, e mudar o arquivo, a opcao, a aba ou a pasta a invalida.
+    vez: u64,
     pub(in crate::telas) conferido: Option<Conferido>,
     /// O que o ultimo importar ou exportar fez, em palavras.
     pub(in crate::telas) resultado: Option<String>,
@@ -69,9 +71,9 @@ impl EstadoDeArquivos {
         });
         subs.push(
             cx.subscribe_in(&caminho, window, |this, _, ev: &InputEvent, window, cx| {
-                if matches!(ev, InputEvent::Change) && this.arquivos.conferido.is_some() {
+                if matches!(ev, InputEvent::Change) {
                     // a conferencia e' de outro arquivo: Importar gravaria o anterior com este no campo
-                    this.arquivos.conferido = None;
+                    this.arquivos.esquecer_a_conferencia();
                     cx.notify();
                 }
                 if matches!(ev, InputEvent::PressEnter { .. }) {
@@ -84,6 +86,7 @@ impl EstadoDeArquivos {
             caminho,
             substituir: false,
             conferindo: false,
+            vez: 0,
             conferido: None,
             resultado: None,
         }
@@ -97,9 +100,16 @@ impl EstadoDeArquivos {
     /// Fecha o cartao e esquece o que ele sabia.
     pub(in crate::telas) fn fechar(&mut self) {
         self.aberto = false;
-        self.conferido = None;
+        self.esquecer_a_conferencia();
         self.resultado = None;
         self.substituir = false;
+    }
+
+    /// O que foi conferido (ou esta' sendo) ja' nao vale: outro arquivo, outra opcao, outra aba ou outra pasta.
+    pub(in crate::telas) fn esquecer_a_conferencia(&mut self) {
+        self.vez += 1;
+        self.conferindo = false;
+        self.conferido = None;
     }
 
     /// A importacao pode ser feita: o arquivo foi conferido, nenhuma linha foi recusada e ha o que importar.
@@ -177,9 +187,9 @@ impl TelaCadastros {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.arquivos.conferindo {
-            return;
-        }
+        // a de antes, pronta ou no ar, era de outro pedido: ate' esta responder nao ha' o que importar
+        self.arquivos.esquecer_a_conferencia();
+        let vez = self.arquivos.vez;
         let texto = self
             .arquivos
             .caminho
@@ -213,6 +223,9 @@ impl TelaCadastros {
                 })
                 .await;
             this.update(cx, |this, cx| {
+                if this.arquivos.vez != vez {
+                    return;
+                }
                 this.arquivos.conferindo = false;
                 if this.arquivos.caminho.read(cx).value().as_ref() != no_campo.as_str() {
                     // o caminho mudou enquanto o arquivo era lido
@@ -236,7 +249,7 @@ impl TelaCadastros {
     /// Liga ou desliga "substituir os que ja existem" e confere de novo o que ja estava conferido.
     fn alternar_substituir(&mut self, valor: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.arquivos.substituir = valor;
-        if self.arquivos.conferido.is_some() {
+        if self.arquivos.conferido.is_some() || self.arquivos.conferindo {
             self.conferir_arquivo(window, cx);
         }
         cx.notify();
@@ -259,6 +272,7 @@ impl TelaCadastros {
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
+            let pasta = config.clone();
             let r = cx
                 .background_spawn(async move {
                     if de_clientes {
@@ -280,6 +294,21 @@ impl TelaCadastros {
                 .await;
             this.update_in(cx, |this, window, cx| {
                 this.salvando = false;
+                if crate::servicos::outra_pasta(&this.config, &pasta) {
+                    // a tela ja' e' de outra pasta: o que a importacao fez nao e' dela
+                    let aviso = match r {
+                        Ok(feito) => Notification::success(format!(
+                            "{}, no cadastro da pasta de notas de antes.",
+                            importacao_em_palavras(feito, de_clientes)
+                        ))
+                        .title("Importação concluída"),
+                        Err(e) => Notification::warning(e.texto())
+                            .title("Nada foi importado na pasta de notas de antes"),
+                    };
+                    window.push_notification(aviso.autohide(false), cx);
+                    cx.notify();
+                    return;
+                }
                 match r {
                     Ok(feito) => {
                         let frase = importacao_em_palavras(feito, de_clientes);
