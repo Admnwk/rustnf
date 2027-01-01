@@ -7,7 +7,8 @@
 * **Fechar o programa com a pasta de notas sem gravar** (rede caída, disco cheio) pergunta antes e diz qual rascunho se perde. Antes fechava calado, e o que estava digitado sumia.
 * **O que você apagou não volta.** Tirar os itens, limpar a nota ou vender, e fechar o programa ou trocar de empresa logo em seguida, deixava o rascunho de antes na pasta, e ele reaparecia.
   O mesmo quando outro programa (antivírus, backup) segurava o arquivo do rascunho da NF-e ou do Caixa.
-* **Trocar só a pasta de notas** leva para a nova o que está aberto na tela. Se a pasta nova já tem outro rascunho, ele fica como está e a tela avisa.
+* **Trocar só a pasta de notas** leva para a nova o que está aberto na tela. Se a pasta nova já tem outro rascunho, a mudança de pasta não o apaga e a tela avisa.
+  Se você continuar a nota que está na tela (mudar um campo ou emitir), ela pode passar por cima dele.
 * **Fechar com um envio em andamento** guarda antes o que você digitou nas outras telas, e o aviso cita o cadastro que está aberto.
 * **Pasta de rede que não responde** não congela mais o programa ao fechar ou trocar de empresa: depois de 3 segundos a tela pergunta o que fazer.
 * **"Usar como modelo":** o aviso do que não veio da nota original continua depois de fechar e abrir o programa.
