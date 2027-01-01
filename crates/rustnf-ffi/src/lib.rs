@@ -1388,11 +1388,15 @@ fn anotacao_da_dps(
         Value::String(n) => n.trim().parse().ok(),
         n => n.as_u64(),
     };
-    let sem_zeros = |serie: &str| serie.trim().trim_start_matches('0').to_string();
-    let serie = congelado["serie"].as_str().map(sem_zeros);
-    Ok(notas.sem_resposta()?.into_iter().find(|s| {
-        Some(s.numero) == numero && Some(sem_zeros(&s.serie)) == serie && s.ambiente == ambiente
-    }))
+    let (Some(serie), Some(numero)) = (congelado["serie"].as_str(), numero) else {
+        return Ok(None);
+    };
+    notas.a_mesma_sem_resposta(&SemResposta {
+        serie: serie.to_string(),
+        numero,
+        ambiente,
+        ..SemResposta::default()
+    })
 }
 
 /// A conexao nem abriu: a DPS anotada antes do envio nao conta como nota que pode existir. A que ja' tinha saido `antes` com o mesmo
@@ -4084,9 +4088,14 @@ mod testes {
         motor.desistir_pendente().unwrap();
         let antes = motor.notas(&config).unwrap().sem_resposta().unwrap();
         assert_eq!(antes.len(), 1);
+        // a anotacao ilegivel de outra nota nao impede de devolver a desta
+        let pasta = motor.pasta_notas(&config).unwrap().join("sem_resposta");
+        let ilegivel = pasta.join("1-999-teste.json");
+        std::fs::write(&ilegivel, "{").unwrap();
         let mut outra = servico();
         outra.valor = "200,00".into();
         assert!(motor.emitir_com(&gravador, &config, &outra).is_err());
+        std::fs::remove_file(&ilegivel).unwrap();
         // com o valor dela, e nao o da que nem conectou
         assert_eq!(motor.notas(&config).unwrap().sem_resposta().unwrap(), antes);
     }
