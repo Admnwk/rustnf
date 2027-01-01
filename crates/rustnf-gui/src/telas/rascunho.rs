@@ -111,6 +111,7 @@ pub(super) fn agora(
             // CALADO-OK: quem esperava desistiu no prazo e ja' avisou a pessoa
             let _ = diz.send(na_vez(&gravado, versao, f) == Some(true));
         });
+    // CALADO-OK: sem resposta no prazo conta como nao gravado, e a tela avisa que o rascunho NAO esta' guardado
     tarefa.is_ok() && ouve.recv_timeout(prazo).unwrap_or(false)
 }
 

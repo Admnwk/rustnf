@@ -436,7 +436,7 @@ fn o_rascunho_preso_por_outro_programa_nao_volta() {
     };
     s.gravar_rascunho(c, &nota_do_caso()).unwrap();
     let preso = segurar(rascunho::ARQUIVO);
-    let _ = s.apagar_rascunho(c);
+    s.apagar_rascunho(c).unwrap();
     assert!(s.ler_rascunho(c).is_none());
     drop(preso);
     let r = nfe_rascunho::Rascunho {
@@ -446,12 +446,12 @@ fn o_rascunho_preso_por_outro_programa_nao_volta() {
     };
     s.gravar_rascunho_nfe(c, &r).unwrap();
     let preso = segurar(nfe_rascunho::ARQUIVO);
-    let _ = s.apagar_rascunho_nfe(c);
+    s.apagar_rascunho_nfe(c).unwrap();
     assert!(s.ler_rascunho_nfe(c).is_none());
     drop(preso);
     s.gravar_rascunho_caixa(c, &Default::default()).unwrap();
     let preso = segurar(nfce_rascunho::ARQUIVO);
-    let _ = s.apagar_rascunho_caixa(c);
+    s.apagar_rascunho_caixa(c).unwrap();
     assert!(s.ler_rascunho_caixa(c).is_none());
     drop(preso);
 }
