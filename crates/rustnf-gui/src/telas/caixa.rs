@@ -566,6 +566,7 @@ impl TelaCaixa {
                     rascunho::avisar_que_nao_abriu(window, cx);
                 }
                 if let Some(r) = volta {
+                    this.ja_escolheu();
                     this.so_se_faltar = false;
                     this.aviso_rascunho = None;
                     // a gravacao que esperava era do cupom que saiu da tela
@@ -748,6 +749,7 @@ impl TelaCaixa {
 
     /// "Ficar com o da tela": a pessoa mandou, e o cupom passa por cima do que a pasta tem.
     pub(super) fn ficar_com_o_da_tela(&mut self, cx: &mut Context<Self>) {
+        self.ja_escolheu();
         self.so_se_faltar = false;
         self.aviso_rascunho = None;
         self.versao += 1;
@@ -811,10 +813,22 @@ impl TelaCaixa {
         gravou
     }
 
-    /// O cupom na pasta, com a identidade da venda, ANTES de qualquer envio: aqui passa por cima do que houver nela.
-    fn gravar_antes_do_envio(&mut self) -> bool {
-        self.so_se_faltar = false;
-        self.gravar_rascunho_agora(rascunho::PRAZO_DA_VENDA)
+    /// O cupom na pasta, com a identidade da venda, ANTES de qualquer envio. O que a pasta tem de outra venda fica: a pessoa escolhe
+    /// primeiro. O erro e' a frase para a tela, e nada se envia.
+    fn gravar_antes_do_envio(&mut self) -> Result<(), String> {
+        if self.gravar_rascunho_agora(rascunho::PRAZO_DA_VENDA) {
+            return Ok(());
+        }
+        Err(if self.pasta_ocupada() {
+            rascunho::ESCOLHA_ANTES.into()
+        } else {
+            envio::SEM_RASCUNHO.into()
+        })
+    }
+
+    /// A pessoa escolheu: o pedido de escolher sai da linha de erro.
+    fn ja_escolheu(&mut self) {
+        self.erro.take_if(|e| e == rascunho::ESCOLHA_ANTES);
     }
 
     /// O que a pasta tem e' outro rascunho (ou nao se sabe), e o cupom da tela nao passou por cima dele.

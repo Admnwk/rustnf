@@ -22,8 +22,13 @@ use crate::telas::buscar_codigo::BuscarCodigo;
 use crate::telas::digitacao::{entrar_no_dinheiro, reescrever, sair_do_dinheiro};
 use crate::telas::rascunho::{agora, na_vez, Alvo, Dela, Fez, PRAZO};
 
-/// Poe a venda no rascunho da pasta, sem passar por cima do de outra que o `alvo` protege. `true` = a pasta tem o que esta' na tela.
-fn gravar_na_pasta(servicos: &Servicos, config: &Config, rascunho: &Rascunho, alvo: &Alvo) -> Fez {
+/// Poe a venda no rascunho da pasta, sem passar por cima do de outra que o `alvo` protege.
+pub(super) fn gravar_na_pasta(
+    servicos: &Servicos,
+    config: &Config,
+    rascunho: &Rascunho,
+    alvo: &Alvo,
+) -> Fez {
     let novo = codificar(rascunho);
     let dela = || na_pasta(servicos, config);
     alvo.gravar(config, ARQUIVO, novo, dela, || {

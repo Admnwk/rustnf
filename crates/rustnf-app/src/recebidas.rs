@@ -649,6 +649,7 @@ pub fn mostrar(notas: &Notas, chave: &str) -> Result<Detalhe, Erro> {
 /// [`Erro::Entrada`] se algum cursor esta ilegivel.
 pub fn cursor(notas: &Notas) -> Result<Value, Erro> {
     let pasta = PastaRecebidas::abrir(notas)?;
+    let agora = Utc::now();
     let cursores: Vec<Value> = pasta
         .cursores()?
         .iter()
@@ -657,7 +658,7 @@ pub fn cursor(notas: &Notas) -> Result<Value, Erro> {
                 "ambiente": c.ambiente,
                 "documento": c.documento,
                 "ult_nsu": c.cursor.ult_nsu.to_string(),
-                "espera_ate": c.cursor.espera_ate.map(|t| em_brasilia(t).to_rfc3339()),
+                "espera_ate": c.cursor.espera_a_mostrar(agora).map(|t| em_brasilia(t).to_rfc3339()),
                 "lacunas": c.cursor.lacunas.iter()
                     .map(|f| json!([f.inicio.to_string(), f.fim.to_string()]))
                     .collect::<Vec<_>>(),

@@ -284,6 +284,10 @@ fn indice_corrompido_e_avisado_e_nao_sobrescrito() {
         notas.guardar(&registro(42), "<x/>").unwrap_err(),
         ErroNotas::Corrompido
     );
+    // a nota ja' foi autorizada: o XML fica, e refazer a lista o acha
+    let r = registro(42);
+    let xml = notas.caminho_do_xml(&r.chave, &r.emissao).unwrap();
+    assert_eq!(std::fs::read_to_string(xml).unwrap(), "<x/>");
     assert_eq!(
         std::fs::read_to_string(notas.pasta().join("indice.json")).unwrap(),
         "{ nao e json"

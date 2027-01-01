@@ -892,3 +892,85 @@ async fn o_danfe_da_recebida_so_sai_da_nota_completa_e_fica_ao_lado_dela() {
     let outra = "1".repeat(44);
     assert!(danfe_da_recebida(&c.notas, &c.config, &outra).is_err());
 }
+
+/// Dez ilegiveis que o Ambiente Nacional nao tem mais nao tiram a vez do 11o, e na terceira resposta deixam de ser pedidos.
+#[tokio::test]
+async fn os_que_nao_existem_mais_perdem_a_vez_e_deixam_de_ser_pedidos() {
+    let c = base();
+    let notas = notas_de_teste(&c);
+    let ruins: Vec<_> = (1..=11)
+        .map(|n| doc_zip_bruto(n, "procNFe_v4.00.xsd", "bm9wZQ=="))
+        .collect();
+    c.roteiro(vec![(DIST, lote(11, 11, &ruins))]);
+    sincronizar(&c.ctx(), None).await.unwrap();
+    let nao_ha = || {
+        let motivo = "Nenhum documento localizado";
+        (DIST, envelope(&ret_dist("137", motivo, 11, 11, &[])))
+    };
+    // os dez primeiros nao existem mais
+    c.roteiro((0..10).map(|_| nao_ha()).collect());
+    let r = sincronizar(&c.ctx(), None).await.unwrap();
+    assert_eq!((r.relidos, c.gravador.restantes()), (0, 0));
+    // agora o 11o e' o primeiro da vez
+    let mut vez = vec![(DIST, lote(11, 11, &[doc_completa(11, &notas[1].0)]))];
+    vez.extend((0..9).map(|_| nao_ha()));
+    c.roteiro(vez);
+    let r = sincronizar(&c.ctx(), None).await.unwrap();
+    assert_eq!((r.relidos, c.gravador.restantes()), (1, 0));
+    // o que falta perguntar ate' a terceira vez de cada um: 30 respostas, 19 ja' dadas
+    c.roteiro((0..11).map(|_| nao_ha()).collect());
+    for _ in 0..3 {
+        sincronizar(&c.ctx(), None).await.unwrap();
+    }
+    assert_eq!(c.gravador.restantes(), 0);
+    let cursor = sincronizar(&c.ctx(), None).await.unwrap().para_json()["cursor"].clone();
+    assert_eq!(cursor["ilegiveis"], serde_json::json!([]));
+    assert_eq!(cursor["ilegiveis_sem_volta"].as_array().unwrap().len(), 10);
+    // e a fila continua dizendo que ha' documento que nunca se leu
+    let fila = fila(&c.notas, &c.config, chrono::Utc::now()).unwrap();
+    assert_eq!(fila.ilegiveis, 10);
+}
+
+/// A espera gravada com o relogio adiantado nao prende a busca, e nao se mostra a quem le o cursor.
+#[test]
+fn a_espera_que_a_busca_ignora_nao_sai_no_cursor() {
+    use rustnf::nfe::sefaz::dfe::{Cursor, Espera, MotivoEspera};
+    let c = base();
+    let agora = chrono::Utc::now();
+    for (horas, sai) in [(24 * 31, false), (1, true), (-5, true)] {
+        let mut cursor = Cursor::novo();
+        cursor.espera = Some(Espera {
+            ate: agora + chrono::Duration::hours(horas),
+            motivo: MotivoEspera::FilaEmDia,
+        });
+        let arquivo = pasta_recebidas(&c).join("cursor-homologacao-11222333000181.json");
+        std::fs::create_dir_all(pasta_recebidas(&c)).unwrap();
+        std::fs::write(arquivo, cursor.para_json()).unwrap();
+        let v = super::recebidas::cursor(&c.notas, &c.config).unwrap();
+        assert_eq!(v["espera_ate"].is_string(), sai, "{horas} h: {v}");
+    }
+}
+
+/// O ilegivel que volta ilegivel, e o que a SEFAZ recusa, perdem a vez: os outros tambem se pedem. Nenhum deles sai da fila.
+#[tokio::test]
+async fn os_que_nao_abrem_de_novo_nao_seguram_os_outros() {
+    let c = base();
+    let notas = notas_de_teste(&c);
+    let ruim = |n| doc_zip_bruto(n, "procNFe_v4.00.xsd", "bm9wZQ==");
+    let ruins: Vec<_> = (1..=11).map(ruim).collect();
+    c.roteiro(vec![(DIST, lote(11, 11, &ruins))]);
+    sincronizar(&c.ctx(), None).await.unwrap();
+    // o primeiro e' recusado, e o resto fica para a proxima vez
+    let recusa = ret_dist("999", "Erro nao catalogado", 11, 11, &[]);
+    c.roteiro(vec![(DIST, envelope(&recusa))]);
+    sincronizar(&c.ctx(), None).await.unwrap();
+    assert_eq!(c.gravador.restantes(), 0);
+    // do 2 em diante: nove voltam ilegiveis, e o 11 abre
+    let mut vez: Vec<_> = (2..=10).map(|n| (DIST, lote(11, 11, &[ruim(n)]))).collect();
+    vez.push((DIST, lote(11, 11, &[doc_completa(11, &notas[1].0)])));
+    c.roteiro(vez);
+    let r = sincronizar(&c.ctx(), None).await.unwrap();
+    assert_eq!((r.relidos, c.gravador.restantes()), (1, 0));
+    let fila = fila(&c.notas, &c.config, chrono::Utc::now()).unwrap();
+    assert_eq!(fila.ilegiveis, 10, "os outros seguem na fila");
+}

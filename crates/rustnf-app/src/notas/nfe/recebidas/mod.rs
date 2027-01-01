@@ -27,6 +27,7 @@ mod registro;
 #[cfg(test)]
 mod testes;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use rustnf::nfe::sefaz::dfe::{Conteudo, Cursor, Doc};
@@ -37,7 +38,7 @@ pub use registro::{Recebida, SituacaoRecebida};
 use super::{chave_estrita, gravar_json, EventoGuardado};
 use crate::atomico;
 use crate::notas::trava::{BuscaExclusiva, Trava};
-use crate::notas::{ler_json, ErroNotas};
+use crate::notas::{ler_versionado, ErroNotas, VERSAO};
 
 const INDICE: &str = "indice.json";
 const OUTROS: &str = "outros";
@@ -49,6 +50,25 @@ struct Indice {
     recebidas: Vec<Recebida>,
     /// NSU cujo documento nao abriu ou nao foi lido: o cursor ja passou por eles, e `sincronizar` os pede de novo.
     ilegiveis: Vec<String>,
+    /// Quantas vezes o Ambiente Nacional respondeu que nao tem mais o NSU ilegivel.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    nao_localizados: BTreeMap<String, u32>,
+    /// Quantas vezes o NSU ilegivel se pediu de novo sem que o documento abrisse: ele perde a vez, e segue na fila.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    sem_abrir: BTreeMap<String, u32>,
+}
+
+/// Depois de quantas respostas "nao localizado" o NSU ilegivel deixa de ser pedido: cada pedido conta no limite de consultas
+/// do CNPJ.
+const DESISTE_DEPOIS_DE: u32 = 3;
+
+/// Os NSU cujo documento chegou e nao abriu.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ParaReler {
+    /// Os que se pedem de novo, na ordem da vez: os ja pedidos sem proveito vao para o fim.
+    pub a_reler: Vec<String>,
+    /// Os que ele nao tem mais e nao se pedem: o que chegou deles esta em `outros/`.
+    pub sem_volta: Vec<String>,
 }
 
 /// A pasta dos documentos recebidos.
@@ -103,7 +123,7 @@ impl NotasRecebidas {
     }
 
     fn indice(&self) -> Result<Indice, ErroNotas> {
-        ler_json(&self.pasta.join(INDICE))
+        ler_versionado(&self.pasta.join(INDICE), VERSAO)
     }
 
     fn gravar_indice(&self, mut indice: Indice) -> Result<(), ErroNotas> {
@@ -175,13 +195,53 @@ impl NotasRecebidas {
             .ok_or(ErroNotas::NaoEncontrada)
     }
 
-    /// Os NSU cujo documento nao abriu ou nao foi lido, para pedir de novo.
+    /// Os NSU cujo documento nao abriu ou nao foi lido: os que se pedem de novo, e os que nao adianta mais pedir.
     ///
     /// # Errors
     ///
     /// [`ErroNotas::Corrompido`] ou [`ErroNotas::Leitura`].
-    pub fn ilegiveis(&self) -> Result<Vec<String>, ErroNotas> {
-        Ok(self.indice()?.ilegiveis)
+    pub fn para_reler(&self) -> Result<ParaReler, ErroNotas> {
+        let indice = self.indice()?;
+        // CALADO-OK: sem conta anotada, o NSU ainda nao foi pedido de novo
+        let em = |conta: &BTreeMap<String, u32>, n: &String| conta.get(n).copied().unwrap_or(0);
+        let (sem_volta, mut a_reler): (Vec<String>, Vec<String>) = (indice.ilegiveis.iter())
+            .cloned()
+            .partition(|n| em(&indice.nao_localizados, n) >= DESISTE_DEPOIS_DE);
+        a_reler.sort_by_cached_key(|n| {
+            let vezes = em(&indice.nao_localizados, n).saturating_add(em(&indice.sem_abrir, n));
+            (vezes, n.clone())
+        });
+        Ok(ParaReler { a_reler, sem_volta })
+    }
+
+    /// O Ambiente Nacional respondeu que nao tem o NSU ilegivel: ele perde a vez e, na terceira resposta, nao se pede mais.
+    ///
+    /// # Errors
+    ///
+    /// Os de leitura e gravacao do indice.
+    pub(crate) fn anotar_nao_localizado(&self, nsu: &str) -> Result<(), ErroNotas> {
+        self.mais_uma_vez(nsu, |i| &mut i.nao_localizados)
+    }
+
+    /// O NSU ilegivel foi pedido de novo e o documento nao abriu (ou o pedido foi recusado): ele perde a vez para os outros.
+    ///
+    /// # Errors
+    ///
+    /// Os de leitura e gravacao do indice.
+    pub(crate) fn anotar_sem_abrir(&self, nsu: &str) -> Result<(), ErroNotas> {
+        self.mais_uma_vez(nsu, |i| &mut i.sem_abrir)
+    }
+
+    fn mais_uma_vez(
+        &self,
+        nsu: &str,
+        conta: fn(&mut Indice) -> &mut BTreeMap<String, u32>,
+    ) -> Result<(), ErroNotas> {
+        let _trava = Trava::obter(&self.pasta)?;
+        let mut indice = self.indice()?;
+        let vezes = conta(&mut indice).entry(nsu.to_string()).or_insert(0);
+        *vezes = vezes.saturating_add(1);
+        self.gravar_indice(indice)
     }
 
     /// O XML que ha da nota: a NF-e completa se ja veio, senao o resumo.
@@ -323,6 +383,8 @@ impl NotasRecebidas {
         };
         if !d.e_ilegivel() {
             indice.ilegiveis.retain(|n| *n != nsu);
+            indice.nao_localizados.remove(&nsu);
+            indice.sem_abrir.remove(&nsu);
         }
         // sem chave de NF-e valida (outro esquema, ilegivel, chave torta): vai para `outros/`, nunca se perde
         let chave = d.chave();

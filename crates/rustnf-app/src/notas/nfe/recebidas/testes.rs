@@ -164,3 +164,21 @@ fn uma_busca_por_vez_do_mesmo_interessado() {
     drop(primeira);
     assert!(r.busca_exclusiva("homologacao", "11222333000181").is_ok());
 }
+
+/// A lista das recebidas gravada por uma versao mais nova nao se regrava aqui: o campo que esta nao conhece sumiria calado.
+#[test]
+fn a_lista_de_versao_mais_nova_nao_se_regrava() {
+    let p = PastaTemporaria::nova("recebidas-mais-nova");
+    let notas = NotasNfe::abrir(p.caminho()).unwrap();
+    let r = notas.recebidas().unwrap();
+    let indice = r.pasta().join("indice.json");
+    let texto = r#"{"versao": 99, "recebidas": [], "novidade": {"x": 1}}"#;
+    std::fs::write(&indice, texto).unwrap();
+    assert_eq!(r.listar().unwrap_err(), ErroNotas::MaisNovo);
+    let chave = crate::notas::nfe::testes::chave(1, 7, 12_345_677);
+    assert_eq!(
+        r.garantir_linha(&chave, "homologacao").unwrap_err(),
+        ErroNotas::MaisNovo
+    );
+    assert_eq!(std::fs::read_to_string(&indice).unwrap(), texto);
+}

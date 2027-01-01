@@ -14,8 +14,8 @@ use std::sync::Arc;
 use rustnf_app::config::Config;
 use rustnf_app::emissao::consultar_completa;
 use rustnf_app::notas::{
-    nome_livre_da_lista, selecionar_mes_em, EmTeste, Exportadas, Notas, Por, Registro,
-    ResumoDoPacote, SelecaoDoMes, Situacao,
+    selecionar_mes_em, EmTeste, Exportadas, Notas, Por, Registro, ResumoDoPacote, SelecaoDoMes,
+    Situacao,
 };
 use rustnf_app::nucleo::gerar_danfse;
 use rustnf_app::pedido::cancelar_pedido_completo;
@@ -55,6 +55,19 @@ impl AbrirArquivos for DoSistema {
     fn pedir(&self, _destino: Destino, _caminho: &Path) -> bool {
         true
     }
+}
+
+/// O que [`Servicos::exportar_notas`] fez.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotasExportadas {
+    /// Os XML copiados, e as notas que foram na lista sem o arquivo.
+    pub feito: Exportadas,
+    /// Quantas notas de teste havia na lista: fora da exportacao em producao, dentro em teste.
+    pub de_teste: usize,
+    /// Em producao, quantas foram sem se saber se sao de teste: o XML nao se leu ou nao diz o ambiente.
+    pub sem_ambiente: usize,
+    /// O nome da lista em CSV.
+    pub lista: String,
 }
 
 /// Uma nota da pasta, com o que se leu do XML guardado.
@@ -150,7 +163,7 @@ impl Servicos {
 
     /// "Exportar a lista": copia para `destino` o XML de cada nota de `registros` e grava la a lista delas em CSV
     /// (`notas.csv`). Nada sai da pasta de notas. Com o programa em producao, as notas de TESTE da pasta ficam de fora (quem
-    /// recebe a lista e' o contador): a segunda saida diz quantas eram, e em teste, quantas foram. A terceira e' o nome da lista.
+    /// recebe a lista e' o contador), e a nota que nao diz o ambiente vai, contada a' parte.
     ///
     /// # Errors
     ///
@@ -160,7 +173,7 @@ impl Servicos {
         config: &Config,
         registros: &[Registro],
         destino: &Path,
-    ) -> Result<(Exportadas, usize, String), ErroTela> {
+    ) -> Result<NotasExportadas, ErroTela> {
         let teste = self.notas_de_teste(config, registros);
         let em_producao = Ambiente::de_config(&config.sefin.ambiente) == Ambiente::Producao;
         let vao: Vec<Registro> = registros
@@ -175,11 +188,33 @@ impl Servicos {
             ));
         }
         // a lista de outro mes que ja' esta' na pasta escolhida nao se troca
-        let lista = nome_livre_da_lista(destino);
-        self.notas_da(config)?
-            .exportar_com_a_lista(&vao, destino, &lista)
-            .map(|feito| (feito, teste.len(), lista))
-            .map_err(|_| ErroTela::GravacaoDoArquivo)
+        let (feito, lista) = self
+            .notas_da(config)?
+            .exportar_sem_trocar_a_lista(&vao, destino)
+            .map_err(|_| ErroTela::GravacaoDoArquivo)?;
+        let sem_ambiente = if em_producao {
+            self.sem_ambiente(&vao, &feito)
+        } else {
+            0
+        };
+        Ok(NotasExportadas {
+            feito,
+            de_teste: teste.len(),
+            sem_ambiente,
+            lista,
+        })
+    }
+
+    /// Das notas exportadas com o XML, as que ele nao diz se sao de teste (nao se leu, ou nao traz o ambiente).
+    fn sem_ambiente(&self, vao: &[Registro], feito: &Exportadas) -> usize {
+        // `notas_de_teste` ja' leu cada uma e guardou o que achou
+        let lidas = self
+            .ambiente_das_notas
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        vao.iter()
+            .filter(|r| !lidas.contains_key(&r.chave) && !feito.sem_xml.contains(&r.chave))
+            .count()
     }
 
     /// O que o pacote do mes `mes` (`AAAA-MM`) teria: as notas dos tres modelos, as NFS-e pela competencia. So' le a

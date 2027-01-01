@@ -451,14 +451,34 @@ fn outra_nota<M: Motor>(m: &M, acao: Acao, a: &Aguardando) -> Option<Erro> {
     }))
 }
 
+/// O que liga o erro ao aviso do pedido preso ([`aviso_do_pedido_preso`]).
+const E_O_PEDIDO: &str = "e o pedido ";
+
+fn sem_registro_da_falha(id: &str, f: &Erro) -> String {
+    format!(
+        "{id} ficou em execucao sem registro da falha ({})",
+        f.mensagem()
+    )
+}
+
+/// O que a confirmacao diz do pedido que ela nao conseguiu fechar na pasta. `None` = ele fechou.
+#[must_use]
+pub fn aviso_do_pedido_preso(r: &Result<(Aguardando, Saida), Erro>) -> Option<String> {
+    match r {
+        Ok((_, s)) => s.corpo["pedido_nao_fechado"].as_str().map(str::to_string),
+        Err(e) => {
+            let texto = e.mensagem();
+            let (_, pedido) = texto.rsplit_once(&format!("; {E_O_PEDIDO}"))?;
+            Some(format!("o pedido {pedido}"))
+        }
+    }
+}
+
 /// O erro de quando nem `falhar` grava: o pedido ficou `executando` sem ter executado, e a pessoa precisa saber. O
 /// `Interno` nao leva texto (`com_mais` o deixaria como esta e o aviso sumia): vira `Conflito`, o estado que a repeticao
 /// do pedido vai encontrar.
 pub(super) fn pedido_preso(e: Erro, id: &str, f: &Erro) -> Erro {
-    let mais = format!(
-        "e o pedido {id} ficou em execucao sem registro da falha ({})",
-        f.mensagem()
-    );
+    let mais = format!("{E_O_PEDIDO}{}", sem_registro_da_falha(id, f));
     match e {
         Erro::Interno => Erro::Conflito(format!("{}; {mais}", Erro::Interno.mensagem())),
         outro => outro.com_mais(&mais),
@@ -522,15 +542,20 @@ async fn confirmar_reservado<M: Motor>(
                     }
                 }
             }
-            Some(e) => {
-                let a = z.falhar(id, &e.mensagem())?;
-                Ok((a, saida))
-            }
+            Some(e) => match z.falhar(id, &e.mensagem()) {
+                Ok(a) => Ok((a, saida)),
+                // a resposta do orgao e' o que a pessoa precisa saber: o erro da pasta sozinho a esconderia
+                Err(f) => {
+                    saida.corpo["pedido_nao_fechado"] =
+                        json!(format!("o pedido {}", sem_registro_da_falha(id, &f)));
+                    Ok((a, saida))
+                }
+            },
         },
-        Err(e) => {
-            z.falhar(id, &e.mensagem())?;
-            Err(e)
-        }
+        Err(e) => Err(match z.falhar(id, &e.mensagem()) {
+            Ok(_) => e,
+            Err(f) => pedido_preso(e, id, &f),
+        }),
     }
 }
 

@@ -190,6 +190,8 @@ pub(super) struct NovaNfe {
     versao: u64,
     /// O rascunho gravado antes tem de sair da pasta (o assistente ficou vazio, ou a nota saiu), e ainda nao saiu.
     por_apagar: Option<Alvo>,
+    /// A venda cuja contingencia a pessoa ja' foi avisada de que passa por cima do rascunho de outra: so' o segundo clique nela vale.
+    avisada: Option<String>,
     /// A identidade da venda que acabou de sair da tela: o rascunho dela que ainda estiver na pasta nova nao volta.
     pub(super) saiu: String,
     /// A ultima venda que virou nota.
@@ -321,6 +323,7 @@ impl NovaNfe {
             recuperado: false,
             versao: 0,
             por_apagar: None,
+            avisada: None,
             saiu: String::new(),
             vendida: String::new(),
             ocupada: false,
@@ -458,6 +461,7 @@ impl NovaNfe {
         if pasta_mudou {
             // vale tambem com a nota a caminho, ou ja' concluida: o rascunho que a pasta nova tem e' de outra
             self.so_se_faltar = true;
+            self.avisada = None;
             if so_a_pasta && editando && !self.dados.vazio() {
                 self.agendar_rascunho(cx);
             }

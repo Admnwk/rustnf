@@ -27,7 +27,7 @@ use serde_json::{json, Value};
 use super::resposta::{erro_do_evento, json_do_evento};
 use super::{chave_limpa, Contexto};
 use crate::erro::Erro;
-use crate::notas::nfe::{NotasNfe, NotasRecebidas, Recebida, SituacaoRecebida};
+use crate::notas::nfe::{NotasNfe, NotasRecebidas, ParaReler, Recebida, SituacaoRecebida};
 use crate::notas::{sem_acento, ErroNotas};
 
 /// Quantos lotes (de ate 50 documentos) uma sincronizacao le por chamada, se a pessoa nao disser.
@@ -214,13 +214,14 @@ fn erro_da_distribuicao(r: &ResultadoDfe, frase: &str) -> Option<Erro> {
     }
 }
 
-fn json_do_cursor(c: &Cursor, ilegiveis: &[String]) -> Value {
+fn json_do_cursor(c: &Cursor, fila: &ParaReler, agora: DateTime<Utc>) -> Value {
     json!({
         "ult_nsu": c.ult_nsu.to_string(),
         "max_nsu": c.max_nsu.map(|n| n.to_string()),
-        "espera_ate": c.espera.map(|e| e.ate.to_rfc3339()),
+        "espera_ate": c.espera_a_mostrar(agora).map(|e| e.ate.to_rfc3339()),
         "lacunas": c.lacunas.iter().map(|f| json!([f.inicio.to_string(), f.fim.to_string()])).collect::<Vec<_>>(),
-        "ilegiveis": ilegiveis,
+        "ilegiveis": fila.a_reler,
+        "ilegiveis_sem_volta": fila.sem_volta,
     })
 }
 
@@ -235,7 +236,8 @@ pub struct Sincronizada {
     pub relidos: usize,
     /// A frase para a tela.
     pub frase: String,
-    ilegiveis: Vec<String>,
+    fila: ParaReler,
+    agora: DateTime<Utc>,
 }
 
 impl Sincronizada {
@@ -252,7 +254,7 @@ impl Sincronizada {
             "documentos": self.contagem.total(),
             "tipos": self.contagem.para_json(),
             "relidos": self.relidos,
-            "cursor": json_do_cursor(&r.cursor, &self.ilegiveis),
+            "cursor": json_do_cursor(&r.cursor, &self.fila, self.agora),
         });
         if !r.irrecuperaveis.is_empty() {
             v["fora_do_alcance"] = json!(r
@@ -395,7 +397,8 @@ pub async fn sincronizar<T: Transporte>(
     contagem.outros += relidos.outros;
     let frase = frase_da_sincronizacao(&r, &contagem);
     Ok(Sincronizada {
-        ilegiveis: (pasta.ilegiveis()).map_err(|e| com_as_faixas(&e.into(), &r.irrecuperaveis))?,
+        fila: (pasta.para_reler()).map_err(|e| com_as_faixas(&e.into(), &r.irrecuperaveis))?,
+        agora: ctx.agora,
         relidos: relidos.total(),
         resultado: r,
         contagem,
@@ -430,7 +433,8 @@ async fn reler_ilegiveis<T: Transporte>(
         .map(|d| d.nsu.to_string())
         .collect();
     for texto in pasta
-        .ilegiveis()?
+        .para_reler()?
+        .a_reler
         .into_iter()
         .filter(|n| !desta_vez.contains(n))
         .take(RELEITURAS)
@@ -449,11 +453,15 @@ async fn reler_ilegiveis<T: Transporte>(
             return Ok((lidos, Some(r)));
         }
         if matches!(r.desfecho, DesfechoDfe::NaoLocalizado) {
-            // saiu da distribuicao: nao segura a releitura dos outros, e continua na lista (ninguem o leu)
+            // saiu da distribuicao: vai para o fim da fila, e os outros tem a vez
+            pasta.anotar_nao_localizado(&texto)?;
             continue;
         }
         if !matches!(r.desfecho, DesfechoDfe::Localizado) {
-            // espera ou falha: o resto fica para a proxima vez
+            // espera ou falha: o resto fica para a proxima vez. O recusado nao segura a fila
+            if matches!(r.desfecho, DesfechoDfe::Rejeitada { .. }) {
+                pasta.anotar_sem_abrir(&texto)?;
+            }
             break;
         }
         let abertos: Vec<Doc> = r
@@ -461,6 +469,10 @@ async fn reler_ilegiveis<T: Transporte>(
             .into_iter()
             .filter(|d| !d.e_ilegivel())
             .collect();
+        if abertos.is_empty() {
+            pasta.anotar_sem_abrir(&texto)?;
+            continue;
+        }
         pasta.gravar_documentos(ambiente, &abertos)?;
         let c = Contagem::de(&abertos);
         lidos.resumos += c.resumos;
@@ -899,7 +911,8 @@ pub fn cursor(notas: &NotasNfe, config: &crate::config::Config) -> Result<Value,
     let documento = interessado(config)?;
     let (ambiente, _) = ambiente_do(config);
     let pasta = notas.recebidas()?;
-    let mut v = json_do_cursor(&pasta.cursor(ambiente, &documento)?, &pasta.ilegiveis()?);
+    let cursor = pasta.cursor(ambiente, &documento)?;
+    let mut v = json_do_cursor(&cursor, &pasta.para_reler()?, Utc::now());
     v["ambiente"] = json!(ambiente);
     v["documento"] = json!(documento);
     Ok(v)
@@ -913,7 +926,7 @@ pub struct Fila {
     pub ultima_busca: Option<DateTime<Utc>>,
     /// A espera em vigor (so' se ainda nao passou).
     pub espera: Option<Espera>,
-    /// Quantos documentos nao abriram e serao relidos.
+    /// Quantos documentos nao abriram, com os que o Ambiente Nacional nao tem mais.
     pub ilegiveis: usize,
 }
 
@@ -931,13 +944,14 @@ pub fn fila(
     let (ambiente, _) = ambiente_do(config);
     let pasta = notas.recebidas()?;
     let cursor = pasta.cursor(ambiente, &documento)?;
+    let ruins = pasta.para_reler()?;
     Ok(Fila {
         ultima_busca: pasta.cursor_gravado_em(ambiente, &documento)?,
         // a que passa de duas horas foi gravada com o relogio adiantado (a busca tambem a ignora)
         espera: cursor
             .espera
             .filter(|e| e.ate > agora && e.ate <= agora + chrono::Duration::hours(2)),
-        ilegiveis: pasta.ilegiveis()?.len(),
+        ilegiveis: ruins.a_reler.len() + ruins.sem_volta.len(),
     })
 }
 

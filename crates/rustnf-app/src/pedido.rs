@@ -694,7 +694,13 @@ pub struct Cancelada {
     /// Cancelamento registrado e pasta de notas em uso: a nota foi marcada como cancelada na pasta? `Some(false)`
     /// quando a nota nao esta na pasta ou a pasta nao pode ser atualizada; `None` nos outros casos.
     pub marcada: Option<bool>,
+    /// A Sefin recusou o pedido e nao respondeu se a nota ja' estava cancelada: a recusa nao diz que a nota vale.
+    pub sem_conferir: bool,
 }
+
+/// O que se diz em [`Cancelada::sem_conferir`].
+const NAO_CONFERIU_O_CANCELAMENTO: &str =
+    "A Sefin nao respondeu se esta nota ja estava cancelada: consulte a nota antes de pedir de novo";
 
 /// Cancela a NFS-e (veja [`emissao::cancelar`]) e, com `notas`, marca a nota como cancelada na pasta. Nota que nao
 /// esta na pasta nao e' erro.
@@ -710,7 +716,13 @@ pub async fn cancelar_pedido(
     notas: Option<&Notas>,
 ) -> Result<Value, Erro> {
     let cancelada = cancelar_pedido_completo(emissor, chave, motivo, justificativa, notas).await;
-    emissao::resultado_json(&cancelada.resultado)
+    emissao::resultado_json(&cancelada.resultado).map_err(|e| {
+        if cancelada.sem_conferir {
+            e.com_mais(NAO_CONFERIU_O_CANCELAMENTO)
+        } else {
+            e
+        }
+    })
 }
 
 /// Como [`cancelar_pedido`], devolvendo o resultado do cliente como dado tipado (a rejeicao chega com os codigos e
@@ -732,6 +744,7 @@ pub async fn cancelar_pedido_completo(
     let mut resultado = emissor.cancelar(chave, motivo, justificativa).await;
     // o XML do evento registrado: a prova do cancelamento, guardada ao lado da nota
     let mut evento = resultado.xml_retorno.clone();
+    let mut sem_conferir = false;
     if resultado.status == Status::Rejeitada {
         let ja = emissor.cancelada(chave).await;
         if ja.status == Status::Ok {
@@ -741,6 +754,9 @@ pub async fn cancelar_pedido_completo(
             let recusa = std::mem::take(&mut resultado.erros);
             resultado.alertas.extend(recusa);
             evento = ja.xml_retorno;
+        } else {
+            // a Sefin recusa o repetido com um codigo que nao fala em repeticao (E0824, na nota sem tomador)
+            sem_conferir = ja.status != Status::NaoEncontrada;
         }
     }
     let marcada = match notas {
@@ -749,7 +765,11 @@ pub async fn cancelar_pedido_completo(
         }
         _ => None,
     };
-    Cancelada { resultado, marcada }
+    Cancelada {
+        resultado,
+        marcada,
+        sem_conferir,
+    }
 }
 
 #[cfg(test)]
@@ -1085,7 +1105,7 @@ mod testes {
         let notas = Notas::abrir(pasta.caminho()).unwrap();
         let indice = pasta.caminho().join("indice.json");
         let gravador = Gravador {
-            estraga: Some(indice.clone()),
+            estraga: Some(indice),
             ..Gravador::novo(Status::Autorizada)
         };
         let emitente = Emitente::default();
@@ -1099,7 +1119,8 @@ mod testes {
         ))
         .unwrap();
         assert_eq!((e.guardada, e.aviso), (Some(false), Some(AVISO_PASTA)));
-        std::fs::remove_file(indice).unwrap();
+        // o XML ficou ao lado da lista estragada, e refaze-la o traz
+        assert_eq!(notas.reindexar().unwrap().notas, 1);
         assert_eq!(notas.sem_resposta().unwrap().len(), 1);
         let l = bloquear(conferir_sem_resposta(
             &Gravador::novo(Status::Autorizada),
@@ -1962,7 +1983,7 @@ mod testes {
         assert!(c.resultado.recuperada);
         assert!(c.resultado.erros.is_empty());
         assert_eq!(c.resultado.alertas[0].codigo, "E0001");
-        assert_eq!(c.marcada, Some(true));
+        assert_eq!((c.marcada, c.sem_conferir), (Some(true), false));
         assert_eq!(
             notas.listar().unwrap()[0].situacao,
             crate::notas::Situacao::Cancelada
@@ -1980,6 +2001,35 @@ mod testes {
         .unwrap();
         assert_eq!(json["status"], "registrado");
         assert_eq!(json["recuperada"], true);
+        // a Sefin recusou e nao respondeu se a nota ja' estava cancelada: a recusa sozinha diria que ela vale
+        for cancelada in [Status::Pendente, Status::Indisponivel, Status::Erro] {
+            let (_pasta, notas, chave) = pasta_com_a_nota("cancelar-sem-conferir");
+            let emissor = DeCancelamento {
+                status: Status::Rejeitada,
+                cancelamentos: AtomicUsize::new(0),
+                cancelada,
+            };
+            let c = bloquear(cancelar_pedido_completo(
+                &emissor,
+                &chave,
+                "1",
+                "justificativa de teste",
+                Some(&notas),
+            ));
+            assert_eq!((c.resultado.status, c.marcada), (Status::Rejeitada, None));
+            assert!(c.sem_conferir);
+            assert_eq!(c.resultado.erros.len(), 1, "so' o que a Sefin disse");
+            let e = bloquear(cancelar_pedido(
+                &emissor,
+                &chave,
+                "1",
+                "justificativa de teste",
+                Some(&notas),
+            ))
+            .unwrap_err();
+            assert!(e.mensagem().contains("consulte a nota"), "{e:?}");
+            assert!(e.mensagem().contains("E0001"), "{e:?}");
+        }
         // a chave colada com espacos e pontos marca a nota da pasta
         let (_pasta, notas, chave) = pasta_com_a_nota("cancelar-colada");
         let c = bloquear(cancelar_pedido_completo(

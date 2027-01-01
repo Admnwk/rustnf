@@ -218,15 +218,9 @@ impl Estado {
             guardado.and_then(|(a, corpo)| {
                 if let Some(i) = &idem {
                     if let Err(e) = i.anotar_aguardando(&a.id) {
-                        // sem a chave anotada, a repeticao criaria outro pedido igual: este sai da fila
-                        rustnf_app::aguardando::Armazem::abrir(self.raiz().ok_or(Erro::Interno)?)
-                            .recusar(
-                            &a.id,
-                            "a chave de idempotência não gravou; quem pediu repete",
-                            "rustnf",
-                            Utc::now(),
-                        )?;
-                        return Err(e);
+                        let raiz = self.raiz().ok_or(Erro::Interno)?;
+                        return Err(rustnf_app::aguardando::Armazem::abrir(raiz)
+                            .desfazer_sem_a_chave(&a.id, e, Utc::now()));
                     }
                 }
                 Ok((

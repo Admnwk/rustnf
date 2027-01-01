@@ -483,3 +483,48 @@ fn preparar_e_emitir_com_a_mesma_chave_nao_fazem_duas_notas() {
     i.conferir_para_preparar(|_| Ok(false)).unwrap();
     assert!(caminho.exists());
 }
+
+/// A chave que nao gravou tira da fila o pedido que acabou de nascer. Se nem isso grava, o erro diz qual ficou: a repeticao criaria
+/// outro igual, e os dois poderiam ser confirmados.
+#[test]
+fn o_pedido_sem_a_chave_sai_da_fila_ou_o_erro_diz_qual_ficou() {
+    use crate::disco::falha::{self, Defeito};
+    let p = PastaTemporaria::nova("idem-desfaz");
+    let armazem = crate::aguardando::Armazem::abrir(p.caminho());
+    let agora = chrono::Utc::now();
+    let pedir = || {
+        armazem
+            .criar(
+                crate::aguardando::Novo {
+                    acao: "emitir_nfse".into(),
+                    argumentos: json!({}),
+                    previa: json!({}),
+                    ambiente: "teste".into(),
+                    emissor: Value::Null,
+                    pediu: crate::aguardando::Origem {
+                        face: "mcp".into(),
+                        perfil: "preparar".into(),
+                        solicitante: String::new(),
+                    },
+                },
+                24,
+                agora,
+            )
+            .unwrap()
+            .id
+    };
+    let da_chave = || Erro::Entrada("a chave nao gravou".into());
+    let id = pedir();
+    let e = armazem.desfazer_sem_a_chave(&id, da_chave(), agora);
+    assert_eq!(e.mensagem(), da_chave().mensagem());
+    assert!(!armazem.ainda_vale(&id, agora).unwrap());
+    for original in [da_chave(), Erro::Interno] {
+        let id = pedir();
+        falha::ligar(Defeito::SoLeitura, 1);
+        let e = armazem.desfazer_sem_a_chave(&id, original, agora);
+        assert!(falha::desligar().is_some());
+        assert!(e.mensagem().contains(&id), "{e:?}");
+        assert!(e.mensagem().contains("recuse-o"), "{e:?}");
+        assert!(armazem.ainda_vale(&id, agora).unwrap());
+    }
+}

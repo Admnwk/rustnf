@@ -268,3 +268,147 @@ fn reindexar_nao_abre_o_arquivo_de_nome_alheio() {
         assert!(!onde.contains("x-"), "{n}: {onde}");
     }
 }
+
+/// A lista some com o cancelamento no ar: o `procEventoNFe` que a SEFAZ registrou fica ao lado da nota, e a lista refeita a traz
+/// cancelada. Antes ele se perdia, e ela voltava como autorizada.
+#[tokio::test]
+async fn o_cancelamento_com_a_lista_sumida_volta_na_lista_refeita() {
+    let c = Cenario::novo("nfe-man-cancela-sem-lista", vec![]);
+    let indice = c.notas.pasta().join("indice.json");
+    let registrado = evento("135", "Evento registrado", "135260000000200");
+    c.roteiro(vec![
+        (AUT, envio("100", "Autorizado o uso da NF-e", NPROT)),
+        (EVT, e_a_lista_some(registrado, &c)),
+    ]);
+    let nota = emitir(&c.ctx(), pedido(), true).await.unwrap();
+    let just = "Cancelamento de teste da pasta";
+    let feito = cancelar(&c.ctx(), &nota.chave, just, None).await;
+    assert!(!indice.exists());
+    // a SEFAZ registrou, e a resposta diz que a pasta nao guardou na lista
+    let j = feito.unwrap().para_json();
+    assert!(j["aviso"].as_str().is_some_and(|a| !a.is_empty()), "{j}");
+    let feito = c.notas.reindexar().unwrap();
+    assert_eq!((feito.notas, feito.canceladas, feito.ignorados), (1, 1, 0));
+    let r = c.notas.registro(&nota.chave).unwrap();
+    assert_eq!((r.situacao, r.eventos.len()), (Situacao::Cancelada, 1));
+}
+
+/// A resposta `r`, e a lista da pasta some na hora em que ela chega.
+fn e_a_lista_some(r: Resp, c: &Cenario) -> Resp {
+    let indice = c.notas.pasta().join("indice.json");
+    Resp::Din(Box::new(move |corpo| {
+        std::fs::remove_file(&indice).unwrap();
+        match &r {
+            Resp::Din(f) => f(corpo),
+            _ => unreachable!(),
+        }
+    }))
+}
+
+/// A lista some com a nota no ar: o `nfeProc` com o resumo da nota fica na pasta, e a lista refeita a traz autorizada. Sem o resumo,
+/// nao se sabe se ele e' o desta nota: ela volta pendente, e a retomada pergunta.
+#[tokio::test]
+async fn a_autorizada_com_a_lista_sumida_volta_na_lista_refeita() {
+    for (com_resumo, esperado) in [(true, Situacao::Autorizada), (false, Situacao::Pendente)] {
+        let c = Cenario::novo("nfe-man-conclui-sem-lista", vec![]);
+        let autorizada = envio("100", "Autorizado o uso da NF-e", NPROT);
+        let resposta = Resp::Din(Box::new(move |corpo| {
+            let Resp::Din(f) = &autorizada else {
+                unreachable!()
+            };
+            let Resp::R(http, xml) = f(corpo) else {
+                unreachable!()
+            };
+            let xml = String::from_utf8(xml).unwrap();
+            let resumo = entre(corpo, "<DigestValue>", "</DigestValue>");
+            assert!(!resumo.is_empty());
+            let do_prot = format!("<digVal>{resumo}</digVal><cStat>100<");
+            let xml = if com_resumo {
+                xml.replace("<cStat>100<", &do_prot)
+            } else {
+                xml
+            };
+            Resp::R(http, xml.into_bytes())
+        }));
+        c.roteiro(vec![(AUT, e_a_lista_some(resposta, &c))]);
+        let feito = emitir(&c.ctx(), pedido(), true).await.unwrap();
+        assert!(!c.notas.pasta().join("indice.json").exists());
+        let lido = c.notas.reindexar().unwrap();
+        assert_eq!((lido.notas, lido.ignorados), (1, 0));
+        assert_eq!(c.notas.registro(&feito.chave).unwrap().situacao, esperado);
+    }
+}
+
+/// A consulta diz que a nota esta cancelada, e a lista some: o `nfeProc` dela traz o protocolo da autorizacao, e sozinho na pasta faria
+/// a lista refeita dizer que ela vale. Ela volta pendente, e a retomada pergunta de novo.
+#[tokio::test]
+async fn a_cancelada_com_a_lista_sumida_nao_volta_valendo() {
+    let c = pasta_cheia("nfe-man-cancelada-sem-lista").await;
+    let lista = c.notas.listar().unwrap();
+    let de = |n: &str| lista.iter().find(|r| r.numero == n).unwrap().chave.clone();
+    let (autorizada, pendente) = (de("1"), de("2"));
+    let proc = c.notas.ler_proc(&autorizada).unwrap();
+    let prot = proc[proc.find("<protNFe").unwrap()..]
+        .replace(&autorizada, &pendente)
+        .replace("<cStat>", "<digVal>cmVzdW1v</digVal><cStat>");
+    let nota = c.notas.ler_xml(&pendente).unwrap();
+    let nota = &nota[nota.find("<NFe").unwrap()..];
+    let proc = format!("<nfeProc versao=\"4.00\" xmlns=\"{NS}\">{nota}{prot}");
+    for (situacao, esperado) in [
+        (Situacao::Cancelada, Situacao::Pendente),
+        // controle: o mesmo arquivo, quando a resposta e' a autorizacao
+        (Situacao::Autorizada, Situacao::Autorizada),
+    ] {
+        std::fs::remove_file(c.notas.pasta().join("indice.json")).unwrap();
+        let feito = c
+            .notas
+            .concluir(&pendente, situacao, Some(&proc), "135260000000077", "101");
+        assert_eq!(feito.unwrap_err(), ErroNotas::IndiceSumiu);
+        c.notas.reindexar().unwrap();
+        assert_eq!(c.notas.registro(&pendente).unwrap().situacao, esperado);
+    }
+    // com a lista boa, ela guarda a marca, e refazer a lista nao a perde
+    c.notas
+        .concluir(
+            &pendente,
+            Situacao::Cancelada,
+            Some(&proc),
+            "135260000000077",
+            "101",
+        )
+        .unwrap();
+    for _ in 0..2 {
+        c.notas.reindexar().unwrap();
+        let ficou = c.notas.registro(&pendente).unwrap().situacao;
+        assert_eq!(ficou, Situacao::Cancelada);
+    }
+}
+
+/// A consulta que diz "cancelada" ou "denegada" sem trazer o XML da SEFAZ: so' a lista sabe, e refaze-la nao devolve a nota a'
+/// retomada, nem esquece que o XML da pasta e' de outro conteudo.
+#[tokio::test]
+async fn o_fim_que_so_a_lista_sabe_nao_se_perde_ao_refazer() {
+    let casos = [(Situacao::Cancelada, "101"), (Situacao::Denegada, "301")];
+    for (situacao, cstat) in casos {
+        for (em_epec, outro) in [(false, false), (true, false), (false, true), (true, true)] {
+            let c = pasta_cheia("nfe-man-fim-sem-proc").await;
+            let lista = c.notas.listar().unwrap();
+            let chave = &lista.iter().find(|r| r.numero == "2").unwrap().chave;
+            if em_epec {
+                c.notas.marcar_epec(chave).unwrap();
+            }
+            let protocolo = if outro { NPROT } else { "" };
+            c.notas
+                .concluir_com(chave, situacao, None, protocolo, cstat, outro)
+                .unwrap();
+            for _ in 0..2 {
+                c.notas.reindexar().unwrap();
+                let r = c.notas.registro(chave).unwrap();
+                assert_eq!((r.situacao, r.cstat.as_str()), (situacao, cstat));
+                assert_eq!((r.outro_conteudo, r.protocolo.as_str()), (outro, protocolo));
+                let lido = c.notas.ler_xml(chave);
+                assert_eq!(lido.err() == Some(ErroNotas::OutroConteudo), outro);
+            }
+        }
+    }
+}

@@ -210,7 +210,10 @@ pub(super) fn conferir(
         return Ok(());
     }
     let p = pasta(l);
-    let (cursor, ilegiveis) = (p.cursor(AMBIENTE, EMPRESA).unwrap(), p.ilegiveis().unwrap());
+    let (cursor, ilegiveis) = (
+        p.cursor(AMBIENTE, EMPRESA).unwrap(),
+        p.para_reler().unwrap().a_reler,
+    );
     let na_pasta = p.listar().unwrap();
     for (i, chave) in (b.nacional.chaves_ate(cursor.ult_nsu.valor()).iter()).enumerate() {
         let nsu = i as u64 + 1;
@@ -345,7 +348,7 @@ fn diferencas(l: &Loja) -> Result<(), String> {
     let cursor = p.cursor(AMBIENTE, EMPRESA).unwrap();
     if cursor.ult_nsu.valor() != b.nacional.ultimo_nsu()
         || cursor.tem_lacunas()
-        || !p.ilegiveis().unwrap().is_empty()
+        || !p.para_reler().unwrap().a_reler.is_empty()
     {
         return Err("a fila do Ambiente Nacional nao se leu ate' o fim".into());
     }

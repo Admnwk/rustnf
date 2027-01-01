@@ -70,16 +70,24 @@ pub fn csv(registros: &[Registro]) -> String {
     saida
 }
 
-/// O primeiro nome de lista que ainda nao existe em `destino`: `notas.csv`, `notas-2.csv`, `notas-3.csv`...
-#[must_use]
-pub fn nome_livre_da_lista(destino: &Path) -> String {
-    if !destino.join(LISTA_CSV).exists() {
-        return LISTA_CSV.to_string();
+/// Cria, vazia, a primeira lista que ainda nao existe em `destino` (`notas.csv`, `notas-2.csv`, `notas-3.csv`...) e devolve o
+/// nome dela. Criar e' a pergunta: a pasta que nao responde e' erro, e nao "nome livre", e duas exportacoes ao mesmo tempo
+/// nao ficam com o mesmo nome.
+pub(super) fn reservar_a_lista(destino: &Path) -> Result<String, ErroNotas> {
+    let mut nova = std::fs::OpenOptions::new();
+    nova.write(true).create_new(true);
+    for n in 1_u32.. {
+        let nome = match n {
+            1 => LISTA_CSV.to_string(),
+            n => format!("notas-{n}.csv"),
+        };
+        match crate::disco::abrir_com(&nova, &destino.join(&nome)) {
+            Ok(_) => return Ok(nome),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(_) => break,
+        }
     }
-    (2..)
-        .map(|n| format!("notas-{n}.csv"))
-        .find(|nome| !destino.join(nome).exists())
-        .unwrap_or_else(|| LISTA_CSV.to_string())
+    Err(ErroNotas::Gravacao)
 }
 
 /// O que [`Notas::exportar`] fez.
@@ -205,12 +213,28 @@ impl Notas {
         self.exportar_com_a_lista(registros, destino, LISTA_CSV)
     }
 
-    /// [`Notas::exportar`] com o nome da lista: a janela usa o de [`nome_livre_da_lista`], para nao trocar a de outro mes.
+    /// [`Notas::exportar`] sem trocar a lista de outro mes que ja' esta' em `destino`: a nova sai com o primeiro nome livre
+    /// (`notas.csv`, `notas-2.csv`...), que volta com a conta.
     ///
     /// # Errors
     ///
     /// Os de [`Notas::exportar`].
-    pub fn exportar_com_a_lista(
+    pub fn exportar_sem_trocar_a_lista(
+        &self,
+        registros: &[Registro],
+        destino: &Path,
+    ) -> Result<(Exportadas, String), ErroNotas> {
+        crate::disco::create_dir_all(destino).map_err(|_| ErroNotas::Gravacao)?;
+        let lista = reservar_a_lista(destino)?;
+        let feito = self.exportar_com_a_lista(registros, destino, &lista);
+        if feito.is_err() {
+            // CALADO-OK: a pessoa ja' recebe o erro da exportacao; a lista vazia que sobrar nao toma o lugar de nenhuma
+            let _ = crate::disco::remove_file(destino.join(&lista));
+        }
+        feito.map(|feito| (feito, lista))
+    }
+
+    fn exportar_com_a_lista(
         &self,
         registros: &[Registro],
         destino: &Path,
@@ -351,7 +375,15 @@ impl Notas {
             };
             atomico::gravar(&self.pasta.join(copia), &bytes).map_err(|_| ErroNotas::Gravacao)?;
         }
-        gravar_json(&caminho_do_indice, &Indice { versao: 1, notas })?;
+        gravar_json(
+            &caminho_do_indice,
+            &Indice {
+                versao: 1,
+                notas,
+                substituidas: Some(substituidas),
+                falta_ler: false,
+            },
+        )?;
         Ok(feito)
     }
 }

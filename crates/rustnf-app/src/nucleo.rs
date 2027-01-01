@@ -397,6 +397,11 @@ pub fn resumo_texto(v: &Value) -> String {
             campos.join(", ")
         ));
     }
+    for aviso in ["pedido_nao_fechado", "aviso_registro"] {
+        if let Some(a) = v.get(aviso).and_then(Value::as_str) {
+            linhas.push(format!("ATENCAO: {a}"));
+        }
+    }
     linhas.join("\n")
 }
 

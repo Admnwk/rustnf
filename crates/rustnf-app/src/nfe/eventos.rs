@@ -234,12 +234,6 @@ pub(super) fn guardar<T: Transporte>(
         let situacao = local(ctx, chave).ok().flatten().map(|x| x.situacao);
         return (false, situacao, None);
     };
-    match notas.registro(chave) {
-        Ok(_) => {}
-        Err(ErroNotas::NaoEncontrada | ErroNotas::ChaveInvalida) => return (false, None, None),
-        // o indice que nao le: a nota pode estar la; o evento existe na SEFAZ e a pasta nao sabe
-        Err(e) => return (false, None, Some(e.into())),
-    }
     let epec = if r.tp_evento == EPEC {
         crate::notas::nfe::protocolo_epec(proc).unwrap_or_default()
     } else {
@@ -253,8 +247,9 @@ pub(super) fn guardar<T: Transporte>(
     let situacao = |n: &crate::notas::nfe::NotasNfe| n.registro(chave).ok().map(|x| x.situacao);
     match notas.guardar_evento(chave, &evento, proc, &epec) {
         Ok(()) => (true, situacao(notas), None),
-        // outra janela tirou a nota depois da leitura acima
-        Err(ErroNotas::NaoEncontrada) => (false, None, None),
+        // a nota nao e' desta pasta
+        Err(ErroNotas::NaoEncontrada | ErroNotas::ChaveInvalida) => (false, None, None),
+        // a lista que nao abre: a nota pode estar la, e o evento ficou ao lado do XML dela se ele esta
         Err(e) => (false, situacao(notas), Some(e.into())),
     }
 }

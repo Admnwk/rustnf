@@ -567,6 +567,26 @@ impl Armazem {
         Ok(a)
     }
 
+    /// O pedido que acabou de nascer e cuja chave de idempotencia nao gravou (`e`) sai da fila: a repeticao criaria outro igual.
+    /// Se nem a recusa grava, o erro diz qual ficou, para a pessoa nao confirmar os dois.
+    #[must_use]
+    pub fn desfazer_sem_a_chave(&self, id: &str, e: Erro, agora: DateTime<Utc>) -> Erro {
+        let motivo = "a chave de idempotência não gravou; quem pediu repete";
+        match self.recusar(id, motivo, "rustnf", agora) {
+            Ok(_) => e,
+            Err(f) => {
+                let mais = format!(
+                    "e o pedido {id} ficou na lista dos que esperam confirmacao ({}): recuse-o antes de pedir de novo, ou sairiam dois",
+                    f.mensagem()
+                );
+                match e {
+                    Erro::Interno => Erro::Conflito(format!("{}; {mais}", e.mensagem())),
+                    outro => outro.com_mais(&mais),
+                }
+            }
+        }
+    }
+
     /// Apaga os pedidos `expirado`, `recusado`, `confirmado` e `falhou` criados ha mais de `dias`. Nunca apaga
     /// `aguardando` nem `executando`. O pedido ilegivel sai para `aguardando/ilegiveis/` (e conta como tirado).
     ///

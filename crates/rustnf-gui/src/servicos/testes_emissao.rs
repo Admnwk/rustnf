@@ -156,6 +156,42 @@ fn a_nota_de_teste_se_reconhece_quando_o_xml_volta() {
     }
 }
 
+/// Com o programa em producao, a nota de teste fica fora da exportacao, e a que nao diz o ambiente vai, contada: quem exporta confere
+/// antes de mandar ao contador.
+#[test]
+fn a_exportacao_conta_a_nota_que_nao_diz_o_ambiente() {
+    let e = ensaio(&[Desfecho::Autorizada, Desfecho::Autorizada]);
+    for _ in 0..2 {
+        let t = e
+            .servicos
+            .congelar_pedido(&e.config, &nota_do_caso())
+            .unwrap();
+        assert!(matches!(
+            emitir_pedido(&e, &t),
+            DesfechoEmissao::Autorizada { .. }
+        ));
+    }
+    let lista = notas(&e).listar().unwrap();
+    let xml = notas(&e).caminho_do_xml_guardado(&lista[0].chave).unwrap();
+    std::fs::write(&xml, "<NFSe/>").unwrap();
+    let destino = e._pasta.caminho().join("para o contador");
+    for (ambiente, copiadas, de_teste, sem_ambiente) in
+        [("producao", 1, 1, 1), ("restrita", 2, 1, 0)]
+    {
+        let mut config = e.config.clone();
+        config.sefin.ambiente = ambiente.into();
+        let feito = e
+            .servicos
+            .exportar_notas(&config, &lista, &destino)
+            .unwrap();
+        assert_eq!(
+            (feito.feito.copiadas, feito.de_teste, feito.sem_ambiente),
+            (copiadas, de_teste, sem_ambiente),
+            "{ambiente}"
+        );
+    }
+}
+
 #[test]
 fn o_numero_congelado_fica_reservado_e_outra_emissao_da_pasta_pega_o_seguinte() {
     let e = ensaio(&[Desfecho::Autorizada]);

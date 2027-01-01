@@ -490,7 +490,7 @@ fn danfse_da_pasta(
     }
 }
 
-fn imprimir(v: &Value, json: bool) -> Result<(), Erro> {
+pub(super) fn imprimir(v: &Value, json: bool) -> Result<(), Erro> {
     if let Some(aviso) = v.get("aviso").and_then(Value::as_str) {
         eprintln!("aviso: {aviso}");
     }

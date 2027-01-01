@@ -177,6 +177,9 @@ pub enum DesfechoDoCancelamento {
 /// resposta, ainda consulta o evento na Sefin; so' devolve "sem confirmacao" se nem assim o achou.
 pub const TEXTO_SEM_RESPOSTA: &str = "A Sefin Nacional não confirmou o cancelamento, e a consulta do evento também não o achou. Ele pode ter sido registrado mesmo assim.";
 
+/// A Sefin recusou o pedido e nao respondeu se a nota ja' estava cancelada: a tela nao pode dizer que ela continua valendo.
+pub const NAO_CONFERIDO: &str = "A Sefin Nacional não respondeu se esta nota já estava cancelada: use Conferir na Sefin antes de pedir de novo.";
+
 /// Explica o que "Tentar de novo" faz no cancelamento.
 pub const EXPLICACAO_DE_TENTAR_DE_NOVO: &str = "Tentar de novo reenvia o mesmo pedido: a mesma nota, o mesmo motivo e a mesma justificativa. O pedido de cancelamento tem sempre o mesmo identificador (a chave da nota mais o tipo do evento), então ele não cria um segundo cancelamento. Se o primeiro envio já tiver sido registrado, a Sefin recusa o reenvio por repetição; nesse caso a tela confere a nota e mostra que ela já está cancelada. Conferir na Sefin só consulta, sem reenviar.";
 
@@ -204,7 +207,13 @@ impl DesfechoDoCancelamento {
     /// O desfecho do que `cancelar_pedido_completo` devolveu.
     #[must_use]
     pub fn de(c: Cancelada) -> Self {
-        Self::do_resultado(&c.resultado, c.marcada, TEXTO_SEM_RESPOSTA)
+        let mut d = Self::do_resultado(&c.resultado, c.marcada, TEXTO_SEM_RESPOSTA);
+        if let (true, Self::Rejeitado { mensagens }) = (c.sem_conferir, &mut d) {
+            if let Some(m) = mensagens.last_mut() {
+                m.dica = format!("{} {NAO_CONFERIDO}", m.dica).trim_start().into();
+            }
+        }
+        d
     }
 
     /// O desfecho de um resultado do cliente da Sefin para um pedido de evento; `sem_resposta` e' a frase de quando
@@ -303,7 +312,8 @@ impl DesfechoDoCancelamento {
         match self {
             Self::SemResposta { .. } => true,
             Self::Rejeitado { mensagens } => {
-                mensagens.iter().any(|m| m.dica.contains(PEDIDO_EM_ABERTO))
+                let marca = [PEDIDO_EM_ABERTO, NAO_CONFERIDO];
+                (mensagens.iter()).any(|m| marca.iter().any(|t| m.dica.contains(t)))
             }
             _ => false,
         }
@@ -352,6 +362,38 @@ mod testes {
         Cancelada {
             resultado: r,
             marcada,
+            sem_conferir: false,
+        }
+    }
+
+    /// Recusado, e a Sefin nao respondeu se a nota ja' estava cancelada: o motivo da recusa continua na tela, e ela pede a
+    /// conferencia em vez de dizer que a nota vale.
+    #[test]
+    fn a_recusa_sem_conferencia_nao_diz_que_a_nota_vale() {
+        for com_codigo in [true, false] {
+            let mut r = resultado(Status::Rejeitada);
+            r.frase = "O prazo expirou".into();
+            r.erros = if com_codigo {
+                vec![Mensagem {
+                    codigo: RECUSA_POR_PRAZO.into(),
+                    descricao: "O prazo expirou".into(),
+                    complemento: String::new(),
+                }]
+            } else {
+                Vec::new()
+            };
+            let conferida = DesfechoDoCancelamento::de(cancelada(r.clone(), None));
+            assert!(!conferida.talvez_registrado());
+            let mut c = cancelada(r, None);
+            c.sem_conferir = true;
+            let d = DesfechoDoCancelamento::de(c);
+            assert!(d.talvez_registrado(), "{d:?}");
+            let DesfechoDoCancelamento::Rejeitado { mensagens } = &d else {
+                panic!("{d:?}")
+            };
+            assert_eq!(mensagens.len(), 1);
+            assert!(mensagens[0].descricao.contains("prazo expirou"));
+            assert!(mensagens[0].dica.ends_with(NAO_CONFERIDO));
         }
     }
 

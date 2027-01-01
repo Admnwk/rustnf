@@ -653,7 +653,18 @@ pub(super) fn aplicar_e_ler(
     r: &Resultado,
     em_voo: bool,
 ) -> Result<Option<Registro>, ErroNotas> {
-    let atual = notas.registro(&nota.chave)?;
+    // a cancelada fica de fora: o `nfeProc` dela diz "autorizada", e sem a lista ninguem saberia do cancelamento
+    let concluida = matches!(
+        r.desfecho,
+        Desfecho::Autorizada { .. } | Desfecho::Denegada { .. }
+    );
+    let atual = match notas.registro(&nota.chave) {
+        // a lista sumiu com a nota no ar: o que a SEFAZ concluiu ainda se guarda ao lado do XML, e a falha da lista volta dali
+        Err(e) if e.a_lista_nao_abre() && concluida && nota.situacao != Situacao::Cancelada => {
+            nota.clone()
+        }
+        lido => lido?,
+    };
     // a consulta nunca desfaz um cancelamento
     if atual.situacao == Situacao::Cancelada && matches!(r.desfecho, Desfecho::Autorizada { .. }) {
         return Ok(Some(atual));

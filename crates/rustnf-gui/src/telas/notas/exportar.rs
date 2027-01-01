@@ -16,7 +16,7 @@ use crate::modelo::certificado::Gravidade;
 use rustnf_app::notas::plural;
 
 use crate::modelo::lista::contagem_de_notas;
-use crate::servicos::Destino;
+use crate::servicos::{Destino, NotasExportadas};
 
 impl TelaNotas {
     /// "Exportar a lista": pergunta a pasta de destino e grava nela o que esta na lista.
@@ -73,29 +73,45 @@ impl TelaNotas {
                     .file_name()
                     .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
                 this.exportacao = Some(match r {
-                    Ok((feito, teste, lista)) if feito.sem_xml.is_empty() => {
+                    Ok(NotasExportadas {
+                        feito,
+                        de_teste: teste,
+                        sem_ambiente,
+                        lista,
+                    }) if feito.sem_xml.is_empty() => {
                         if this.servicos.abridor().pedir(Destino::Abrir, &destino) {
                             cx.open_with_system(&destino);
                         }
                         (
-                            Gravidade::Ok,
+                            if sem_ambiente > 0 {
+                                Gravidade::Aviso
+                            } else {
+                                Gravidade::Ok
+                            },
                             format!(
-                                "{} para a pasta {nome}: os XML e a lista {lista}.{}",
+                                "{} para a pasta {nome}: os XML e a lista {lista}.{}{}",
                                 exportadas(quantas - if em_producao { teste } else { 0 }),
-                                as_de_teste(teste, em_producao)
+                                as_de_teste(teste, em_producao),
+                                as_sem_ambiente(sem_ambiente)
                             ),
                         )
                     }
-                    Ok((feito, teste, lista)) => {
+                    Ok(NotasExportadas {
+                        feito,
+                        de_teste: teste,
+                        sem_ambiente,
+                        lista,
+                    }) => {
                         let sem = feito.sem_xml.len();
                         (
                             Gravidade::Aviso,
                             format!(
-                                "{} para a pasta {nome}, mas {} sem o XML na pasta de notas: {} na lista {lista}, sem o arquivo.{}",
+                                "{} para a pasta {nome}, mas {} sem o XML na pasta de notas: {} na lista {lista}, sem o arquivo.{}{}",
                                 exportadas(quantas - if em_producao { teste } else { 0 }),
                                 contagem_de_notas(sem, sem),
                                 plural(sem, "ela está", "elas estão"),
                                 as_de_teste(teste, em_producao),
+                                as_sem_ambiente(sem_ambiente),
                             ),
                         )
                     }
@@ -134,6 +150,18 @@ fn as_de_teste(n: usize, em_producao: bool) -> String {
             contagem_de_notas(n, n)
         ),
     }
+}
+
+/// O que dizer das notas que foram como de producao sem se saber se sao.
+fn as_sem_ambiente(n: usize) -> String {
+    if n == 0 {
+        return String::new();
+    }
+    format!(
+        " Atenção: {} com um XML que não se lê ou não diz o ambiente, e {} ser de teste: confira antes de mandar ao contador.",
+        contagem_de_notas(n, n),
+        plural(n, "pode", "podem")
+    )
 }
 
 /// `1 nota exportada`, `2 notas exportadas`.

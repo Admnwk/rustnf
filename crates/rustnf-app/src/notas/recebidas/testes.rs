@@ -446,3 +446,16 @@ fn uma_busca_por_vez_do_mesmo_titular() {
     drop(primeira);
     assert!(pasta.busca_exclusiva(AMB, TITULAR).is_ok());
 }
+
+/// A lista gravada por uma versao mais nova nao se regrava aqui, e o cursor nao anda: o campo que esta nao conhece sumiria calado.
+#[test]
+fn a_lista_de_versao_mais_nova_nao_se_regrava() {
+    let (_p, _notas, pasta) = abrir("recebidas-mais-nova");
+    let indice = pasta.pasta().join("indice.json");
+    let texto = r#"{"versao": 99, "recebidas": [], "soltos": [], "novidade": 1}"#;
+    std::fs::write(&indice, texto).unwrap();
+    let feito = pasta.gravar_lote(AMB, TITULAR, &[nota_tomador(1, 5)], &cursor_em(1));
+    assert_eq!(feito.unwrap_err(), ErroNotas::MaisNovo);
+    assert_eq!(std::fs::read_to_string(&indice).unwrap(), texto);
+    assert_eq!(pasta.cursor(AMB, TITULAR).unwrap().ult_nsu, 0);
+}

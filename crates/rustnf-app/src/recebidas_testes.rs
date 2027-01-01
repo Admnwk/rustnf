@@ -5,7 +5,7 @@
 //! As NFS-e recebidas de ponta a ponta: o cliente real da biblioteca sobre um transporte de teste (nada toca a rede), a pasta
 //! de notas de verdade e o relogio fixo.
 
-use rustnf::nfse::adn::PapelTitular;
+use rustnf::nfse::adn::{CursorAdn, PapelTitular};
 use rustnf::nfse::leitura::ler_nfse;
 use rustnf::nfse::sefin::FalhaRede;
 
@@ -691,4 +691,26 @@ async fn comecar_numa_data_sem_documento_futura_ou_recusada_nao_mexe_no_cursor()
     assert_eq!(gravador.urls().len(), 2, "a data futura nao chama a rede");
     assert_eq!(ult_nsu(&notas), 0);
     assert!(!arquivo_do_cursor(&notas).exists());
+}
+
+/// A espera gravada com o relogio adiantado nao prende a busca, e nao se mostra a quem le o cursor.
+#[test]
+fn a_espera_que_a_busca_ignora_nao_sai_no_cursor() {
+    let p = PastaTemporaria::nova("recebidas-espera-torta");
+    let notas = Notas::abrir(p.caminho()).unwrap();
+    PastaRecebidas::abrir(&notas).unwrap();
+    for (horas, sai) in [(24 * 31, false), (1, true), (-5, true)] {
+        let cursor = CursorAdn {
+            ult_nsu: 9,
+            espera_ate: Some(Utc::now() + chrono::Duration::hours(horas)),
+            ..CursorAdn::novo()
+        };
+        std::fs::write(arquivo_do_cursor(&notas), cursor.para_json()).unwrap();
+        let v = super::cursor(&notas).unwrap();
+        assert_eq!(
+            v["cursores"][0]["espera_ate"].is_string(),
+            sai,
+            "{horas} h: {v}"
+        );
+    }
 }

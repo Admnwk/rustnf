@@ -43,7 +43,7 @@ pub use registro::{EventoVisto, Papel, Recebida, SituacaoRecebida};
 
 use super::manutencao::campo;
 use super::trava::{BuscaExclusiva, Trava};
-use super::{chave_estrita, gravar_json, ler_json, ErroNotas, Notas, Situacao};
+use super::{chave_estrita, gravar_json, ler_versionado, ErroNotas, Notas, Situacao, VERSAO};
 use crate::atomico;
 
 const INDICE: &str = "indice.json";
@@ -146,7 +146,7 @@ impl PastaRecebidas {
     }
 
     fn indice(&self) -> Result<Indice, ErroNotas> {
-        ler_json(&self.pasta.join(INDICE))
+        ler_versionado(&self.pasta.join(INDICE), VERSAO)
     }
 
     fn gravar_indice(&self, mut indice: Indice) -> Result<(), ErroNotas> {

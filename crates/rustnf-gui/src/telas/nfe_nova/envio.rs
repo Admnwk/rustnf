@@ -15,7 +15,7 @@ use gpui_kit::{AppContext as _, Context, Window};
 use rustnf_app::notas::nfe::Situacao;
 use rustnf_app::segredo::Segredo;
 
-use super::{Acao, Etapa, EventoNovaNfe, Fase, NovaNfe};
+use super::{Acao, EstadoDoRascunho, Etapa, EventoNovaNfe, Fase, NovaNfe};
 use crate::fora;
 use crate::modelo::ambiente::Ambiente;
 use crate::modelo::certificado::Gravidade;
@@ -33,6 +33,7 @@ use crate::modelo::nfe_resultados::{
 use crate::servicos::{
     corrigir_nfe_em_epec, emitir_nfe, epec_nfe, retomar_nfe, testar_sefaz, ErroTela,
 };
+use crate::telas::rascunho::{Fez, ESCOLHA_ANTES};
 use crate::telas::senha::{classificar, Credencial, DialogoSenha, EventoSenha};
 
 /// O motivo da contingencia tem de ter de 15 a 255 caracteres (a regra da biblioteca e do MOC).
@@ -196,6 +197,35 @@ impl NovaNfe {
         );
     }
 
+    /// A pasta tem um rascunho que a pessoa nao viu (o de outra venda, outra versao deste, ou um que nao se le), e o desta venda nao passa
+    /// por cima dele sem ela mandar: nada foi enviado.
+    fn escolher_o_rascunho_antes(
+        &mut self,
+        anterior: Fase,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.fase = anterior;
+        if matches!(self.fase, Fase::Desfecho(_)) {
+            // a venda da tela ja' foi enviada antes, e o rascunho dela e' o que avisa disso: so' ha' um caminho, e a pessoa o confirma.
+            // Quem desiste e retoma nao escolheu nada: o outro rascunho fica
+            self.avisada = Some(self.dados.identidade().to_string());
+            self.nao_saiu = Some(
+                "A pasta de notas já tem outro rascunho, uma versão diferente deste ou um que não pôde ser lido, e emitir em contingência passaria por cima dele. Para emitir assim mesmo, clique de novo. Nada foi enviado."
+                    .into(),
+            );
+            cx.notify();
+            return;
+        }
+        self.ocupada = true;
+        self.rascunho = EstadoDoRascunho::Falhou;
+        window.push_notification(
+            Notification::warning(ESCOLHA_ANTES).title("A nota não foi enviada"),
+            cx,
+        );
+        cx.notify();
+    }
+
     fn executar(
         &mut self,
         acao: Acao,
@@ -252,6 +282,9 @@ impl NovaNfe {
             },
             _ => None,
         };
+        if acao != Acao::Epec {
+            self.avisada = None;
+        }
         // o rascunho vai ao disco com a identidade da venda e a marca de enviada ANTES do envio: se o programa cair no meio, a
         // janela reaberta avisa, e o novo envio da mesma venda e' recusado nomeando a nota que ja saiu
         let venda = self.dados.identidade().to_string();
@@ -337,26 +370,37 @@ impl NovaNfe {
             }
             if let Some(r) = marcado {
                 // a gravacao de antes que ainda nao terminou nao poe por cima o rascunho sem a marca
-                let Ok((versao, gravado)) = this.update(cx, |this, _| {
+                let Ok((versao, gravado, alvo)) = this.update(cx, |this, _| {
                     this.versao += 1;
-                    this.so_se_faltar = false;
-                    (this.versao, Arc::clone(&this.rascunho_gravado))
+                    let gravado = Arc::clone(&this.rascunho_gravado);
+                    let mut alvo = this.alvo();
+                    if this.avisada.take().is_some_and(|v| v == venda) {
+                        alvo.so_se_faltar = false;
+                    }
+                    (this.versao, gravado, alvo)
                 }) else {
                     // a janela fechou: nada saiu
                     return;
                 };
                 let (s2, c2) = (Arc::clone(&servicos), config.clone());
-                let novo = crate::modelo::nfe_rascunho::codificar(&r);
-                let gravou = cx
+                let fez = cx
                     .background_spawn(async move {
                         let mut ultima = gravado
                             .lock()
                             .unwrap_or_else(std::sync::PoisonError::into_inner);
                         *ultima = versao;
-                        s2.gravar_rascunho_nfe(&c2, &r)
+                        super::linhas::gravar_na_pasta(&s2, &c2, &r, &alvo)
                     })
                     .await;
-                if gravou.is_err() {
+                if fez == Fez::Ocupada {
+                    this.update_in(cx, |this, window, cx| {
+                        this.escolher_o_rascunho_antes(anterior, window, cx);
+                    })
+                    // CALADO-OK: a janela fechou, e nada saiu
+                    .ok();
+                    return;
+                }
+                if fez == Fez::Nao {
                     this.update(cx, |this, cx| {
                         let pendencias = vec![crate::modelo::nfe_nova::PendenciaNfe {
                             passo: PassoNfe::Conferir,
@@ -374,7 +418,7 @@ impl NovaNfe {
                     .ok();
                     return;
                 }
-                this.update(cx, |this, _| this.ultimo.guardou(novo))
+                this.update(cx, |this, _| this.so_se_faltar = false)
                     // CALADO-OK: a janela fechou depois de gravar: o envio segue, e o rascunho ja' diz que a venda foi enviada
                     .ok();
             }

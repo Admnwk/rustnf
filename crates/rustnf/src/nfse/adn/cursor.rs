@@ -59,6 +59,14 @@ impl CursorAdn {
             .filter(|ate| *ate > agora && *ate <= agora + chrono::Duration::hours(2))
     }
 
+    /// A espera gravada, para mostrar: a que passou continua dita, e a que a busca nao respeita (mais de duas horas adiante,
+    /// gravada com o relogio adiantado) nao se mostra.
+    #[must_use]
+    pub fn espera_a_mostrar(&self, agora: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        self.espera_ate
+            .filter(|ate| *ate <= agora || self.aguardar_ate(agora).is_some())
+    }
+
     /// O primeiro NSU que falta, se algum.
     #[must_use]
     pub fn proxima_lacuna(&self) -> Option<u64> {

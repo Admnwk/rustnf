@@ -416,6 +416,25 @@ impl NotasNfe {
                     r.cstat.clone_from(&a.cstat);
                     r.outro_conteudo = true;
                 }
+                // a cancelada ou denegada que so' a consulta mostrou, sem o evento ou sem o `nfeProc`, nao tem arquivo que o diga:
+                // so' o indice sabe. A assinada sozinha a traria como pendente, e o `nfeProc` da cancelada, como autorizada
+                let final_do_indice = match a.situacao {
+                    Situacao::Cancelada => matches!(
+                        r.situacao,
+                        Situacao::Autorizada | Situacao::Pendente | Situacao::Epec
+                    ),
+                    Situacao::Denegada => {
+                        matches!(r.situacao, Situacao::Pendente | Situacao::Epec)
+                    }
+                    _ => false,
+                };
+                if final_do_indice {
+                    r.situacao = a.situacao;
+                    if r.protocolo.is_empty() {
+                        r.protocolo.clone_from(&a.protocolo);
+                    }
+                    r.cstat.clone_from(&a.cstat);
+                }
                 // a substituicao nao esta em nenhum XML: so' o indice a sabe, e sem ela a retomada reenviaria a pendente
                 r.substituida_por.clone_from(&a.substituida_por);
                 r.substitui.clone_from(&a.substitui);

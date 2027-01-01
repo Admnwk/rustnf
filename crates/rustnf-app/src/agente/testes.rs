@@ -37,6 +37,10 @@ struct Gravador {
     na_rede: Mutex<Vec<(bool, bool)>>,
     /// De que chave de idempotencia era cada emissao.
     donos: Mutex<Vec<Option<String>>>,
+    /// A pasta para de gravar assim que a resposta da emissao chega.
+    a_pasta_cai: AtomicBool,
+    /// A emissao termina em falta de resposta.
+    sem_resposta: AtomicBool,
 }
 
 impl Gravador {
@@ -52,6 +56,8 @@ impl Gravador {
             prender: AtomicBool::new(false),
             na_rede: Mutex::new(Vec::new()),
             donos: Mutex::new(Vec::new()),
+            a_pasta_cai: AtomicBool::new(false),
+            sem_resposta: AtomicBool::new(false),
         }
     }
 
@@ -114,6 +120,12 @@ impl Motor for Gravador {
         }
         // a rede demora: quem chega na hora tem de ser barrado pelo pedido ja reservado
         tokio::task::yield_now().await;
+        if self.a_pasta_cai.load(Ordering::SeqCst) {
+            crate::disco::falha::ligar(crate::disco::falha::Defeito::SoLeitura, 1);
+        }
+        if self.sem_resposta.load(Ordering::SeqCst) {
+            return Err(Erro::Rede("a Sefin nao respondeu".into()));
+        }
         Ok(json!({"numero_nfse": "42", "chave": "CHAVE42"}))
     }
     async fn cancelar_nfse(&self, _p: &PedidoCancelamento) -> Result<Value, Erro> {
@@ -843,4 +855,40 @@ fn pedido_preso_nao_perde_o_aviso_no_erro_interno() {
     );
     let e = super::decisao::pedido_preso(Erro::Rede("caiu".into()), "p2", &f);
     assert!(matches!(&e, Erro::Rede(m) if m.contains("p2")), "{e:?}");
+}
+
+/// A pasta que para de gravar com a nota no ar: o documento saiu e o pedido nao fechou. O resumo em texto, que e' o que a linha de
+/// comando mostra, avisa para nao confirmar nem pedir de novo.
+#[tokio::test]
+async fn o_pedido_que_nao_fechou_sai_no_resumo_em_texto() {
+    let p = PastaTemporaria::nova("agente-nao-fechou");
+    let m = Gravador::novo(p.caminho(), Limites::default());
+    let id = guardar_emissao(&m);
+    m.a_pasta_cai.store(true, Ordering::SeqCst);
+    let feito = confirmar(&m, &pessoa(), &id).await;
+    assert!(crate::disco::falha::desligar().is_some());
+    let (_, saida) = feito.unwrap();
+    let texto = crate::nucleo::resumo_texto(&saida.corpo);
+    assert!(
+        texto.contains("ATENCAO") && texto.contains(&id) && texto.contains("nem peca de novo"),
+        "{texto}"
+    );
+}
+
+/// A falta de resposta com a pasta que tambem nao grava: a pessoa ve as duas coisas. Antes so' o erro da pasta saia, e parecia que
+/// nada tinha sido enviado.
+#[tokio::test]
+async fn a_falta_de_resposta_nao_some_atras_do_erro_da_pasta() {
+    let p = PastaTemporaria::nova("agente-nao-falhou");
+    let m = Gravador::novo(p.caminho(), Limites::default());
+    let id = guardar_emissao(&m);
+    m.a_pasta_cai.store(true, Ordering::SeqCst);
+    m.sem_resposta.store(true, Ordering::SeqCst);
+    let feito = confirmar(&m, &pessoa(), &id).await;
+    assert!(crate::disco::falha::desligar().is_some());
+    let e = feito.unwrap_err();
+    assert!(
+        matches!(&e, Erro::Rede(t) if t.contains("nao respondeu") && t.contains(&id)),
+        "{e:?}"
+    );
 }

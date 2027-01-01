@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use rustnf::nfe::vigencias::Ambiente;
 use serde::{Deserialize, Serialize};
 
-use super::super::{ler_json, trava::Trava, ErroNotas};
+use super::super::{ler_versionado, trava::Trava, ErroNotas};
 use super::{gravar_json, serie_nfe, Indice, NotasNfe, Registro, Situacao, NUMERO_MAXIMO};
 
 const ESTADO: &str = "estado.json";
@@ -215,11 +215,7 @@ impl NotasNfe {
 
     /// O `estado.json` como esta'. O de uma versao mais nova se recusa: regravado aqui, o que esta nao conhece sumiria.
     fn estado_gravado(&self) -> Result<Estado, ErroNotas> {
-        let estado: Estado = ler_json(&self.pasta.join(ESTADO))?;
-        if estado.versao > VERSAO {
-            return Err(ErroNotas::MaisNovo);
-        }
-        Ok(estado)
+        ler_versionado(&self.pasta.join(ESTADO), VERSAO)
     }
 
     pub(super) fn gravar_estado(&self, mut estado: Estado) -> Result<(), ErroNotas> {
@@ -231,11 +227,17 @@ impl NotasNfe {
     /// mudanca no indice: a separacao olha o indice, e olhar depois de uma nota nova mudaria a conta.
     pub(super) fn travar(&self) -> Result<Trava, ErroNotas> {
         let trava = Trava::obter(&self.pasta)?;
+        self.separar_a_numeracao()?;
+        Ok(trava)
+    }
+
+    /// Separa por ambiente o `estado.json` de uma versao que os juntava. So' com a trava na mao.
+    pub(super) fn separar_a_numeracao(&self) -> Result<(), ErroNotas> {
         let estado = self.estado_gravado()?;
         if estado.junto() {
             self.gravar_estado(estado.separado(&self.indice()?))?;
         }
-        Ok(trava)
+        Ok(())
     }
 
     /// Quem esta com o numero da serie no ambiente, se alguem esta.

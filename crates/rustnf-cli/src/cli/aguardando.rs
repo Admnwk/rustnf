@@ -20,7 +20,6 @@ use super::{configuracao, AcaoAguardando, ArgTrilha};
 use crate::acesso::Contexto;
 use crate::erro::Erro;
 use crate::http::{corpo_do_pedido, resumo_do_pedido, Config, Estado};
-use crate::nucleo;
 
 fn pasta(e: &Efetiva) -> Result<std::path::PathBuf, Erro> {
     configuracao::notas_da(e)?
@@ -212,15 +211,9 @@ pub(super) async fn executar(
             if a.json {
                 escrever_json(&s.corpo_com_erro())?;
             } else {
-                escrever_stdout(
-                    format!(
-                        "pedido {} {}\n{}\n",
-                        p.id,
-                        p.estado.texto(),
-                        nucleo::resumo_texto(&s.corpo)
-                    )
-                    .as_bytes(),
-                )?;
+                escrever_stdout(format!("pedido {} {}\n", p.id, p.estado.texto()).as_bytes())?;
+                // com os avisos do documento (a pasta que nao guardou, o que ainda pode valer), como na emissao direta
+                super::comandos::imprimir(&s.corpo, false)?;
             }
             s.erro.map_or(Ok(()), Err)
         }

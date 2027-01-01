@@ -54,13 +54,13 @@ use serde::{Deserialize, Serialize};
 pub(crate) use manutencao::protocolo_epec;
 pub use manutencao::{csv, Exportadas, Filtro, INDICE_ANTERIOR, INDICE_ILEGIVEL, LISTA_CSV};
 pub use numeracao::{ambiente_de, faixas, Ocupante};
-pub use recebidas::{NotasRecebidas, Recebida, SituacaoRecebida};
+pub use recebidas::{NotasRecebidas, ParaReler, Recebida, SituacaoRecebida};
 pub use registro::{EventoGuardado, Inutilizacao, Registro, Situacao};
 
 use numeracao::{numero_da_serie, ocupante_em, Estado};
 
 pub(crate) use super::trava::BuscaExclusiva as VezDeEnviar;
-use super::{ano_e_mes, ler_json, ErroNotas};
+use super::{ano_e_mes, ler_versionado, ErroNotas, VERSAO};
 use crate::atomico;
 use crate::erro::Erro;
 
@@ -148,6 +148,14 @@ pub(crate) fn serie_nfe(serie: &str) -> Result<String, ErroNotas> {
         .to_string())
 }
 
+/// O fim do nome do arquivo de um evento da nota.
+fn sufixo_do_evento(tipo: &str, seq: u32) -> Result<String, ErroNotas> {
+    if tipo.len() != 6 || !tipo.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(ErroNotas::Gravacao);
+    }
+    Ok(format!("{tipo}-{seq}-procEventoNFe.xml"))
+}
+
 fn gravar_json<T: Serialize>(caminho: &Path, valor: &T) -> Result<(), ErroNotas> {
     let texto = serde_json::to_string_pretty(valor).map_err(|_| ErroNotas::Gravacao)?;
     atomico::gravar(caminho, format!("{texto}\n").as_bytes()).map_err(|_| ErroNotas::Gravacao)
@@ -231,8 +239,7 @@ impl NotasNfe {
 
     /// O indice como esta no arquivo; sem o arquivo, vazio.
     fn indice_do_arquivo(&self) -> Result<Indice, ErroNotas> {
-        let mut indice: Indice = ler_json(&self.pasta.join(INDICE))?;
-        super::versao_conhecida(indice.versao)?;
+        let mut indice: Indice = ler_versionado(&self.pasta.join(INDICE), VERSAO)?;
         for f in indice
             .inutilizacoes
             .iter_mut()
@@ -283,10 +290,29 @@ impl NotasNfe {
     }
 
     fn caminho_do_evento(&self, r: &Registro, tipo: &str, seq: u32) -> Result<PathBuf, ErroNotas> {
-        if tipo.len() != 6 || !tipo.bytes().all(|b| b.is_ascii_digit()) {
-            return Err(ErroNotas::Gravacao);
+        self.caminho(r, &sufixo_do_evento(tipo, seq)?)
+    }
+
+    /// Guarda o XML que a SEFAZ ja' registrou quando a lista nao abre ([`ErroNotas::a_lista_nao_abre`]): ao lado do XML da nota,
+    /// procurado nas pastas dos meses, porque so' a lista diria em qual ele esta. Refazer a lista o acha. A nota que nao esta na pasta
+    /// nao tem onde guardar.
+    fn guardar_sem_a_lista(&self, chave: &str, sufixo: &str, xml: &str) -> Result<(), ErroNotas> {
+        let chave = self.chave(chave)?;
+        for ano in super::manutencao::subpastas(&self.pasta, 4)? {
+            for mes in super::manutencao::subpastas(&ano, 2)? {
+                for da_nota in ["NFe.xml", "procNFe.xml"] {
+                    let da_nota = mes.join(format!("{chave}-{da_nota}"));
+                    if crate::disco::ha(&da_nota).map_err(|_| ErroNotas::Leitura)? {
+                        return atomico::gravar(
+                            &mes.join(format!("{chave}-{sufixo}")),
+                            xml.as_bytes(),
+                        )
+                        .map_err(|_| ErroNotas::Gravacao);
+                    }
+                }
+            }
         }
-        self.caminho(r, &format!("{tipo}-{seq}-procEventoNFe.xml"))
+        Ok(())
     }
 
     // ------------------------------------------------------------------------------------------------- consulta
@@ -614,6 +640,27 @@ impl NotasNfe {
         cstat: &str,
         outro_conteudo: bool,
     ) -> Result<Registro, ErroNotas> {
+        let feito =
+            self.concluir_na_lista(chave, situacao, nfe_proc, protocolo, cstat, outro_conteudo);
+        if let (Err(e), Some(proc)) = (&feito, nfe_proc) {
+            // sem o resumo da nota, nao se sabe se o XML daqui e' o dela (a marca esta na lista), e o `nfeProc` da cancelada diz
+            // que ela vale: nos dois casos ela volta pendente, e a retomada pergunta de novo
+            if e.a_lista_nao_abre() && situacao != Situacao::Cancelada && tem_resumo(proc) {
+                self.guardar_sem_a_lista(chave, "procNFe.xml", proc)?;
+            }
+        }
+        feito
+    }
+
+    fn concluir_na_lista(
+        &self,
+        chave: &str,
+        situacao: Situacao,
+        nfe_proc: Option<&str>,
+        protocolo: &str,
+        cstat: &str,
+        outro_conteudo: bool,
+    ) -> Result<Registro, ErroNotas> {
         let atual = self.registro(chave)?;
         let mut gravou = false;
         let ficou = self.alterar_e_ler(chave, |r| {
@@ -876,7 +923,8 @@ impl NotasNfe {
     }
 
     /// Guarda o evento registrado (`procEventoNFe`) e o anota na nota. O cancelamento (110111) a poe como cancelada; o
-    /// EPEC (110140) a poe como EPEC se ela ainda nao tem o `nfeProc`. Guardar o mesmo evento de novo troca o arquivo.
+    /// EPEC (110140) a poe como EPEC se ela ainda nao tem o `nfeProc`. Guardar o mesmo evento de novo troca o arquivo. Com a
+    /// lista sumida ou ilegivel, o arquivo vai para o lado do XML da nota e a falha da lista volta assim mesmo.
     ///
     /// # Errors
     ///
@@ -888,7 +936,14 @@ impl NotasNfe {
         proc_evento: &str,
         protocolo_epec: &str,
     ) -> Result<(), ErroNotas> {
-        let atual = self.registro(chave)?;
+        let atual = match self.registro(chave) {
+            Err(e) if e.a_lista_nao_abre() => {
+                let sufixo = sufixo_do_evento(&evento.tipo, evento.sequencia)?;
+                self.guardar_sem_a_lista(chave, &sufixo, proc_evento)?;
+                return Err(e);
+            }
+            lido => lido?,
+        };
         let caminho = self.caminho_do_evento(&atual, &evento.tipo, evento.sequencia)?;
         atomico::gravar(&caminho, proc_evento.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
         self.alterar(chave, |r| {
@@ -933,13 +988,14 @@ impl NotasNfe {
         }
         let ambiente = ambiente_de(&faixa.ambiente);
         let caminho = self.caminho_da_faixa(ano, &serie, faixa.inicio, faixa.fim, ambiente);
-        let _trava = self.travar()?;
-        let mut indice = match self.indice() {
+        let _trava = super::trava::Trava::obter(&self.pasta)?;
+        // separar a numeracao de antes tambem le a lista
+        let mut indice = match self.separar_a_numeracao().and_then(|()| self.indice()) {
             // a lista sumiu com o pedido no ar: a faixa que a SEFAZ registrou fica guardada, e o `reindexar` a acha
-            Err(ErroNotas::IndiceSumiu) => {
+            Err(e) if e.a_lista_nao_abre() => {
                 self.abrir_lugar_para_a_faixa(&caminho, ano, &serie, faixa)?;
                 atomico::gravar(&caminho, proc_inut.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
-                return Err(ErroNotas::IndiceSumiu);
+                return Err(e);
             }
             lido => lido?,
         };
@@ -1039,8 +1095,12 @@ impl NotasNfe {
         {
             let novo =
                 self.caminho_da_faixa(ano, serie, faixa.inicio, faixa.fim, Ambiente::Homologacao);
-            // a linha de antes nao diz o ambiente, e quem o dizia era este arquivo: vai ao disco antes de ele sair do nome
-            self.gravar_indice(self.indice()?)?;
+            match self.indice() {
+                // sem a lista nao ha linha a acertar: o nome novo e o `tpAmb` do arquivo dizem o ambiente a quem a refizer
+                Err(e) if e.a_lista_nao_abre() => {}
+                // a linha de antes nao diz o ambiente, e quem o dizia era este arquivo: vai ao disco antes de ele sair do nome
+                lido => self.gravar_indice(lido?)?,
+            }
             crate::disco::rename(caminho, novo).map_err(|_| ErroNotas::Gravacao)?;
         }
         Ok(())
