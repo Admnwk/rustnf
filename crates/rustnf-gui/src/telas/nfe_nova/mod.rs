@@ -202,6 +202,8 @@ pub(super) struct NovaNfe {
     ultimo: Ultimo,
     /// A tela foi esvaziada a' mao, e a pasta pode ter outro rascunho: e' a vez dele.
     pub(super) abrir_o_outro: bool,
+    /// "Abrir o da pasta" ja' esta' lendo, desde esta versao da tela: o segundo clique nao le de novo.
+    pub(super) abrindo: Option<u64>,
     /// A pasta nao deixou apagar o rascunho de antes, e a pessoa ainda nao foi avisada.
     pub(super) nao_saiu_da_pasta: bool,
     /// O que a verificacao da SEFAZ disse (para oferecer a contingencia).
@@ -325,6 +327,7 @@ impl NovaNfe {
             so_se_faltar: true,
             ultimo: Ultimo::default(),
             abrir_o_outro: false,
+            abrindo: None,
             nao_saiu_da_pasta: false,
             status: None,
             verificando: false,
@@ -555,7 +558,8 @@ impl NovaNfe {
 
     /// "Abrir o da pasta": ele toma o lugar do que esta' na tela, se der para ler.
     pub(super) fn abrir_o_da_pasta(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.travado() {
+        if !self.travado() && self.abrindo != Some(self.versao) {
+            self.abrindo = Some(self.versao);
             self.carregar(true, window, cx);
         }
     }
@@ -572,6 +576,11 @@ impl NovaNfe {
                 .background_spawn(async move { (s2.ler_produtos(&c2), s2.ler_rascunho_nfe(&c2)) })
                 .await;
             this.update_in(cx, |this, window, cx| {
+                // clicou, mexeu e clicou de novo: quem responde e' a leitura do ultimo clique
+                let do_ultimo = this.abrindo == Some(versao);
+                if no_lugar && do_ultimo {
+                    this.abrindo = None;
+                }
                 // a empresa mudou de novo enquanto se lia: o rascunho e o cadastro sao de outra
                 if crate::servicos::outra_pasta(&this.config, &config) {
                     return;
@@ -581,7 +590,10 @@ impl NovaNfe {
                 this.leitura_ruim = !lido.lida;
                 if no_lugar && this.versao != versao {
                     cx.notify();
-                    return crate::telas::rascunho::avisar_que_a_tela_mudou(window, cx);
+                    if do_ultimo {
+                        crate::telas::rascunho::avisar_que_a_tela_mudou(window, cx);
+                    }
+                    return;
                 }
                 if no_lugar {
                     match rasc.filter(|_| matches!(this.fase, Fase::Editando)) {

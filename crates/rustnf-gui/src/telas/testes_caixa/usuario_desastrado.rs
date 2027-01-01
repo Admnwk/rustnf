@@ -687,6 +687,7 @@ fn limpar_com_a_pasta_ocupada_abre_o_outro_cupom(cx: &mut TestAppContext) {
 /// "Abrir o da pasta" com a pasta lenta, e a pessoa seguiu mexendo: o que ela fez depois do clique fica. Sem mexer, abre.
 #[gpui_kit::test]
 fn abrir_o_da_pasta_nao_leva_o_que_se_fez_depois_do_clique(cx: &mut TestAppContext) {
+    use gpui_kit::component::WindowExt as _;
     for mexeu in [true, false] {
         let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
         cupom_gravado(cx, &c);
@@ -697,6 +698,8 @@ fn abrir_o_da_pasta_nao_leva_o_que_se_fez_depois_do_clique(cx: &mut TestAppConte
         c.servicos.gravar_rascunho_caixa(&c.config, &la).unwrap();
         cx.update_window(c.janela.into(), |_, window, cx| {
             c.caixa.update(cx, |k, cx| {
+                k.abrir_o_da_pasta(window, cx);
+                // o segundo clique nao le de novo
                 k.abrir_o_da_pasta(window, cx);
                 if mexeu {
                     k.mudar_quantidade(0, 1, cx);
@@ -710,6 +713,13 @@ fn abrir_o_da_pasta_nao_leva_o_que_se_fez_depois_do_clique(cx: &mut TestAppConte
         }
         let itens = cx.update(|cx| c.caixa.read(cx).cupom.itens.len());
         assert_eq!(itens, if mexeu { 1 } else { 5 });
+        // so' se avisa quando ele nao abriu
+        let avisos = cx
+            .update_window(c.janela.into(), |_, window, cx| {
+                window.notifications(cx).len()
+            })
+            .unwrap();
+        assert_eq!(avisos, usize::from(mexeu));
     }
 }
 

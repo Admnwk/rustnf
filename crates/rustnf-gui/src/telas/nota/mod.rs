@@ -190,6 +190,8 @@ pub(super) struct NovaNota {
     ultimo: Ultimo,
     /// A tela foi esvaziada a' mao, e a pasta pode ter outro rascunho: e' a vez dele.
     pub(super) abrir_o_outro: bool,
+    /// "Abrir o da pasta" ja' esta' lendo, desde esta versao da tela: o segundo clique nao le de novo.
+    pub(super) abrindo: Option<u64>,
     /// A identidade da nota que acabou de sair da tela: o rascunho dela que ainda estiver na pasta nova nao volta.
     saiu: String,
     /// A ultima nota emitida.
@@ -356,6 +358,7 @@ impl NovaNota {
             so_se_faltar: true,
             ultimo: Ultimo::default(),
             abrir_o_outro: false,
+            abrindo: None,
             saiu: String::new(),
             vendida: String::new(),
             ocupada: false,
@@ -678,7 +681,8 @@ impl NovaNota {
 
     /// "Abrir o da pasta": ele toma o lugar do que esta' na tela, se der para ler.
     pub(super) fn abrir_o_da_pasta(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.travado() {
+        if !self.travado() && self.abrindo != Some(self.versao) {
+            self.abrindo = Some(self.versao);
             self.carregar_rascunho(true, window, cx);
         }
     }
@@ -699,12 +703,20 @@ impl NovaNota {
                 .background_spawn(async move { (servicos.ler_rascunho(&config), config) })
                 .await;
             this.update_in(cx, |this, window, cx| {
+                // clicou, mexeu e clicou de novo: quem responde e' a leitura do ultimo clique
+                let do_ultimo = this.abrindo == Some(versao);
+                if no_lugar && do_ultimo {
+                    this.abrindo = None;
+                }
                 // a empresa mudou de novo enquanto se lia: este rascunho e' de outra
                 if crate::servicos::outra_pasta(&this.config, &config) {
                     return;
                 }
                 if no_lugar && this.versao != versao {
-                    return rascunho::avisar_que_a_tela_mudou(window, cx);
+                    if do_ultimo {
+                        rascunho::avisar_que_a_tela_mudou(window, cx);
+                    }
+                    return;
                 }
                 if no_lugar {
                     match lido.filter(|_| matches!(this.fase, Fase::Editando)) {

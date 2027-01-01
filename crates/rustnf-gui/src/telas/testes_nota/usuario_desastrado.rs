@@ -1220,6 +1220,7 @@ fn a_gravacao_que_demorou_nao_parece_de_outra_janela(cx: &mut TestAppContext) {
 /// "Abrir o da pasta" com a pasta lenta, e a pessoa seguiu mexendo: o que ela fez depois do clique fica. Sem mexer, abre.
 #[gpui_kit::test]
 fn abrir_o_da_pasta_nao_leva_o_que_se_fez_depois_do_clique(cx: &mut TestAppContext) {
+    use gpui_kit::component::WindowExt as _;
     for mexeu in [true, false] {
         let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
         let (servicos, a) = nota_gravada(cx, &c);
@@ -1228,6 +1229,8 @@ fn abrir_o_da_pasta_nao_leva_o_que_se_fez_depois_do_clique(cx: &mut TestAppConte
         servicos.gravar_rascunho(&a, &la).unwrap();
         cx.update_window(c.janela.into(), |_, window, cx| {
             c.nova.update(cx, |n, cx| {
+                n.abrir_o_da_pasta(window, cx);
+                // o segundo clique nao le de novo
                 n.abrir_o_da_pasta(window, cx);
                 if mexeu {
                     n.dados.tomador_nome = "Digitado depois".into();
@@ -1242,6 +1245,13 @@ fn abrir_o_da_pasta_nao_leva_o_que_se_fez_depois_do_clique(cx: &mut TestAppConte
         }
         let nome = cx.update(|cx| c.nova.read(cx).dados.tomador_nome.clone());
         assert_eq!(nome, if mexeu { "Digitado depois" } else { "Da pasta" });
+        // so' se avisa quando ele nao abriu
+        let avisos = cx
+            .update_window(c.janela.into(), |_, window, cx| {
+                window.notifications(cx).len()
+            })
+            .unwrap();
+        assert_eq!(avisos, usize::from(mexeu));
     }
 }
 

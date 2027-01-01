@@ -199,6 +199,8 @@ pub(super) struct TelaCaixa {
     ultimo: Ultimo,
     /// O cupom foi esvaziado a' mao, e a pasta pode ter outro: e' a vez dele.
     pub(super) abrir_o_outro: bool,
+    /// "Abrir o da pasta" ja' esta' lendo, desde esta versao da tela: o segundo clique nao le de novo.
+    pub(super) abrindo: Option<u64>,
     /// A venda que acabou de sair da tela: o rascunho dela que ainda estiver na pasta nova nao volta.
     saiu: String,
     /// A ultima venda que virou nota.
@@ -367,6 +369,7 @@ impl TelaCaixa {
             so_se_faltar: true,
             ultimo: Ultimo::default(),
             abrir_o_outro: false,
+            abrindo: None,
             saiu: String::new(),
             vendida: String::new(),
             carregado: false,
@@ -524,6 +527,11 @@ impl TelaCaixa {
                 })
                 .await;
             this.update_in(cx, |this, window, cx| {
+                // clicou, mexeu e clicou de novo: quem responde e' a leitura do ultimo clique
+                let do_ultimo = this.abrindo == Some(versao);
+                if no_lugar && do_ultimo {
+                    this.abrindo = None;
+                }
                 // a pasta mudou de novo enquanto se lia: o cupom e o cadastro sao de outra
                 if crate::servicos::outra_pasta(&this.config, &config) {
                     return;
@@ -551,9 +559,9 @@ impl TelaCaixa {
                     this.cupom.vazio() && this.alvo().volta(&lido)
                 };
                 let volta = rascunho.filter(volta);
-                if mudou {
+                if mudou && do_ultimo {
                     rascunho::avisar_que_a_tela_mudou(window, cx);
-                } else if no_lugar && volta.is_none() {
+                } else if !mudou && no_lugar && volta.is_none() {
                     rascunho::avisar_que_nao_abriu(window, cx);
                 }
                 if let Some(r) = volta {
@@ -743,7 +751,8 @@ impl TelaCaixa {
 
     /// "Abrir o da pasta": ele toma o lugar do cupom da tela, se der para ler.
     pub(super) fn abrir_o_da_pasta(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.vendendo() {
+        if self.vendendo() && self.abrindo != Some(self.versao) {
+            self.abrindo = Some(self.versao);
             self.carregar(true, window, cx);
         }
     }
