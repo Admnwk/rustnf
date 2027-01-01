@@ -493,11 +493,14 @@ pub(crate) fn ha_arquivo(c: &Config, nome: &str) -> bool {
     }
 }
 
-/// A pasta ja' tem um rascunho com alguma coisa em `nome`? So' o que se viu: sem resposta, nao.
+/// A pasta ja' tem um rascunho em `nome`? Na duvida (preso por outro programa, rede que piscou), sim: nada se grava por cima do que
+/// nao se viu.
 #[cfg(windows)]
 pub(crate) fn ja_tem_rascunho(c: &Config, nome: &str) -> bool {
-    std::fs::metadata(Path::new(c.notas.pasta.trim()).join(nome))
-        .is_ok_and(|m| m.is_file() && m.len() > 0)
+    match std::fs::metadata(Path::new(c.notas.pasta.trim()).join(nome)) {
+        Ok(m) => m.is_dir() || m.len() > 0,
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+    }
 }
 
 /// Apaga o rascunho `nome` da pasta de notas. Preso por outro programa, ele fica vazio: assim nao volta como rascunho de uma nota que

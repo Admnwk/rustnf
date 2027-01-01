@@ -540,7 +540,8 @@ fn o_cupom_aberto_vai_para_a_pasta_nova(cx: &mut TestAppContext) {
             c.servicos.gravar_rascunho_caixa(&nova, &dela).unwrap();
         }
         configurar(cx, &c, &nova);
-        assert!(fecha(cx, &c));
+        // com outro rascunho la', o da tela nao passa por cima, e fechar o perderia: pergunta
+        assert_eq!(fecha(cx, &c), !ocupada);
         let itens = (c.servicos.ler_rascunho_caixa(&nova)).map(|k| k.itens.len());
         assert_eq!(itens, Some(if ocupada { 2 } else { 1 }));
     }
@@ -584,4 +585,47 @@ fn fechar_com_a_venda_no_ar_guarda_os_outros_rascunhos(cx: &mut TestAppContext) 
         gravado.map(|r| r.dados.nome).as_deref(),
         Some("Digitado agora")
     );
+}
+
+/// Esvaziou o cupom e mudou so' a pasta: sai o rascunho da pasta de antes, e o da nova, que ninguem viu, fica.
+#[gpui_kit::test]
+fn o_cupom_esvaziado_nao_apaga_o_rascunho_da_pasta_nova(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    cupom_gravado(cx, &c);
+    let mut nova = c.config.clone();
+    nova.notas.pasta = a_empresa_b(&c).notas.pasta;
+    std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+    let dela = cx.update(|cx| c.caixa.read(cx).cupom.clone());
+    c.servicos.gravar_rascunho_caixa(&nova, &dela).unwrap();
+    tirar_tudo(cx, &c);
+    configurar(cx, &c, &nova);
+    assert!(fecha(cx, &c));
+    assert!(c.servicos.ler_rascunho_caixa(&c.config).is_none());
+    assert!(c.servicos.ler_rascunho_caixa(&nova).is_some());
+}
+
+/// Mudou a pasta para uma que ja' tem outro cupom, e vendeu em seguida: a identidade da venda vai ao disco antes do envio.
+#[gpui_kit::test]
+fn a_venda_logo_depois_de_mudar_a_pasta_grava_a_identidade(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    vender_dois_cafes_com_cinquenta(cx, &c);
+    let mut nova = c.config.clone();
+    nova.notas.pasta = a_empresa_b(&c).notas.pasta;
+    std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+    let mut outro = cx.update(|cx| c.caixa.read(cx).cupom.clone());
+    outro.venda = "outra-venda".into();
+    c.servicos.gravar_rascunho_caixa(&nova, &outro).unwrap();
+    configurar(cx, &c, &nova);
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.press("ctrl-enter", cx);
+        let k = c.caixa.read(cx);
+        assert!(!k.vendendo(), "controle: o envio comecou");
+        // antes de qualquer passo do envio rodar
+        let gravado = c.servicos.ler_rascunho_caixa(&nova).unwrap();
+        assert!(!k.cupom.venda.is_empty());
+        assert_eq!(gravado.venda, k.cupom.venda);
+    })
+    .unwrap();
 }

@@ -14,6 +14,9 @@ pub(super) const PRAZO: Duration = Duration::from_secs(3);
 /// Quanto a venda espera o cupom ir a' pasta antes do envio: sem ele gravado nada se envia, e a pasta lenta nao pode parar o caixa.
 pub(super) const PRAZO_DA_VENDA: Duration = Duration::from_secs(20);
 
+/// A empresa mudou so' a pasta, e a nova ja' tem outro rascunho (ou nao grava): o da tela nao passa por cima dele sem a pessoa mandar.
+pub(super) const PASTA_OCUPADA: &str = "O rascunho NÃO está sendo guardado: a pasta de notas nova já tem outro rascunho, ou não grava. Para ficar com o que está na tela, mude qualquer campo.";
+
 /// Faz `f` (gravar ou apagar o rascunho) se `versao` ainda for a mais nova. `None` = ja' houve uma mais nova, e nada se fez.
 pub(super) fn na_vez(gravado: &Mutex<u64>, versao: u64, f: impl FnOnce() -> bool) -> Option<bool> {
     let mut ultima = gravado.lock().unwrap_or_else(PoisonError::into_inner);

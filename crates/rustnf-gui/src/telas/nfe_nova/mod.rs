@@ -393,9 +393,11 @@ impl NovaNfe {
         let outra_empresa = crate::servicos::outra_empresa(&self.config, &config);
         let tinha_empresa = crate::servicos::tem_empresa(&self.config);
         let editando = matches!(self.fase, Fase::Editando);
-        let guardou =
-            !(outra_empresa && tinha_empresa && editando) || self.guardar_o_rascunho_agora();
-        self.troca_presa = !guardou && !self.dados.vazio();
+        let troca = outra_empresa && tinha_empresa && editando;
+        // o rascunho que faltava apagar e' da pasta de antes: o da nova nao se toca
+        let limpa = self.por_apagar && crate::servicos::outra_pasta(&self.config, &config);
+        let guardou = !(troca || limpa) || self.guardar_o_rascunho_agora();
+        self.troca_presa = troca && !guardou && !self.dados.vazio();
         if self.troca_presa {
             self.rascunho = EstadoDoRascunho::Falhou;
             self.config_que_espera = Some((config, pronta));
@@ -405,6 +407,7 @@ impl NovaNfe {
         if !guardou {
             crate::telas::troca_presa::avisar_que_ficou(window, cx);
         }
+        self.por_apagar &= !limpa;
         if crate::servicos::outro_emissor(&self.config, &config) {
             self.entendo = false;
         }
@@ -477,6 +480,8 @@ impl NovaNfe {
             // esvaziada a' mao, nao ha' o que guardar: o rascunho gravado antes tambem sai
             return self.descartar_e_trocar(window, cx);
         }
+        // foi a pessoa que mandou: passa por cima do que houver na pasta
+        self.so_se_faltar = false;
         self.trocar_com_a_resposta_na_tela(window, cx);
     }
 

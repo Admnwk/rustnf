@@ -60,6 +60,19 @@ pub(super) enum Modelo {
     Recusado(String),
 }
 
+/// Poe a nota no rascunho da pasta. Com `so_se_faltar`, o que a pasta ja' tem nao se perde. `true` = a pasta tem o que esta' na tela.
+fn gravar_na_pasta(
+    servicos: &Servicos,
+    config: &Config,
+    dados: &DadosNota,
+    so_se_faltar: bool,
+) -> bool {
+    if so_se_faltar && ja_tem_rascunho(config, ARQUIVO) {
+        return servicos.ler_rascunho(config).as_ref() == Some(dados);
+    }
+    servicos.gravar_rascunho(config, dados).is_ok()
+}
+
 /// Quanto tempo depois da ultima mudanca o rascunho e' gravado.
 const ESPERA_DO_RASCUNHO: Duration = Duration::from_millis(700);
 
@@ -504,8 +517,10 @@ impl NovaNota {
         // decidir: com a empresa nova por baixo, a nota de uma sairia pela outra
         let digitado = !self.travado() && !self.dados.vazio(&self.ctx.hoje());
         let troca = trocou_de_pasta && crate::servicos::outra_empresa(&self.config, &config);
-        let guardou = !troca || self.guardar_o_rascunho_agora();
-        self.troca_presa = digitado && !guardou;
+        // o rascunho que faltava apagar e' da pasta de antes: o da nova nao se toca
+        let limpa = trocou_de_pasta && self.por_apagar;
+        let guardou = !(troca || limpa) || self.guardar_o_rascunho_agora();
+        self.troca_presa = troca && digitado && !guardou;
         if self.troca_presa {
             self.rascunho = EstadoDoRascunho::Falhou;
             self.config_que_espera = Some((config, completa));
@@ -515,6 +530,7 @@ impl NovaNota {
         if !guardou {
             crate::telas::troca_presa::avisar_que_ficou(window, cx);
         }
+        self.por_apagar &= !trocou_de_pasta;
         // a mesma empresa em outra pasta: o que esta' na tela vai para a pasta nova, que e' a unica que se le depois
         let leva = (trocou_de_pasta && !troca && digitado)
             .then(|| self.so_se_faltar || !self.rascunho_por_gravar());
@@ -579,6 +595,8 @@ impl NovaNota {
             // esvaziada a' mao, nao ha' o que guardar: o rascunho gravado antes tambem sai
             return self.descartar_e_trocar(window, cx);
         }
+        // foi a pessoa que mandou: passa por cima do que houver na pasta
+        self.so_se_faltar = false;
         self.aplicar_a_config_que_espera(window, cx);
     }
 
@@ -1040,8 +1058,7 @@ impl NovaNota {
                 if apaga {
                     return servicos.apagar_rascunho(&config).is_ok();
                 }
-                (so_se_faltar && ja_tem_rascunho(&config, ARQUIVO))
-                    || servicos.gravar_rascunho(&config, &dados).is_ok()
+                gravar_na_pasta(&servicos, &config, &dados, so_se_faltar)
             },
         );
         if apaga {
@@ -1063,6 +1080,11 @@ impl NovaNota {
                     self.rascunho,
                     EstadoDoRascunho::Alterado | EstadoDoRascunho::Falhou
                 ))
+    }
+
+    /// O que a pasta tem e' outro rascunho (ou nao se sabe), e o da tela nao passou por cima dele.
+    pub(super) fn pasta_ocupada(&self) -> bool {
+        self.so_se_faltar
     }
 
     /// O que falta na pasta e' so' tirar o rascunho de antes: nada do que esta' na tela se perde.
@@ -1113,8 +1135,7 @@ impl NovaNota {
                         if vazio {
                             return servicos.apagar_rascunho(&config).is_ok();
                         }
-                        (so_se_faltar && ja_tem_rascunho(&config, ARQUIVO))
-                            || servicos.gravar_rascunho(&config, &dados).is_ok()
+                        gravar_na_pasta(&servicos, &config, &dados, so_se_faltar)
                     })
                     .unwrap_or(true)
                 })

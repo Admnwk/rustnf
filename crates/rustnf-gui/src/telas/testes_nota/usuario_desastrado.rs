@@ -738,7 +738,8 @@ fn a_nota_digitada_vai_para_a_pasta_nova(cx: &mut TestAppContext) {
             servicos.gravar_rascunho(&nova, &dela).unwrap();
         }
         configurar(cx, &c, &nova);
-        assert!(fecha(cx, &c));
+        // com outro rascunho la', o da tela nao passa por cima, e fechar o perderia: pergunta
+        assert_eq!(fecha(cx, &c), !ocupada);
         let nome = servicos.ler_rascunho(&nova).map(|d| d.tomador_nome);
         let esperado = if ocupada {
             "Da pasta nova"
@@ -819,10 +820,35 @@ fn o_aviso_de_fechar_diz_qual_rascunho_se_perde() {
     use crate::telas::raiz_nfe::RascunhosQueFaltam;
     assert!(RascunhosQueFaltam::default().texto().is_empty());
     let frases = RascunhosQueFaltam {
-        perdidos: vec!["Nova nota", "Caixa"],
+        perdidos: vec!["Nova nota", "Nova NF-e"],
+        ocupados: vec!["Caixa"],
         antigos: vec!["Nova NF-e"],
     }
     .texto();
-    assert!(frases[0].contains("(Nova nota, Caixa)") && frases[0].contains("perdido"));
-    assert!(frases[1].contains("(Nova NF-e)") && frases[1].contains("aparece de novo"));
+    assert!(frases[0].contains("(Nova nota, Nova NF-e)") && frases[0].contains("perdido"));
+    assert!(frases[1].contains("(Caixa)") && frases[1].contains("já tem outro"));
+    assert!(frases[2].contains("(Nova NF-e)") && frases[2].contains("aparece de novo"));
+}
+
+/// Esvaziou a nota e mudou so' a pasta: sai o rascunho da pasta de antes, e o da nova, que ninguem viu, fica.
+#[gpui_kit::test]
+fn a_nota_esvaziada_nao_apaga_o_rascunho_da_pasta_nova(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    let (servicos, a) = nota_gravada(cx, &c);
+    let nova = a_empresa(&c, &a.emitente.cnpj, "pasta-nova");
+    std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+    let dela = servicos.ler_rascunho(&a).unwrap();
+    servicos.gravar_rascunho(&nova, &dela).unwrap();
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            let vazia = n.ctx.nota_nova();
+            n.aplicar_dados(vazia, window, cx);
+            n.mudou(cx);
+        });
+    })
+    .unwrap();
+    configurar(cx, &c, &nova);
+    assert!(fecha(cx, &c));
+    assert!(servicos.ler_rascunho(&a).is_none());
+    assert!(servicos.ler_rascunho(&nova).is_some());
 }

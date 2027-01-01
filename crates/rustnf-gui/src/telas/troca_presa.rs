@@ -20,11 +20,11 @@ use crate::modelo::certificado::Gravidade;
 /// Por que o botao de enviar nao envia.
 pub(super) const NADA_SAI: &str = "O que está na tela é da empresa de antes, e o rascunho dela não gravou. Resolva o aviso do topo: nada sai até lá.";
 
-/// Descartou ou esvaziou a tela, e o rascunho gravado antes ainda esta' na pasta da empresa de antes (ela nao deixa apagar): ele volta quando a
+/// Descartou ou esvaziou a tela, e o rascunho gravado antes ainda esta' na pasta de antes (ela nao deixa apagar): ele volta quando a
 /// pessoa voltar a ela.
 pub(super) fn avisar_que_ficou(window: &mut Window, cx: &mut App) {
     window.push_notification(
-        Notification::warning("A pasta da empresa de antes não deixou apagar o rascunho gravado nela. Ao voltar para essa empresa ele pode aparecer de novo: limpe-o por lá.")
+        Notification::warning("A pasta de notas de antes não deixou apagar o rascunho gravado nela. Se você voltar para ela, ele pode aparecer de novo: limpe-o por lá.")
             .title("Um rascunho antigo ficou"),
         cx,
     );

@@ -10,16 +10,30 @@ use std::sync::Arc;
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{AppContext as _, Context, Entity, Window};
+use rustnf_app::config::Config;
 
 use super::{EstadoDoRascunho, Fase, LinhaItem, NovaNfe, ESPERA_DO_RASCUNHO};
 use crate::modelo::nfe_campos::CampoItem;
 use crate::modelo::nfe_nova::ItemNfe;
 use crate::modelo::nfe_produtos::Produto;
 use crate::modelo::nfe_rascunho::{Rascunho, ARQUIVO};
-use crate::servicos::ja_tem_rascunho;
+use crate::servicos::{ja_tem_rascunho, Servicos};
 use crate::telas::buscar_codigo::BuscarCodigo;
 use crate::telas::digitacao::{entrar_no_dinheiro, reescrever, sair_do_dinheiro};
 use crate::telas::rascunho::{agora, na_vez, PRAZO};
+
+/// Poe a venda no rascunho da pasta. Com `so_se_faltar`, o que a pasta ja' tem nao se perde. `true` = a pasta tem o que esta' na tela.
+fn gravar_na_pasta(
+    servicos: &Servicos,
+    config: &Config,
+    rascunho: &Rascunho,
+    so_se_faltar: bool,
+) -> bool {
+    if so_se_faltar && ja_tem_rascunho(config, ARQUIVO) {
+        return servicos.ler_rascunho_nfe(config).as_ref() == Some(rascunho);
+    }
+    servicos.gravar_rascunho_nfe(config, rascunho).is_ok()
+}
 
 impl NovaNfe {
     // ---------------------------------------------------------------- itens
@@ -325,8 +339,7 @@ impl NovaNfe {
                         if vazio {
                             return servicos.apagar_rascunho_nfe(&config).is_ok();
                         }
-                        (so_se_faltar && ja_tem_rascunho(&config, ARQUIVO))
-                            || servicos.gravar_rascunho_nfe(&config, &rascunho).is_ok()
+                        gravar_na_pasta(&servicos, &config, &rascunho, so_se_faltar)
                     })
                     .unwrap_or(true)
                 })
@@ -375,8 +388,7 @@ impl NovaNfe {
             if apaga {
                 return servicos.apagar_rascunho_nfe(&config).is_ok();
             }
-            (so_se_faltar && ja_tem_rascunho(&config, ARQUIVO))
-                || servicos.gravar_rascunho_nfe(&config, &rascunho).is_ok()
+            gravar_na_pasta(&servicos, &config, &rascunho, so_se_faltar)
         });
         if apaga {
             self.por_apagar = !fez;
@@ -397,6 +409,11 @@ impl NovaNfe {
                     self.rascunho,
                     EstadoDoRascunho::Alterado | EstadoDoRascunho::Falhou
                 ))
+    }
+
+    /// O que a pasta tem e' outro rascunho (ou nao se sabe), e o da tela nao passou por cima dele.
+    pub(in crate::telas) fn pasta_ocupada(&self) -> bool {
+        self.so_se_faltar
     }
 
     /// O que falta na pasta e' so' tirar o rascunho de antes: nada do que esta' na tela se perde.

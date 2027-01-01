@@ -746,6 +746,9 @@ impl NovaNfe {
                             .child(match self.rascunho {
                                 EstadoDoRascunho::Nenhum => "",
                                 EstadoDoRascunho::Alterado => "Guardando o rascunho...",
+                                EstadoDoRascunho::Falhou if self.pasta_ocupada() => {
+                                    crate::telas::rascunho::PASTA_OCUPADA
+                                }
                                 EstadoDoRascunho::Falhou => {
                                     "O rascunho NÃO está sendo guardado: a pasta de notas não grava. Confira a pasta e o espaço em disco antes de fechar."
                                 }

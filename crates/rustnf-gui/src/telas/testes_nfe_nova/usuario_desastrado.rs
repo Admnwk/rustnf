@@ -719,7 +719,8 @@ fn a_venda_digitada_vai_para_a_pasta_nova(cx: &mut TestAppContext) {
             c.servicos.gravar_rascunho_nfe(&nova, &dela).unwrap();
         }
         configurar(cx, &c, &nova);
-        assert!(fecha(cx, &c));
+        // com outro rascunho la', o da tela nao passa por cima, e fechar o perderia: pergunta
+        assert_eq!(fecha(cx, &c), !ocupada);
         let nome = (c.servicos.ler_rascunho_nfe(&nova)).map(|r| r.dados.nome);
         let esperado = if ocupada {
             "Da pasta nova"
@@ -773,4 +774,25 @@ fn o_aviso_do_modelo_volta_com_o_rascunho(cx: &mut TestAppContext) {
         cx.update(|cx| nova.read(cx).dados.nome == "Do modelo")
     });
     assert!(existe(cx, &c, "nfe-aviso-do-modelo"));
+}
+
+/// Esvaziou a venda e mudou so' a pasta: sai o rascunho da pasta de antes, e o da nova, que ninguem viu, fica.
+#[gpui_kit::test]
+fn a_venda_esvaziada_nao_apaga_o_rascunho_da_pasta_nova(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    venda_gravada(cx, &c);
+    let nova = a_empresa(&c, &c.config.emitente.cnpj, "pasta-nova");
+    let dela = c.servicos.ler_rascunho_nfe(&c.config).unwrap();
+    c.servicos.gravar_rascunho_nfe(&nova, &dela).unwrap();
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            n.aplicar_dados(Default::default(), window, cx);
+            n.mudou(cx);
+        });
+    })
+    .unwrap();
+    configurar(cx, &c, &nova);
+    assert!(fecha(cx, &c));
+    assert!(c.servicos.ler_rascunho_nfe(&c.config).is_none());
+    assert!(c.servicos.ler_rascunho_nfe(&nova).is_some());
 }

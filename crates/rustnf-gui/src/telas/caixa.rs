@@ -136,9 +136,12 @@ fn gravar_na_pasta(
     if cupom.vazio() {
         return servicos.apagar_rascunho_caixa(config).is_ok();
     }
-    (so_se_faltar
-        && crate::servicos::ja_tem_rascunho(config, crate::modelo::nfce_rascunho::ARQUIVO))
-        || servicos.gravar_rascunho_caixa(config, cupom).is_ok()
+    if so_se_faltar
+        && crate::servicos::ja_tem_rascunho(config, crate::modelo::nfce_rascunho::ARQUIVO)
+    {
+        return servicos.ler_rascunho_caixa(config).as_ref() == Some(cupom);
+    }
+    servicos.gravar_rascunho_caixa(config, cupom).is_ok()
 }
 
 /// A tela do caixa.
@@ -394,12 +397,13 @@ impl TelaCaixa {
         let outra_empresa = crate::servicos::outra_empresa(&self.config, &config);
         let sai_de_uma = outra_empresa && crate::servicos::tem_empresa(&self.config);
         let com_cupom_dela = sai_de_uma && !self.cupom.vazio();
-        if sai_de_uma
-            && !com_cupom_dela
+        if mudou_a_pasta
+            && crate::servicos::tem_empresa(&self.config)
+            && self.cupom.vazio()
             && self.rascunho_por_gravar()
             && !self.gravar_rascunho_agora(rascunho::PRAZO)
         {
-            // vendido ou esvaziado um instante antes, e o rascunho continua na pasta dela
+            // vendido ou esvaziado um instante antes, e o rascunho continua na pasta de antes
             super::troca_presa::avisar_que_ficou(window, cx);
         }
         // a mesma empresa em outra pasta: o cupom aberto vai para a pasta nova, que e' a unica que se le depois
@@ -428,8 +432,8 @@ impl TelaCaixa {
             self.pendentes.clear();
             self.pendentes_lidos = false;
         }
-        if outra_empresa && self.cupom.vazio() {
-            // o que estava agendado era da empresa de antes: nao apaga o rascunho que a nova tem
+        if mudou_a_pasta && self.cupom.vazio() {
+            // o que estava agendado era da pasta de antes: nao apaga o rascunho que a nova tem
             self.versao += 1;
             self.na_pasta = self.versao;
         }
@@ -469,6 +473,8 @@ impl TelaCaixa {
             // esvaziada a' mao, nao ha' o que guardar: o rascunho gravado antes tambem sai
             return self.descartar_e_trocar(window, cx);
         }
+        // foi a pessoa que mandou: passa por cima do que houver na pasta
+        self.so_se_faltar = false;
         self.aplicar_a_config_que_espera(window, cx);
     }
 
@@ -674,9 +680,11 @@ impl TelaCaixa {
     }
 
     /// O que dizer da gravacao do rascunho que falhou.
-    fn aviso_da_falha(vazio: bool) -> String {
+    fn aviso_da_falha(vazio: bool, so_se_faltar: bool) -> String {
         if vazio {
             RASCUNHO_NAO_SAIU.into()
+        } else if so_se_faltar {
+            rascunho::PASTA_OCUPADA.into()
         } else {
             RASCUNHO_NAO_GRAVOU.into()
         }
@@ -700,8 +708,19 @@ impl TelaCaixa {
             self.na_pasta = self.versao;
             self.so_se_faltar = false;
         }
-        self.aviso_rascunho = (!gravou).then(|| Self::aviso_da_falha(vazio));
+        self.aviso_rascunho = (!gravou).then(|| Self::aviso_da_falha(vazio, so_se_faltar));
         gravou
+    }
+
+    /// O cupom na pasta, com a identidade da venda, ANTES de qualquer envio: aqui passa por cima do que houver nela.
+    fn gravar_antes_do_envio(&mut self) -> bool {
+        self.so_se_faltar = false;
+        self.gravar_rascunho_agora(rascunho::PRAZO_DA_VENDA)
+    }
+
+    /// O que a pasta tem e' outro rascunho (ou nao se sabe), e o cupom da tela nao passou por cima dele.
+    pub(super) fn pasta_ocupada(&self) -> bool {
+        self.so_se_faltar
     }
 
     /// A pasta ainda nao tem o cupom que esta' na tela; vazio, ela ainda tem o de antes.
@@ -752,7 +771,7 @@ impl TelaCaixa {
                     return;
                 }
                 this.so_se_faltar &= !gravou;
-                let aviso = (!gravou).then(|| Self::aviso_da_falha(vazio));
+                let aviso = (!gravou).then(|| Self::aviso_da_falha(vazio, so_se_faltar));
                 if this.aviso_rascunho != aviso {
                     this.aviso_rascunho = aviso;
                     cx.notify();

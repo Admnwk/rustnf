@@ -270,25 +270,31 @@ impl Raiz {
     /// estar la'. O que ja' foi nao se grava de novo: passaria por cima do rascunho de outra janela, ou do que a pasta nova ja' tinha.
     fn guardar_os_rascunhos(&mut self, cx: &mut Context<Self>) -> RascunhosQueFaltam {
         let mut faltam = RascunhosQueFaltam::default();
-        let mut conta = |guardou: bool, so_apagar: bool, tela: &'static str| {
-            if !guardou && so_apagar {
-                faltam.antigos.push(tela);
-            } else if !guardou {
-                faltam.perdidos.push(tela);
+        let mut conta = |guardou: bool, so_apagar: bool, ocupada: bool, tela: &'static str| {
+            if guardou {
+                return;
             }
+            let lista = if so_apagar {
+                &mut faltam.antigos
+            } else if ocupada {
+                &mut faltam.ocupados
+            } else {
+                &mut faltam.perdidos
+            };
+            lista.push(tela);
         };
         self.nova.update(cx, |n, _| {
             let guardou = !n.rascunho_por_gravar() || n.guardar_o_rascunho_agora();
-            conta(guardou, n.so_falta_apagar(), "Nova nota");
+            conta(guardou, n.so_falta_apagar(), n.pasta_ocupada(), "Nova nota");
         });
         self.nova_nfe.update(cx, |n, _| {
             let guardou = !n.rascunho_por_gravar() || n.guardar_o_rascunho_agora();
-            conta(guardou, n.so_falta_apagar(), "Nova NF-e");
+            conta(guardou, n.so_falta_apagar(), n.pasta_ocupada(), "Nova NF-e");
         });
         self.caixa.update(cx, |k, _| {
             let guardou =
                 !k.rascunho_por_gravar() || k.gravar_rascunho_agora(super::rascunho::PRAZO);
-            conta(guardou, k.cupom.vazio(), "Caixa");
+            conta(guardou, k.cupom.vazio(), k.pasta_ocupada(), "Caixa");
         });
         faltam
     }
@@ -639,6 +645,8 @@ fn texto_do_erro(e: &ErroTela) -> String {
 pub(super) struct RascunhosQueFaltam {
     /// O que esta' na tela nao foi gravado: fechando, se perde.
     pub(super) perdidos: Vec<&'static str>,
+    /// Como `perdidos`, e a pasta (a empresa mudou so' ela) ja' tem outro rascunho: o da tela nao passou por cima.
+    pub(super) ocupados: Vec<&'static str>,
     /// A tela esta' vazia, ou a nota ja' saiu, e o rascunho de antes continua na pasta: reaberta a janela, ele volta.
     pub(super) antigos: Vec<&'static str>,
 }
@@ -651,6 +659,12 @@ impl RascunhosQueFaltam {
             frases.push(format!(
                 "A pasta de notas não deixou guardar o rascunho ({}): o que está preenchido ali será perdido. Veja se a pasta abre e se há espaço no disco, e feche de novo.",
                 self.perdidos.join(", ")
+            ));
+        }
+        if !self.ocupados.is_empty() {
+            frases.push(format!(
+                "A pasta de notas nova já tem outro rascunho, ou não grava ({}): o que está na tela não foi guardado e será perdido. Para ficar com ele, volte e mude qualquer campo.",
+                self.ocupados.join(", ")
             ));
         }
         if !self.antigos.is_empty() {

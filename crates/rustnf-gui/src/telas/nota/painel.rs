@@ -250,6 +250,9 @@ impl NovaNota {
         let rascunho = match self.rascunho {
             EstadoDoRascunho::Salvo => Some("Rascunho salvo"),
             EstadoDoRascunho::Alterado => Some("Salvando o rascunho..."),
+            EstadoDoRascunho::Falhou if self.pasta_ocupada() => {
+                Some(crate::telas::rascunho::PASTA_OCUPADA)
+            }
             EstadoDoRascunho::Falhou => Some(
                 "O rascunho NÃO está sendo salvo: a pasta de notas não grava. Confira a pasta e o espaço em disco antes de fechar.",
             ),
