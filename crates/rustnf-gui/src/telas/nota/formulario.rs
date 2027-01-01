@@ -1189,7 +1189,11 @@ impl NovaNota {
 
 impl Render for NovaNota {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.config_que_espera.is_some() && !self.travado() && self.senha_pedida.is_none() {
+        if self.config_que_espera.is_some()
+            && !self.troca_presa
+            && !self.travado()
+            && self.senha_pedida.is_none()
+        {
             cx.defer_in(window, |this, window, cx| {
                 this.aplicar_a_config_que_espera(window, cx);
             });

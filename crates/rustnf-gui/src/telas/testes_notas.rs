@@ -990,8 +990,20 @@ fn sem_senha_guardada_a_consulta_pede_a_senha(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_previa_calcula_ao_digitar_e_funciona_sem_configuracao(cx: &mut TestAppContext) {
-    // configuracao incompleta: sem certificado nem pasta, a calculadora funciona
-    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], false, 1120.);
+    // configuracao incompleta: sem certificado nem pasta, a calculadora funciona. Num dia de 2026: a aliquota muda com o ano
+    let dia: chrono::DateTime<chrono::Utc> = "2026-12-15T15:00:00Z".parse().unwrap();
+    let c = super::testes_nota::cenario_de_eventos_no_dia(
+        cx,
+        "restrita",
+        &[Desfecho::Autorizada],
+        &[],
+        &[],
+        false,
+        false,
+        1120.,
+        5200.,
+        std::sync::Arc::new(move || dia),
+    );
     ir_para(cx, &c, Tela::Previa);
     let previa = cx.update(|cx| c.raiz.read(cx).previa.clone());
     cx.update(|cx| {

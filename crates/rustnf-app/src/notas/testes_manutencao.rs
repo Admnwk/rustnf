@@ -281,7 +281,8 @@ fn reindexar_refaz_o_indice_perdido_igual_ao_que_era() {
             notas: 3,
             ignorados: 0,
             canceladas: 0,
-            indice_ilegivel: false
+            indice_ilegivel: false,
+            ..Reindexado::default()
         }
     );
     assert_eq!(notas.listar().unwrap(), antes);
@@ -320,7 +321,8 @@ fn reindexar_aproveita_a_marca_de_cancelada_e_guarda_o_indice_anterior() {
             notas: 2,
             ignorados: 1,
             canceladas: 1,
-            indice_ilegivel: false
+            indice_ilegivel: false,
+            ..Reindexado::default()
         }
     );
     assert_eq!(notas.listar().unwrap(), antes);
@@ -352,7 +354,8 @@ fn reindexar_com_o_indice_ilegivel_avisa_que_a_marca_de_cancelada_se_perdeu() {
             notas: 2,
             ignorados: 0,
             canceladas: 0,
-            indice_ilegivel: true
+            indice_ilegivel: true,
+            ..Reindexado::default()
         }
     );
     let lista = notas.listar().unwrap();
@@ -363,6 +366,39 @@ fn reindexar_com_o_indice_ilegivel_avisa_que_a_marca_de_cancelada_se_perdeu() {
         std::fs::read_to_string(notas.pasta().join(crate::notas::INDICE_ILEGIVEL)).unwrap(),
         "{ isto nao e' JSON"
     );
+}
+
+/// A nota substituida nao tem evento guardado: quem diz que ela perdeu o valor e' o XML da substituta. Sem isso ela voltava
+/// autorizada, contava em dobro no mes e podia ser cancelada de novo.
+#[test]
+fn a_nota_substituida_nao_volta_a_valer() {
+    let p = PastaTemporaria::nova("notas-substituida");
+    let notas = Notas::abrir(p.caminho()).unwrap();
+    for n in [42, 43] {
+        guardar_nota(&notas, n);
+    }
+    let subst = format!(
+        "<subst><chSubstda>{}</chSubstda></subst></infDPS>",
+        chave(42)
+    );
+    let xml = xml_de_nota(44).replace("</infDPS>", &subst);
+    notas
+        .guardar(&Registro::da_nfse(&ler_nfse(&xml).unwrap()), &xml)
+        .unwrap();
+    let situacoes = || [42, 43, 44].map(|n| notas.registro(&chave(n)).unwrap().situacao);
+    let esperado = [
+        Situacao::Substituida,
+        Situacao::Autorizada,
+        Situacao::Autorizada,
+    ];
+    assert_eq!(situacoes(), esperado, "ao guardar a substituta");
+    std::fs::remove_file(notas.pasta().join(INDICE)).unwrap();
+    notas.reindexar().unwrap();
+    assert_eq!(situacoes(), esperado, "com a lista refeita");
+    // a que ja' estava cancelada fica como estava
+    notas.marcar_cancelada(&chave(42)).unwrap();
+    notas.reindexar().unwrap();
+    assert_eq!(situacoes()[0], Situacao::Cancelada);
 }
 
 #[test]

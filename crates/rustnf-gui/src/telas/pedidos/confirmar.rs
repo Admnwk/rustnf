@@ -326,6 +326,7 @@ impl TelaPedidos {
         self.fase = Fase::Desfecho { id, desfecho };
         self.recarregar(cx);
         self.registro_mudou(cx);
+        self.trocar_se_terminou(cx);
         window.refresh();
         cx.notify();
     }
@@ -351,6 +352,7 @@ impl TelaPedidos {
                     let senha = dialogo.update(cx, |d, _| d.tomar());
                     this.confirmar_o(id, acima, senha, window, cx);
                 }
+                this.trocar_se_terminou(cx);
             },
         );
         self.sub_senha = Some(sub);

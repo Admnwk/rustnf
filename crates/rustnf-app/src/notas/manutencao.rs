@@ -5,10 +5,10 @@
 //! O que se faz com a pasta de notas alem de guardar e listar: a linha de uma nota, a lista em CSV, a copia dos XML
 //! para outra pasta e o indice refeito a partir dos XML guardados.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use rustnf::nfse::leitura::ler_nfse;
+use rustnf::nfse::leitura::{chave_substituida, ler_nfse};
 
 use super::eventos::nome_de_evento;
 use super::trava::Trava;
@@ -103,6 +103,19 @@ pub struct Reindexado {
     pub canceladas: usize,
     /// O indice anterior nao pode ser lido: nenhuma marca de cancelamento foi aproveitada.
     pub indice_ilegivel: bool,
+    /// So' na NF-e: nem a lista anterior nem o arquivo ao lado dela dizem quais notas um EPEC substituiu, e uma pendente pode
+    /// ser a de uma venda que ja' tem nota.
+    pub substituicoes_perdidas: bool,
+}
+
+/// As notas de `chaves` perderam o valor: a substituta de cada uma esta' na pasta, e a Sefin so' a autoriza cancelando a outra. So'
+/// muda a que ainda valia.
+pub(super) fn tirar_as_substituidas(notas: &mut [Registro], chaves: &BTreeSet<String>) {
+    for r in notas.iter_mut().filter(|r| chaves.contains(&r.chave)) {
+        if matches!(r.situacao, Situacao::Autorizada | Situacao::AnaliseFiscal) {
+            r.situacao = Situacao::Substituida;
+        }
+    }
 }
 
 /// As subpastas de `pasta` cujo nome tem exatamente `digitos` digitos (`AAAA` ou `MM`).
@@ -240,8 +253,8 @@ impl Notas {
     /// perdeu ou ficou ilegivel. O indice que havia fica copiado ao lado ([`INDICE_ANTERIOR`]). O XML da nota nao
     /// diz se ela foi cancelada: a situacao que nao e' autorizada (cancelada, substituida, em analise fiscal) e'
     /// aproveitada do indice anterior, quando ele ainda e' legivel, e a nota com o evento de cancelamento guardado ao
-    /// lado ([`Notas::guardar_evento`]) volta como cancelada mesmo sem ele; o resto volta como autorizada e a
-    /// situacao se confere na Sefin (`notas atualizar`). A numeracao da DPS
+    /// lado ([`Notas::guardar_evento`]) volta como cancelada mesmo sem ele; a que outra nota da pasta substituiu volta como
+    /// substituida (o XML da substituta diz qual); o resto volta como autorizada e a situacao se confere na Sefin (`notas atualizar`). A numeracao da DPS
     /// (`estado.json`) nao muda.
     ///
     /// # Errors
@@ -267,7 +280,8 @@ impl Notas {
             .collect();
 
         let mut notas = Vec::new();
-        let mut com_cancelamento = std::collections::BTreeSet::new();
+        let mut com_cancelamento = BTreeSet::new();
+        let mut substituidas = BTreeSet::new();
         for ano in subpastas(&self.pasta, 4)? {
             for mes in subpastas(&ano, 2)? {
                 for entrada in crate::disco::read_dir(&mes).map_err(|_| ErroNotas::Leitura)? {
@@ -294,8 +308,13 @@ impl Notas {
                         continue;
                     }
                     let xml = super::xml_se_ha(&caminho, LIMITE_XML)?;
-                    match xml.and_then(|xml| self.registro_do_xml(&caminho, &xml)) {
-                        Some(mut registro) => {
+                    let lida = xml.and_then(|xml| {
+                        let r = self.registro_do_xml(&caminho, &xml)?;
+                        Some((r, chave_substituida(&xml)))
+                    });
+                    match lida {
+                        Some((mut registro, substituida)) => {
+                            substituidas.extend(substituida);
                             if let Some(situacao) = marcadas.get(&registro.chave) {
                                 registro.situacao = *situacao;
                             }
@@ -312,6 +331,7 @@ impl Notas {
                 r.situacao = Situacao::Cancelada;
             }
         }
+        tirar_as_substituidas(&mut notas, &substituidas);
         feito.canceladas = notas
             .iter()
             .filter(|r| r.situacao == Situacao::Cancelada)

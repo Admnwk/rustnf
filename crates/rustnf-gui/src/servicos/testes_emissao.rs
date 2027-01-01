@@ -397,3 +397,22 @@ fn o_caixa_e_a_nfe_usam_o_dia_da_uf_do_emitente() {
     let hoje = servicos.contexto_da_nfe(&config).hoje;
     assert_eq!(hoje.to_string(), "2027-02-28");
 }
+
+/// "Nao achei" so' vale com a unidade no ar: com ela fora, pode haver um rascunho la'.
+#[cfg(windows)]
+#[test]
+fn o_rascunho_da_unidade_fora_do_ar_conta_como_havendo() {
+    let p = crate::testes_comuns::PastaTemporaria::nova("ha-arquivo");
+    let mut c = rustnf_app::config::Config::default();
+    assert!(!crate::servicos::ha_arquivo(&c, "x.json"));
+    c.notas.pasta = p.caminho().to_string_lossy().into_owned();
+    assert!(!crate::servicos::ha_arquivo(&c, "x.json"));
+    std::fs::write(p.caminho().join("x.json"), "{").unwrap();
+    assert!(crate::servicos::ha_arquivo(&c, "x.json"));
+    // a pasta que ainda nao nasceu, numa unidade que responde
+    c.notas.pasta = (p.caminho().join("nova")).to_string_lossy().into_owned();
+    assert!(!crate::servicos::ha_arquivo(&c, "x.json"));
+    let livre = ('D'..='Z').find(|l| !std::path::Path::new(&format!("{l}:\\")).exists());
+    c.notas.pasta = format!("{}:\\notas", livre.expect("uma letra livre"));
+    assert!(crate::servicos::ha_arquivo(&c, "x.json"));
+}

@@ -520,3 +520,143 @@ fn a_senha_digitada_depois_da_troca_emite_pela_empresa_conferida(cx: &mut TestAp
     let lista = Notas::abrir(&c.notas).unwrap().listar().unwrap();
     assert_eq!(lista.len(), 1, "a nota ficou na pasta da empresa conferida");
 }
+
+/// A pasta da empresa de antes deixa de gravar: um diretorio no lugar do arquivo do rascunho.
+fn estragar_o_rascunho(c: &Cenario) -> std::path::PathBuf {
+    let arquivo = c.notas.join(crate::modelo::rascunho::ARQUIVO);
+    if arquivo.exists() {
+        std::fs::remove_file(&arquivo).unwrap();
+    }
+    std::fs::create_dir_all(arquivo.join("x")).unwrap();
+    arquivo
+}
+
+/// Sem guardar o que esta' na tela, a troca de empresa espera: a nota de uma nao sai pela outra, e a pessoa escolhe.
+#[gpui_kit::test]
+fn sem_guardar_o_rascunho_a_troca_de_empresa_espera_a_pessoa(cx: &mut TestAppContext) {
+    for guardar in [true, false] {
+        let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+        preencher(cx, &c);
+        let arquivo = estragar_o_rascunho(&c);
+        let a = Config::ler(&c.arquivo).unwrap();
+        let b = a_empresa(&c, "11222333000262", "empresa-b");
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova
+                .update(cx, |n, cx| n.definir_config(b.clone(), true, window, cx));
+        })
+        .unwrap();
+        cx.run_until_parked();
+        assert!(existe(cx, &c, "nota-troca-presa"));
+        cx.update(|cx| {
+            let n = c.nova.read(cx);
+            assert_eq!(n.config.emitente.cnpj, a.emitente.cnpj);
+            assert_eq!(n.dados.tomador_nome, "Maria de Teste");
+        });
+        clicar(cx, &c, "emitir");
+        assert!(!existe(cx, &c, "confirmar-emissao"));
+        // esvaziar um instante, para redigitar, nao decide por ninguem
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova.update(cx, |n, cx| {
+                let digitado = n.dados.clone();
+                let vazia = n.ctx.nota_nova();
+                n.aplicar_dados(vazia, window, cx);
+                n.mudou(cx);
+                n.aplicar_dados(digitado, window, cx);
+                n.mudou(cx);
+            });
+        })
+        .unwrap();
+        cx.run_until_parked();
+        assert!(existe(cx, &c, "nota-troca-presa"));
+        assert_eq!(c.emissor.total_de_chamadas(), 0);
+        std::fs::remove_dir_all(&arquivo).unwrap();
+        if guardar {
+            clicar(cx, &c, "nota-troca-tentar");
+        } else {
+            // um rascunho de antes, ja' gravado: descartar tira ele tambem
+            let (servicos, velho) = cx.update(|cx| {
+                let n = c.nova.read(cx);
+                (Arc::clone(&n.servicos), n.dados.clone())
+            });
+            servicos.gravar_rascunho(&a, &velho).unwrap();
+            clicar(cx, &c, "nota-troca-descartar");
+            let de_antes = a.clone();
+            esperar_ate(cx, "o rascunho descartado", move |_| {
+                servicos.ler_rascunho(&de_antes).is_none()
+            });
+        }
+        cx.run_until_parked();
+        assert!(!existe(cx, &c, "nota-troca-presa"));
+        let servicos = cx.update(|cx| {
+            let n = c.nova.read(cx);
+            assert_eq!(n.config.emitente.cnpj, b.emitente.cnpj);
+            assert_eq!(n.dados.tomador_nome, "");
+            Arc::clone(&n.servicos)
+        });
+        assert_eq!(servicos.ler_rascunho(&a).is_some(), guardar);
+        assert!(servicos.ler_rascunho(&b).is_none());
+    }
+}
+
+/// O modelo que chega com a troca por aplicar nao passa por cima do rascunho da empresa nova sem perguntar.
+#[gpui_kit::test]
+fn o_modelo_nao_apaga_calado_o_rascunho_da_empresa_nova(cx: &mut TestAppContext) {
+    // o rascunho que nao se le agora tambem nao se apaga sem perguntar
+    for legivel in [true, false] {
+        let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+        let b = a_empresa(&c, "11222333000262", "empresa-b");
+        std::fs::create_dir_all(&b.notas.pasta).unwrap();
+        preencher(cx, &c);
+        let servicos = cx.update(|cx| Arc::clone(&c.nova.read(cx).servicos));
+        let modelo = cx.update(|cx| c.nova.read(cx).dados.clone());
+        let mut da_b = modelo.clone();
+        da_b.tomador_nome = "Cliente da B".into();
+        servicos.gravar_rascunho(&b, &da_b).unwrap();
+        if !legivel {
+            let arquivo =
+                std::path::Path::new(&b.notas.pasta).join(crate::modelo::rascunho::ARQUIVO);
+            std::fs::write(arquivo, "{preso").unwrap();
+        }
+        clicar(cx, &c, "emitir");
+        clicar(cx, &c, "confirmar-emissao");
+        esperar(cx, &c, "a nota autorizada", |n| {
+            matches!(n.fase, Fase::Concluida(_))
+        });
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova.update(cx, |n, cx| {
+                n.definir_config(b.clone(), true, window, cx);
+                assert!(n.config_que_espera.is_some(), "controle: a troca espera");
+                let r = n.receber_modelo(modelo.clone(), window, cx);
+                assert!(matches!(r, Modelo::PedirConfirmacao(_)));
+                let esperado = if legivel { "Cliente da B" } else { "" };
+                assert_eq!(n.dados.tomador_nome, esperado);
+            });
+        })
+        .unwrap();
+    }
+}
+
+/// Esvaziada a' mao com a troca presa, "Tentar guardar de novo" nao deixa para tras o rascunho gravado antes.
+#[gpui_kit::test]
+fn esvaziar_e_trocar_leva_o_rascunho_velho(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    preencher(cx, &c);
+    let arquivo = estragar_o_rascunho(&c);
+    let a = Config::ler(&c.arquivo).unwrap();
+    let b = a_empresa(&c, "11222333000262", "empresa-b");
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            let velho = n.dados.clone();
+            n.definir_config(b.clone(), true, window, cx);
+            std::fs::remove_dir_all(&arquivo).unwrap();
+            n.servicos.gravar_rascunho(&a, &velho).unwrap();
+            let vazia = n.ctx.nota_nova();
+            n.aplicar_dados(vazia, window, cx);
+            n.mudou(cx);
+            n.guardar_e_trocar(window, cx);
+            assert_eq!(n.config.emitente.cnpj, b.emitente.cnpj);
+            assert!(n.servicos.ler_rascunho(&a).is_none());
+        });
+    })
+    .unwrap();
+}

@@ -48,6 +48,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use rustnf::chave_dfe;
+use rustnf::nfse::leitura::chave_substituida;
 use serde::{Deserialize, Serialize};
 
 pub use eventos::{EventoGuardado, EVENTOS_DE_CANCELAMENTO};
@@ -417,7 +418,7 @@ impl Notas {
 
     /// Guarda o XML da NFS-e autorizada e poe (ou troca) a linha no indice. Guardar de novo a mesma chave troca o
     /// XML e a linha, mas uma nota que ja saiu de autorizada (cancelada, substituida, em analise fiscal) continua
-    /// como estava.
+    /// como estava. A nota que esta substituiu, se estiver no indice, passa a substituida.
     ///
     /// # Errors
     ///
@@ -448,6 +449,10 @@ impl Notas {
         atomico::gravar(&caminho, xml.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
         indice.versao = 1;
         indice.notas.push(novo);
+        manutencao::tirar_as_substituidas(
+            &mut indice.notas,
+            &chave_substituida(xml).into_iter().collect(),
+        );
         indice
             .notas
             .sort_by(|a, b| (&a.emissao, &a.chave).cmp(&(&b.emissao, &b.chave)));

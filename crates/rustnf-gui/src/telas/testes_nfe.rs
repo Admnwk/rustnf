@@ -524,10 +524,10 @@ fn a_conferencia_que_nao_sai_nao_inventa_pedido_em_aberto(cx: &mut TestAppContex
     let fase = Fase::Desfecho(Resposta::Pedido(parado.clone()));
     let antes = c.transporte.chamadas().len();
     c.dialogo.update(cx, |d, cx| {
-        let mut config = d.config.clone();
-        config.nfe.ambiente = "producao".into();
+        // a janela nao troca mais o ambiente do dialogo aberto: posto a' mao, para provar a recusa de quem confere
+        d.config.nfe.ambiente = "producao".into();
         d.fase = fase;
-        d.definir_config(config, cx);
+        cx.notify();
     });
     cx.run_until_parked();
     clicar(cx, &c, "nfe-conferir-pedido");
@@ -935,6 +935,40 @@ fn inutilizar_uma_faixa_registra_e_guarda_na_pasta(cx: &mut TestAppContext) {
     let faixas = NotasNfe::abrir(&c.notas).unwrap().inutilizacoes().unwrap();
     assert_eq!(faixas.len(), 1);
     assert_eq!((faixas[0].inicio, faixas[0].fim), (50, 52));
+}
+
+/// A inutilizacao de uma empresa que ficou sem resposta nao aparece como em aberto na da outra, e o dialogo aberto nao troca de
+/// empresa no meio.
+#[gpui_kit::test]
+fn a_inutilizacao_em_aberto_e_da_empresa_dela(cx: &mut TestAppContext) {
+    let c = cenario_nfe(
+        cx,
+        "homologacao",
+        RoteiroNfe::SemResposta,
+        false,
+        "MG",
+        1400.,
+    );
+    mostrar_a_nfe(cx, &c, 0);
+    clicar(cx, &c, "nfe-inutilizar");
+    c.dialogo.update(cx, |d, _| d.em_aberto.anotar(""));
+    let mut b = Config::ler(&c.arquivo).unwrap();
+    let a = b.emitente.cnpj.clone();
+    b.emitente.cnpj = "11222333000262".into();
+    c.dialogo
+        .update(cx, |d, cx| d.definir_config(b.clone(), cx));
+    cx.update(|cx| {
+        let d = c.dialogo.read(cx);
+        assert_eq!(d.config.emitente.cnpj, a);
+        assert!(d.em_aberto.algum());
+    });
+    clicar(cx, &c, "nfe-dialogo-fechar");
+    clicar(cx, &c, "nfe-inutilizar");
+    cx.update(|cx| {
+        let d = c.dialogo.read(cx);
+        assert_eq!(d.config.emitente.cnpj, b.emitente.cnpj);
+        assert!(!d.em_aberto.algum());
+    });
 }
 
 /// A inutilizacao nao tem nota para consultar: a recusa com o pedido de antes em aberto nao oferece a conferencia.

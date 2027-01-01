@@ -472,6 +472,28 @@ pub(crate) fn outra_empresa(a: &Config, b: &Config) -> bool {
     outra_pasta(a, b) && (a.emitente.cnpj != b.emitente.cnpj || a.emitente.cpf != b.emitente.cpf)
 }
 
+/// A configuracao ja' diz de quem e' (a de fabrica, de antes da primeira leitura, nao).
+#[cfg(windows)]
+pub(crate) fn tem_empresa(c: &Config) -> bool {
+    !c.emitente.cnpj.trim().is_empty() || !c.emitente.cpf.trim().is_empty()
+}
+
+/// Ha' alguma coisa em `nome`, na pasta de notas, mesmo que agora nao se leia (preso por outro programa, rede que piscou)?
+#[cfg(windows)]
+pub(crate) fn ha_arquivo(c: &Config, nome: &str) -> bool {
+    let pasta = c.notas.pasta.trim();
+    if pasta.is_empty() {
+        return false;
+    }
+    match std::fs::metadata(Path::new(pasta).join(nome)) {
+        Ok(m) => m.is_dir() || m.len() > 0,
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => true,
+        // a unidade ou o servidor da pasta esta' fora: "nao achei" nao quer dizer que nao ha'
+        Err(_) => (Path::new(pasta).ancestors().last())
+            .is_some_and(|raiz| !raiz.as_os_str().is_empty() && !raiz.exists()),
+    }
+}
+
 /// O que um envio em andamento nao pode trocar no meio: quem emite e o ambiente da NFS-e, da NF-e e da NFC-e. A pasta sozinha nao
 /// conta: a empresa que a renomeou refaz a tentativa ja' na pasta nova.
 #[cfg(windows)]

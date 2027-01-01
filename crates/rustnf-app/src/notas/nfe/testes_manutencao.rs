@@ -130,6 +130,30 @@ async fn reindexar_refaz_o_indice_dos_arquivos_e_guarda_o_que_so_o_indice_sabia(
     );
 }
 
+/// Sem a lista e com o arquivo das substituicoes estragado, ninguem sabe qual pendente um EPEC ja' substituiu: a resposta diz.
+#[tokio::test]
+async fn as_substituicoes_ilegiveis_sem_a_lista_sao_avisadas() {
+    let c = pasta_cheia("nfe-man-substituicoes").await;
+    assert!(!c.notas.reindexar().unwrap().substituicoes_perdidas);
+    let (pares, indice) = (
+        c.notas.pasta().join("substituicoes.json"),
+        c.notas.pasta().join("indice.json"),
+    );
+    std::fs::write(&pares, "{estragado").unwrap();
+    std::fs::remove_file(&indice).unwrap();
+    // e segue dizendo enquanto ninguem souber: a lista refeita tambem nao tem os pares
+    for _ in 0..2 {
+        assert!(c.notas.reindexar().unwrap().substituicoes_perdidas);
+    }
+    // a lista de antes ainda diz quais sao
+    let mut lista: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&indice).unwrap()).unwrap();
+    let outra = lista["notas"][1]["chave"].clone();
+    lista["notas"][0]["substituida_por"] = outra;
+    std::fs::write(&indice, lista.to_string()).unwrap();
+    assert!(!c.notas.reindexar().unwrap().substituicoes_perdidas);
+}
+
 #[tokio::test]
 async fn arquivo_estranho_na_pasta_do_mes_e_contado_e_nao_entra_no_indice() {
     let c = pasta_cheia("nfe-man-estranho").await;

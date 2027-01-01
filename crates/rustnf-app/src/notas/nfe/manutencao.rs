@@ -323,8 +323,15 @@ impl NotasNfe {
         let substituicoes: BTreeMap<String, (String, String)> =
             match super::super::ler_json(&self.pasta.join(SUBSTITUICOES)) {
                 Err(ErroNotas::Leitura) => return Err(ErroNotas::Leitura),
-                // CALADO-OK: estragado, vale o que o indice anterior disser
-                lido => lido.unwrap_or_default(),
+                Ok(lido) => lido,
+                // estragado, vale o que a lista anterior disser. Ele so' nasce quando ha' par, e a lista com par o refaz: se ela nao
+                // tem nenhum, perdeu-os, e quem a refez tem de saber
+                Err(_) => {
+                    feito.substituicoes_perdidas = feito.indice_ilegivel
+                        || (anterior.notas.iter())
+                            .all(|r| r.substituida_por.is_empty() && r.substitui.is_empty());
+                    BTreeMap::new()
+                }
             };
         let mut notas: BTreeMap<String, Registro> = BTreeMap::new();
         let mut assinadas: Vec<(String, PathBuf)> = Vec::new();

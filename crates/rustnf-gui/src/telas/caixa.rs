@@ -118,6 +118,9 @@ pub(super) struct Entradas {
     pub(super) np_ncm: Entity<InputState>,
 }
 
+/// O cupom aberto so' existe na tela.
+const RASCUNHO_NAO_GRAVOU: &str = "Não foi possível guardar o rascunho do cupom na pasta de notas: se a janela fechar agora, o cupom aberto se perde.";
+
 /// A tela do caixa.
 pub(super) struct TelaCaixa {
     pub(super) servicos: Arc<Servicos>,
@@ -145,6 +148,8 @@ pub(super) struct TelaCaixa {
     pub(super) desfecho: Option<DesfechoCaixa>,
     /// A configuracao de outra empresa, pasta ou ambiente que chegou com uma venda a caminho.
     pub(super) config_que_espera: Option<(Config, bool)>,
+    /// A troca de empresa espera porque o rascunho do cupom nao gravou: nada se emite ate' guardar ou descartar.
+    pub(super) troca_presa: bool,
     pub(super) cupom_do_desfecho: EstadoDoCupom,
     /// O que a pessoa precisa saber do cupom gerado, com a chave da nota dele: o de outra venda nao aparece nesta.
     pub(super) aviso_do_cupom: Option<(String, &'static str)>,
@@ -307,6 +312,7 @@ impl TelaCaixa {
             vista: Vista::Venda,
             desfecho: None,
             config_que_espera: None,
+            troca_presa: false,
             cupom_do_desfecho: EstadoDoCupom::Parado,
             aviso_do_cupom: None,
             erro: None,
@@ -357,20 +363,29 @@ impl TelaCaixa {
         }
         self.config_que_espera = None;
         let mudou_a_pasta = crate::servicos::outra_pasta(&self.config, &config);
-        if self.carregado && mudou_a_pasta {
-            // o cupom aberto e' da empresa de antes: fica no rascunho dela, e o caixa abre o da pasta nova. Se a pasta dela nao
-            // grava, ele fica na tela. A mesma empresa que so' mudou a pasta segue com tudo o que estava aberto
-            if crate::servicos::outra_empresa(&self.config, &config) {
-                let vazio = self.cupom.vazio();
-                if !vazio {
-                    self.cupom.venda();
-                }
-                if vazio || self.gravar_rascunho_agora() {
-                    self.versao += 1;
-                    self.cupom = Cupom::default();
-                    self.aviso_do_cupom = None;
-                    self.sincronizar_os_campos(window, cx);
-                }
+        // o cupom aberto e' da empresa de antes: fica no rascunho dela, e o caixa abre o da pasta nova. Se a pasta dela nao grava, a
+        // troca espera a pessoa decidir: com a empresa nova por baixo, a venda de uma sairia pela outra
+        let outra_empresa = crate::servicos::outra_empresa(&self.config, &config);
+        let com_cupom_dela =
+            outra_empresa && crate::servicos::tem_empresa(&self.config) && !self.cupom.vazio();
+        if com_cupom_dela {
+            self.cupom.venda();
+            if !self.gravar_rascunho_agora() {
+                self.troca_presa = true;
+                self.config_que_espera = Some((config, pronta));
+                cx.notify();
+                return;
+            }
+        }
+        self.troca_presa = false;
+        if mudou_a_pasta && (self.carregado || com_cupom_dela) {
+            // a mesma empresa que so' mudou a pasta segue com tudo o que estava aberto
+            if outra_empresa {
+                self.versao += 1;
+                self.cupom = Cupom::default();
+                self.aviso_do_cupom = None;
+                self.aviso_rascunho = None;
+                self.sincronizar_os_campos(window, cx);
                 // o desfecho da ultima venda fica na tela: quem trocou de empresa com ela a caminho ainda nao o viu
                 self.entendo = false;
             }
@@ -390,6 +405,44 @@ impl TelaCaixa {
             self.atualizar_o_contexto(cx);
         }
         cx.notify();
+    }
+
+    /// A troca de empresa que esperava: o envio terminou, ou a pessoa mandou guardar de novo.
+    pub(super) fn aplicar_a_config_que_espera(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((config, pronta)) = self.config_que_espera.take() {
+            self.definir_config(config, pronta, window, cx);
+        }
+    }
+
+    /// "Tentar guardar de novo": guardou, troca.
+    pub(super) fn guardar_e_trocar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.cupom.vazio() {
+            // esvaziada a' mao, nao ha' o que guardar: o rascunho gravado antes tambem sai
+            return self.descartar_e_trocar(window, cx);
+        }
+        self.aplicar_a_config_que_espera(window, cx);
+    }
+
+    /// "Descartar e trocar de empresa": o cupom que nao se guardou sai da tela.
+    pub(super) fn descartar_e_trocar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.troca_presa || !self.vendendo() {
+            return;
+        }
+        let de = self.config.clone();
+        self.limpar(window, cx);
+        {
+            // na mesma trava da gravacao: uma que ainda estava em andamento traria o rascunho de volta
+            let mut ultima =
+                (self.rascunho_gravado.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+            *ultima = self.versao;
+            self.servicos.apagar_rascunho_caixa(&de);
+        }
+        super::troca_presa::avisar_se_ficou(&de, crate::modelo::nfce_rascunho::ARQUIVO, window, cx);
+        self.aplicar_a_config_que_espera(window, cx);
     }
 
     /// Le fora da tela o que mora na pasta e no cofre: o cadastro de produtos, o rascunho (so' na primeira vez), o contexto, o
@@ -595,9 +648,13 @@ impl TelaCaixa {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         *ultima = self.versao;
-        self.servicos
+        let gravou = self
+            .servicos
             .gravar_rascunho_caixa(&self.config, &self.cupom)
-            .is_ok()
+            .is_ok();
+        // sem o aviso, a gravacao que falhou contava como feita e fechar a janela nao tentava de novo
+        self.aviso_rascunho = (!gravou).then(|| RASCUNHO_NAO_GRAVOU.to_string());
+        gravou
     }
 
     /// O rascunho da pasta ainda nao tem o cupom que esta' na tela.
@@ -655,9 +712,7 @@ impl TelaCaixa {
             // o rascunho e' so' a rede de seguranca do cupom aberto: se nao grava, o cupom segue na tela com um aviso
             // (antes ia ao stderr, que a janela nao mostra)
             this.update(cx, |this, cx| {
-                let aviso = falhou.then(|| {
-                    "Não foi possível guardar o rascunho do cupom na pasta de notas: se a janela fechar agora, o cupom aberto se perde.".to_string()
-                });
+                let aviso = falhou.then(|| RASCUNHO_NAO_GRAVOU.to_string());
                 if this.aviso_rascunho != aviso {
                     this.aviso_rascunho = aviso;
                     cx.notify();
@@ -976,6 +1031,9 @@ impl TelaCaixa {
             // o produto novo entra no cupom quando termina de gravar: emitido antes, a venda sairia sem ele
             return Some("Espere o produto novo terminar de gravar.".into());
         }
+        if self.troca_presa {
+            return Some(super::troca_presa::NADA_SAI.into());
+        }
         if let Some(t) = por_que_o_csc_trava_o_caixa(self.config.nfce.qr_versao, self.csc) {
             return Some(t);
         }
@@ -1015,11 +1073,22 @@ impl TelaCaixa {
         cx.notify();
     }
 
+    /// Com a troca de empresa presa, a lista da tela e' da empresa de antes e o dialogo ja' e' da nova: retomar enviaria as notas
+    /// de uma como se fossem as da outra.
+    fn retomada_presa(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.troca_presa {
+            self.erro = Some(super::troca_presa::NADA_SAI.into());
+            self.vista = Vista::Venda;
+            cx.notify();
+        }
+        self.troca_presa
+    }
+
     /// "Transmitir agora": retoma as NFC-e por transmitir pelo dialogo da lista (a mesma retomada: consulta a MESMA chave e so'
     /// reenvia a MESMA nota; nunca cria outra).
     pub(super) fn transmitir_agora(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let n = self.pendentes.len();
-        if n == 0 {
+        if n == 0 || self.retomada_presa(cx) {
             return;
         }
         self.dialogo.update(cx, |d, cx| {
@@ -1038,6 +1107,9 @@ impl TelaCaixa {
 
     /// As notas por transmitir, para quem usa o Retomar do desfecho.
     pub(super) fn retomar_do_desfecho(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.retomada_presa(cx) {
+            return;
+        }
         let n = self.pendentes.len().max(1);
         self.dialogo.update(cx, |d, cx| {
             d.iniciar(

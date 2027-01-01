@@ -107,7 +107,7 @@ impl Notas {
     /// O numero `n` esta com a DPS sem resposta de OUTRO pedido? So' duas chaves de idempotencia diferentes dizem isso: a Sefin
     /// devolveria a nota de um como se fosse a do outro, e uma das duas vendas ficaria sem nota. Sem chave de um dos lados pode
     /// ser a mesma venda refeita: o numero se repete de proposito, e e' assim que a nota perdida aparece.
-    pub(super) fn e_de_outro_pedido(
+    pub(crate) fn e_de_outro_pedido(
         &self,
         serie: &str,
         n: u64,

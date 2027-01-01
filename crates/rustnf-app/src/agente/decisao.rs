@@ -482,7 +482,7 @@ async fn confirmar_reservado<M: Motor>(
     let repetida = matches!(reserva, Reserva::Repetida(_));
     let (Reserva::Nova(a) | Reserva::Repetida(a)) = reserva;
     let (argumentos, reserva) = if acao == Acao::EmitirNfse {
-        match fixar_numero_da_dps(m, z, id, a.argumentos.clone(), repetida) {
+        match fixar_numero_da_dps(m, z, &a, repetida) {
             Ok(fixado) => fixado,
             Err(e) => {
                 // o pedido nao fica `executando` sem ter executado (a repeticao o acharia sem numero); se nem isso
@@ -496,7 +496,8 @@ async fn confirmar_reservado<M: Motor>(
     } else {
         (a.argumentos.clone(), None)
     };
-    let execucao = executar(m, acao, argumentos);
+    let chave = a.chave_do_pedido.clone();
+    let execucao = crate::idempotencia::com_a_chave_do_pedido(chave, executar(m, acao, argumentos));
     let feito = match &reserva {
         Some(r) => r.valer_durante(execucao).await,
         None => execucao.await,
@@ -535,14 +536,15 @@ async fn confirmar_reservado<M: Motor>(
 
 /// A NFS-e do pedido vai a Sefin com o numero de DPS ja' gravado no pedido: se a confirmacao cair no meio (o processo
 /// morre, a gravacao do resultado falha) e for repetida, a repeticao manda a MESMA DPS e a Sefin devolve a nota que ja'
-/// existe, em vez de autorizar outra com o numero seguinte.
+/// existe, em vez de autorizar outra com o numero seguinte. O pedido que nasceu com chave de idempotencia pula o numero que
+/// outra chave enviou e ainda nao sabe se virou nota: sao duas vendas.
 fn fixar_numero_da_dps<M: Motor>(
     m: &M,
     z: &Armazem,
-    id: &str,
-    mut args: Value,
+    a: &Aguardando,
     repetida: bool,
 ) -> Result<(Value, Option<crate::notas::NumeroReservado>), Erro> {
+    let mut args = a.argumentos.clone();
     if !crate::pedido::ausente(&args, "numero") {
         return Ok((args, None));
     }
@@ -561,10 +563,11 @@ fn fixar_numero_da_dps<M: Motor>(
     let mut completo = args.clone();
     crate::config::aplicar_emitente(&mut completo, m.fontes()?.emitente);
     let serie = crate::pedido::serie_do_pedido(&completo);
-    let reserva = notas.reservar_numero(&serie)?;
+    let do_pedido = (m.fontes()?.ambiente_nfse, a.chave_do_pedido.as_str());
+    let reserva = notas.reservar_numero_do_pedido(&serie, Some(do_pedido))?;
     args["numero"] = json!(reserva.numero);
     args["serie"] = json!(serie);
-    z.fixar_argumentos(id, &args)?;
+    z.fixar_argumentos(&a.id, &args)?;
     // a reserva segue com quem chamou ate' o fim da emissao (`NumeroReservado::valer_durante`)
     Ok((args, Some(reserva)))
 }

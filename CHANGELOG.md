@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.64.0 - 2027-01-01
+
+### Nota errada, em dobro ou pela empresa errada
+
+* **Troca de empresa quando a pasta não grava.** Se o rascunho da nota, da venda ou do cupom aberto não pode ser guardado na pasta da empresa de antes, a troca espera, nada é enviado,
+  e a tela pergunta: guardar de novo e trocar, ou descartar. Antes, o que era de uma empresa ficava na tela da outra e podia sair por ela.
+* **Cancelar, corrigir, inutilizar, manifestar e conferir** seguem com a empresa em que a janela foi aberta, também com a senha do certificado pedida no meio.
+* **Pedidos à espera de confirmação:** trocar de empresa com uma confirmação em andamento não a leva para a outra, e a tela diz como ela terminou.
+* **"Usar como modelo" logo depois de trocar de empresa** pergunta antes de passar por cima do rascunho que a empresa nova já tinha.
+* **Caixa:** o clique duplo na forma de pagamento não lança mais o que falta como pago, e em tirar um pagamento tira um só.
+* **Nota encontrada depois de uma resposta que não chegou:** a comparação agora olha todos os dados da nota (ISS, descontos, retenções, NBS, IBS e CBS, local, obra, evento e os demais).
+* **Duas vendas confirmadas pelo agente ou pela Stripe,** cada uma com a sua chave de idempotência: a segunda não toma mais o número da primeira que ficou sem resposta.
+* **Nota substituída** sai da lista como substituída também quando emitida pela linha de comando, pela API e pela janela, e refazer a lista não a traz mais de volta como válida.
+* `rustnf nfe reindexar` avisa quando não conseguiu ler quais notas em contingência tinham sido substituídas.
+* **Celular:** a troca de CNPJ é recusada se houver nota sem resposta em qualquer dos dois ambientes, e a mensagem diz em qual.
+
 ## 0.63.0 - 2026-12-31
 
 ### Valores digitados

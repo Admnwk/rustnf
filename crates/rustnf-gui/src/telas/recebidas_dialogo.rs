@@ -98,6 +98,9 @@ pub(super) enum EventoDialogoRecebidas {
 pub(super) struct DialogoRecebidas {
     servicos: Arc<Servicos>,
     config: Config,
+    /// A da janela: o dialogo fica com a da empresa (e do ambiente) em que abriu ate' fechar, com a senha pedida inclusive, e a
+    /// proxima abertura usa esta.
+    config_da_janela: Config,
     pub(super) operacao: OperacaoRecebida,
     pub(super) alvo: Option<AlvoDaResposta>,
     pub(super) formulario: FormularioDaResposta,
@@ -140,6 +143,7 @@ impl DialogoRecebidas {
         Self {
             servicos,
             config: Config::default(),
+            config_da_janela: Config::default(),
             operacao: OperacaoRecebida::Buscar,
             alvo: None,
             formulario: FormularioDaResposta::default(),
@@ -158,7 +162,10 @@ impl DialogoRecebidas {
 
     /// A configuracao que vale (a efetiva) chegou ou mudou.
     pub(super) fn definir_config(&mut self, config: Config, cx: &mut Context<Self>) {
-        self.config = config;
+        if !crate::servicos::outro_emissor(&self.config, &config) {
+            self.config = config.clone();
+        }
+        self.config_da_janela = config;
         cx.notify();
     }
 
@@ -181,6 +188,7 @@ impl DialogoRecebidas {
         window: &mut Window,
         cx: &mut App,
     ) {
+        self.config = self.config_da_janela.clone();
         self.operacao = op;
         self.formulario = FormularioDaResposta::default();
         // a unica resposta possivel sugere-se sozinha; com varias, a pessoa escolhe

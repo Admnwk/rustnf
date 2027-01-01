@@ -562,3 +562,92 @@ fn o_aviso_do_produto_nao_guardado_sobrevive_a_config_pela_metade(cx: &mut TestA
         })
     });
 }
+
+/// A pasta da empresa de antes deixa de gravar: um diretorio no lugar do arquivo do rascunho.
+fn estragar_o_rascunho(c: &Cenario) -> std::path::PathBuf {
+    let arquivo = c.notas.join(crate::modelo::nfe_rascunho::ARQUIVO);
+    if arquivo.exists() {
+        std::fs::remove_file(&arquivo).unwrap();
+    }
+    std::fs::create_dir_all(arquivo.join("x")).unwrap();
+    arquivo
+}
+
+/// Sem guardar o que esta' na tela, a troca de empresa espera: a venda de uma nao sai pela outra, e a pessoa escolhe.
+#[gpui_kit::test]
+fn sem_guardar_o_rascunho_a_troca_de_empresa_espera_a_pessoa(cx: &mut TestAppContext) {
+    for guardar in [true, false] {
+        let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+        mostrar_a_nova_nfe(cx, &c);
+        digitar(cx, &c, "nfe-Nome", "Cliente da A");
+        let arquivo = estragar_o_rascunho(&c);
+        let b = a_empresa(&c, "11222333000262", "empresa-b");
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova
+                .update(cx, |n, cx| n.definir_config(b.clone(), true, window, cx));
+        })
+        .unwrap();
+        cx.run_until_parked();
+        assert!(existe(cx, &c, "nfe-troca-presa"));
+        cx.update(|cx| {
+            let n = c.nova.read(cx);
+            assert_eq!(n.config.emitente.cnpj, c.config.emitente.cnpj);
+            assert_eq!(n.dados.nome, "Cliente da A");
+            assert!(!n.pode_enviar() && !n.pode_epec(cx));
+        });
+        std::fs::remove_dir_all(&arquivo).unwrap();
+        if guardar {
+            clicar(cx, &c, "nfe-troca-tentar");
+        } else {
+            // um rascunho de antes, ja' gravado: descartar tira ele tambem
+            let velho = crate::modelo::nfe_rascunho::Rascunho {
+                dados: cx.update(|cx| c.nova.read(cx).dados.clone()),
+                passo: cx.update(|cx| c.nova.read(cx).passo),
+                enviada: false,
+            };
+            c.servicos.gravar_rascunho_nfe(&c.config, &velho).unwrap();
+            clicar(cx, &c, "nfe-troca-descartar");
+            let (servicos, a) = (Arc::clone(&c.servicos), c.config.clone());
+            esperar_ate(cx, "o rascunho descartado", move |_| {
+                servicos.ler_rascunho_nfe(&a).is_none()
+            });
+        }
+        cx.run_until_parked();
+        assert!(!existe(cx, &c, "nfe-troca-presa"));
+        cx.update(|cx| {
+            let n = c.nova.read(cx);
+            assert_eq!(n.config.emitente.cnpj, b.emitente.cnpj);
+            assert_eq!(n.dados.nome, "");
+        });
+        assert_eq!(c.servicos.ler_rascunho_nfe(&c.config).is_some(), guardar);
+        assert!(c.servicos.ler_rascunho_nfe(&b).is_none());
+    }
+}
+
+/// Esvaziada a' mao com a troca presa, "Tentar guardar de novo" nao deixa para tras o rascunho gravado antes.
+#[gpui_kit::test]
+fn esvaziar_e_trocar_leva_o_rascunho_velho(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    mostrar_a_nova_nfe(cx, &c);
+    digitar(cx, &c, "nfe-Nome", "Cliente da A");
+    let arquivo = estragar_o_rascunho(&c);
+    let b = a_empresa(&c, "11222333000262", "empresa-b");
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            let velho = crate::modelo::nfe_rascunho::Rascunho {
+                dados: n.dados.clone(),
+                passo: n.passo,
+                enviada: false,
+            };
+            n.definir_config(b.clone(), true, window, cx);
+            std::fs::remove_dir_all(&arquivo).unwrap();
+            c.servicos.gravar_rascunho_nfe(&c.config, &velho).unwrap();
+            n.aplicar_dados(crate::modelo::nfe_nova::DadosNfe::default(), window, cx);
+            n.mudou(cx);
+            n.guardar_e_trocar(window, cx);
+            assert_eq!(n.config.emitente.cnpj, b.emitente.cnpj);
+        });
+    })
+    .unwrap();
+    assert!(c.servicos.ler_rascunho_nfe(&c.config).is_none());
+}

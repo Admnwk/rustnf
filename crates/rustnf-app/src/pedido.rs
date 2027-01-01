@@ -121,7 +121,12 @@ impl Enviado {
     /// Em que a `nfse` recuperada difere do que foi enviado.
     fn diferencas(&self, nfse: &Nfse) -> Vec<&'static str> {
         let mut saida = Vec::new();
-        if self.tomador != documento(&nfse.tomador_documento) {
+        // sem documento dos dois lados (o estrangeiro sem NIF), so' o nome diz quem e'
+        let nome = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+        let da_nota = documento(&nfse.tomador_documento);
+        if self.tomador != da_nota
+            || (da_nota.is_empty() && nome(&self.nome) != nome(&nfse.tomador_nome))
+        {
             saida.push("tomador");
         }
         // valor ilegivel de qualquer lado e' diferenca (antes dois ilegiveis davam `None == None`, "iguais")
@@ -520,6 +525,11 @@ fn anotar_antes(
         } else {
             a.enviada_em
         };
+        // reenviada sem chave, a DPS continua a ser do pedido que a tomou: sem dizer de quem e', a proxima chave ficaria com o numero, e
+        // com a nota dele
+        if agora.pedido.is_empty() {
+            agora.pedido = a.pedido;
+        }
     }
     crate::limites::anotar(&crate::limites::nome_da_dps(&agora.serie, agora.numero));
     let antes = notas.anotar_sem_resposta(&agora)?;
@@ -1649,6 +1659,23 @@ mod testes {
         assert_eq!(com_chave("venda-b", Status::Autorizada), Some(2));
         assert_eq!(com_chave("venda-a", Status::Pendente), Some(1));
         assert_eq!(notas.sem_resposta().unwrap()[0].numero, 1);
+        // quem emite sem chave repete a DPS 1, e ela continua a ser da venda A
+        let sem_chave = bloquear(emitir_pedido_completo(
+            &Gravador::novo(Status::Pendente),
+            {
+                let mut p = pedido_sem_numero();
+                p["numero"] = json!(1);
+                p
+            },
+            &Emitente::default(),
+            60,
+            Some(&notas),
+        ))
+        .unwrap();
+        assert!(sem_chave.sem_resposta.is_some());
+        let de_quem = notas.sem_resposta().unwrap()[0].pedido.clone();
+        assert!(!de_quem.is_empty(), "a anotacao perdeu de quem e'");
+        assert!(notas.e_de_outro_pedido(&serie, 1, 2, "venda-c").unwrap());
         let outra = PastaTemporaria::nova("gemeas-sem-chave");
         let notas = Notas::abrir(outra.caminho()).unwrap();
         notas
@@ -1741,6 +1768,21 @@ mod testes {
             alfanumerico.diferencas(&nfse),
             ["tomador", "valor do servico"]
         );
+        // sem documento dos dois lados, o nome diz quem e'
+        let de_fora = Nfse {
+            tomador_documento: String::new(),
+            tomador_nome: "John  Smith".into(),
+            ..nfse
+        };
+        let para = |nome: &str| Enviado {
+            nome: nome.into(),
+            tomador: String::new(),
+            valor: de_fora.valor_servico.clone(),
+            servico: so_digitos(&de_fora.ctribnac),
+            competencia: None,
+        };
+        assert!(para("John Smith").diferencas(&de_fora).is_empty());
+        assert_eq!(para("Jane Doe").diferencas(&de_fora), ["tomador"]);
     }
 
     #[test]

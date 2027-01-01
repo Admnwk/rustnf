@@ -5,7 +5,6 @@
 //! Cancelamento, carta de correcao, EPEC e inutilizacao: o evento sai pelo cliente da biblioteca e, registrado, e'
 //! guardado na pasta ao lado da nota.
 
-use chrono::Datelike;
 use rustnf::chave_dfe;
 use rustnf::nfe::montagem::{self, Aviso};
 use rustnf::nfe::sefaz::evento::{CARTA_CORRECAO, EPEC, MAX_SEQ_CARTA};
@@ -712,12 +711,8 @@ pub async fn inutilizar<T: Transporte>(
             format!("o numero {numero} da serie {serie_n} ja esta com {quem}: nao se inutiliza numero usado"),
         ));
     }
-    // MOC 7.00, I02b (453): o ano nao pode passar do ano atual. O da UF do emitente nunca passa do de Brasilia nem do
-    // da UF (em UTC, 31/12 a partir das 21h ja' seria o ano seguinte; em Brasilia, a partir das 22h de Rio Branco)
-    let ano = ctx
-        .agora
-        .with_timezone(&rustnf::nfse::base::fuso_da_sigla(ctx.cliente.uf()))
-        .year();
+    // pelo relogio do cliente, que e' o que confere o ano: com dois relogios, a virada do ano entre um e outro recusava o pedido
+    let ano = ctx.cliente.ano_da_inutilizacao();
     let faixa = PedidoInutilizar {
         cnpj,
         serie: serie_n,

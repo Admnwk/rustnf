@@ -202,9 +202,23 @@ impl NovaNfe {
             .into_any_element()
     }
 
+    fn aviso_da_troca(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        self.troca_presa.then(|| {
+            crate::telas::troca_presa::aviso_da_troca(
+                "nfe",
+                "A venda da tela",
+                &self.config,
+                Self::guardar_e_trocar,
+                Self::descartar_e_trocar,
+                cx,
+            )
+        })
+    }
+
     /// Os avisos do topo: o que a SEFAZ recusou, o rascunho recuperado, o que veio da nota anterior, o cadastro ruim.
     fn avisos_do_topo(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut avisos: Vec<AnyElement> = Vec::new();
+        avisos.extend(self.aviso_da_troca(cx));
         if self.resposta_da_outra {
             avisos.push(
                 faixa(Gravidade::Neutro, RESPOSTA_DA_OUTRA, cx)
@@ -757,6 +771,7 @@ impl NovaNfe {
 impl Render for NovaNfe {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.config_que_espera.is_some()
+            && !self.troca_presa
             && matches!(self.fase, Fase::Editando)
             && self.senha_pedida.is_none()
         {
@@ -775,6 +790,9 @@ impl Render for NovaNfe {
             cx,
         );
         if !self.pronta {
+            if let Some(aviso) = self.aviso_da_troca(cx) {
+                return v_flex().p_6().child(centrada(aviso)).into_any_element();
+            }
             return estado_vazio(
                 IconName::Settings,
                 "Falta configurar a NF-e",

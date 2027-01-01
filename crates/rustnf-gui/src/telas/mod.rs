@@ -82,6 +82,7 @@ mod testes_pedidos;
 mod testes_recebidas;
 #[cfg(test)]
 mod testes_stripe;
+mod troca_presa;
 
 use std::path::PathBuf;
 use std::sync::Arc;

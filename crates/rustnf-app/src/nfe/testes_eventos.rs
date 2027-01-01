@@ -336,7 +336,7 @@ async fn inutilizar_guarda_a_faixa_e_recusa_antes_da_rede_a_faixa_que_tem_nota()
 /// 31/12 as 22h de Brasilia ja' e' 1o/01 em UTC: o ano da inutilizacao e' o de Brasilia, o da SEFAZ.
 #[tokio::test]
 async fn o_ano_da_inutilizacao_e_o_de_brasilia() {
-    let c = Cenario::novo(
+    let mut c = Cenario::novo(
         "nfe-inutiliza-ano",
         vec![(
             INU,
@@ -347,9 +347,11 @@ async fn o_ano_da_inutilizacao_e_o_de_brasilia() {
             ),
         )],
     );
-    let virada = Utc.with_ymd_and_hms(2027, 1, 1, 1, 0, 0).unwrap();
+    let virada = Utc.with_ymd_and_hms(2026, 1, 1, 1, 0, 0).unwrap();
+    c.cliente = c.cliente.com_relogio(move || virada);
     let r = inutilizar(
-        &c.ctx().com_agora(virada),
+        // o relogio de quem chama ja' passou da meia-noite: quem diz o ano e' o do cliente, que tambem o confere
+        &c.ctx().com_agora(virada + chrono::Duration::hours(3)),
         None,
         1,
         1,
@@ -358,7 +360,7 @@ async fn o_ano_da_inutilizacao_e_o_de_brasilia() {
     .await
     .unwrap();
     assert!(r.guardada, "{:?}", r.para_json());
-    assert_eq!(c.notas.inutilizacoes().unwrap()[0].ano, "2026");
+    assert_eq!(c.notas.inutilizacoes().unwrap()[0].ano, "2025");
 }
 
 #[tokio::test]

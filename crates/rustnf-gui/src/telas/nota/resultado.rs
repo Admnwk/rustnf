@@ -218,6 +218,16 @@ impl NovaNota {
     /// e rascunho recuperado.
     pub(in crate::telas) fn avisos_do_topo(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut avisos: Vec<AnyElement> = Vec::new();
+        if self.troca_presa {
+            avisos.push(crate::telas::troca_presa::aviso_da_troca(
+                "nota",
+                "A nota da tela",
+                &self.config,
+                Self::guardar_e_trocar,
+                Self::descartar_e_trocar,
+                cx,
+            ));
+        }
         if let Fase::Pendente { tentativa, texto } = self.fase.clone() {
             avisos.push(
                 v_flex()

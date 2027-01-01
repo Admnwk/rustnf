@@ -168,6 +168,9 @@ pub(super) struct DialogoNfe {
     /// A NF-e ou a NFC-e: a NFC-e usa a pasta `nfce/` e a configuracao de `[nfce]`.
     pub(super) documento: Documento,
     pub(super) config: Config,
+    /// A da janela: o dialogo fica com a da empresa (e do ambiente) em que abriu ate' fechar, com a senha pedida inclusive, e a
+    /// proxima abertura usa esta.
+    config_da_janela: Config,
     /// Os pedidos deste dialogo que ficaram sem resposta.
     pub(super) em_aberto: PedidosEmAberto,
     /// O aviso do prazo nacional de cancelamento da NFC-e (so' a NFC-e cancelada fora das 24 horas): nunca bloqueia.
@@ -295,6 +298,7 @@ impl DialogoNfe {
             documento,
             aviso_de_prazo: None,
             config: Config::default(),
+            config_da_janela: Config::default(),
             alvo: None,
             operacao: Operacao::Cancelar,
             cancelar: FormularioDeCancelamentoNfe::default(),
@@ -326,10 +330,14 @@ impl DialogoNfe {
     /// A configuracao que vale (a efetiva) chegou ou mudou.
     pub(super) fn definir_config(&mut self, config: Config, cx: &mut Context<Self>) {
         // a NFC-e enxerga o ambiente e a serie dela como se fossem os da NF-e: o resto do dialogo nao precisa saber
-        self.config = match self.documento {
+        let config = match self.documento {
             Documento::Nfe => config,
             Documento::Nfce => config.como_nfce(),
         };
+        if !crate::servicos::outro_emissor(&self.config, &config) {
+            self.config = config.clone();
+        }
+        self.config_da_janela = config;
         cx.notify();
     }
 
@@ -338,6 +346,7 @@ impl DialogoNfe {
     }
 
     fn zerar(&mut self, op: Operacao, alvo: Option<AlvoNfe>, window: &mut Window, cx: &mut App) {
+        self.config = self.config_da_janela.clone();
         self.operacao = op;
         self.cancelar = FormularioDeCancelamentoNfe::default();
         self.corrigir = FormularioDeCorrecao::da_nota(alvo.as_ref().map_or(0, |a| a.cartas));
@@ -362,8 +371,12 @@ impl DialogoNfe {
         self.tocada = false;
         self.fase = Fase::Preenchendo;
         let nota = self.alvo.as_ref().map_or("", |a| a.chave.as_str());
-        self.em_aberto
-            .abrir(format!("{op:?} {} {nota}", self.config.nfe.ambiente));
+        // a inutilizacao e a retomada nao tem nota: sem a empresa, a faixa em aberto de uma apareceria na outra
+        let e = &self.config.emitente;
+        self.em_aberto.abrir(format!(
+            "{op:?} {} {}{} {nota}",
+            self.config.nfe.ambiente, e.cnpj, e.cpf
+        ));
         self.senha_da_sessao = None;
         self.texto.update(cx, |e, cx| e.set_value("", window, cx));
         for e in [

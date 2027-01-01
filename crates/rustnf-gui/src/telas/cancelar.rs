@@ -103,6 +103,9 @@ enum Operacao {
 pub(super) struct Cancelamento {
     servicos: Arc<Servicos>,
     config: Config,
+    /// A da janela: o dialogo fica com a da empresa (e do ambiente) em que abriu ate' fechar, com a senha pedida inclusive, e a
+    /// proxima abertura usa esta.
+    config_da_janela: Config,
     /// A nota que se cancela; `None` com o dialogo fechado.
     pub(super) alvo: Option<AlvoDoCancelamento>,
     pub(super) form: FormularioDeCancelamento,
@@ -149,6 +152,7 @@ impl Cancelamento {
         Self {
             servicos,
             config: Config::default(),
+            config_da_janela: Config::default(),
             alvo: None,
             form: FormularioDeCancelamento::default(),
             tocada: false,
@@ -164,7 +168,10 @@ impl Cancelamento {
 
     /// A configuracao que vale (a efetiva) chegou ou mudou.
     pub(super) fn definir_config(&mut self, config: Config, cx: &mut Context<Self>) {
-        self.config = config;
+        if !crate::servicos::outro_emissor(&self.config, &config) {
+            self.config = config.clone();
+        }
+        self.config_da_janela = config;
         cx.notify();
     }
 
@@ -182,6 +189,7 @@ impl Cancelamento {
         if matches!(self.fase, Fase::Trabalhando(_)) {
             return;
         }
+        self.config = self.config_da_janela.clone();
         self.form = FormularioDeCancelamento::de(alvo.tipo);
         self.alvo = Some(alvo);
         self.tocada = false;

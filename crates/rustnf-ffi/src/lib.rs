@@ -1480,10 +1480,19 @@ impl Motor {
         let cnpj_de_antes = c.emitente.cnpj.clone();
         let cnpj_novo = empresa.cnpj.trim().to_uppercase();
         let trocou = !cnpj_de_antes.is_empty() && cnpj_de_antes != cnpj_novo;
-        if trocou && existe(&self.caminho_pendente(&c)?)? {
-            return Err(falha(
-                "ha uma nota sem confirmacao da Receita na empresa de antes: resolva-a em Emitir (enviar de novo ou desistir) antes de trocar o CNPJ",
-            ));
+        if trocou {
+            // nos dois ambientes: a do outro apareceria para a empresa nova, e sairia com o certificado dela
+            for producao in [Self::ambiente(&c) == 1, Self::ambiente(&c) != 1] {
+                let mut la = c.clone();
+                la.sefin.ambiente = nome_do_ambiente(producao).into();
+                if !existe(&self.caminho_pendente(&la)?)? {
+                    continue;
+                }
+                let onde = if producao { "producao" } else { "teste" };
+                return Err(falha(format!(
+                    "ha uma nota sem confirmacao da Receita na empresa de antes, no ambiente de {onde}: nele, resolva-a em Emitir (enviar de novo ou desistir) antes de trocar o CNPJ",
+                )));
+            }
         }
         c.emitente = Emitente {
             cnpj: empresa.cnpj.trim().to_uppercase(),
@@ -3720,6 +3729,53 @@ mod testes {
             .unwrap_err();
         assert!(e.to_string().contains("sem confirmacao"), "{e}");
         assert_eq!(motor.empresa().unwrap().cnpj, "11222333000181");
+        // nem com o aparelho ja' no outro ambiente: ela apareceria para a outra empresa na volta
+        let da_a = motor.empresa().unwrap();
+        motor
+            .salvar_empresa(Empresa {
+                producao: true,
+                proximo_numero: motor
+                    .proximo_numero_em(String::new(), true, "1".into())
+                    .unwrap(),
+                ..da_a.clone()
+            })
+            .unwrap();
+        for producao in [true, false] {
+            let e = motor
+                .salvar_empresa(Empresa {
+                    cnpj: "11222333000262".into(),
+                    producao,
+                    ..da_a.clone()
+                })
+                .unwrap_err();
+            assert!(e.to_string().contains("ambiente de teste"), "{e}");
+        }
+        assert_eq!(motor.empresa().unwrap().cnpj, "11222333000181");
+    }
+
+    /// A lista que some se refaz sozinha no aparelho, e a nota substituida nao pode voltar a valer: contaria duas vezes no
+    /// limite do MEI.
+    #[test]
+    fn a_lista_refeita_nao_ressuscita_a_nota_substituida() {
+        let (_p, motor, config) = com_empresa_da_nota("subst-lista-sumida");
+        let gravador = Gravador {
+            cita_a_substituida: true,
+            ..Gravador::novo(&[(Status::Autorizada, 200, ""), (Status::Autorizada, 200, "")])
+        };
+        let original = motor
+            .emitir_com(&gravador, &config, &servico())
+            .unwrap()
+            .chave;
+        let pedido = motor.pedido_da_nota(original.clone()).unwrap();
+        let texto = "valor corrigido de 10 para 12";
+        motor
+            .substituir_com(&gravador, &config, &original, "99", texto, &pedido)
+            .unwrap();
+        std::fs::remove_file(motor.pasta_notas(&config).unwrap().join("indice.json")).unwrap();
+        let notas = motor.notas_emitidas().unwrap();
+        assert_eq!(notas.len(), 2);
+        let nota = notas.iter().find(|n| n.chave == original).unwrap();
+        assert_eq!(nota.situacao, "substituida");
     }
 
     /// O CNPJ digitado errado e corrigido antes da primeira nota: o numero que veio do outro sistema continua, nos dois ambientes.
@@ -3850,7 +3906,7 @@ mod testes {
     /// Sem ler de quem sao as pastas, nada se mostra nem se numera pela pasta da outra empresa.
     #[test]
     fn sem_ler_de_quem_sao_as_notas_e_erro() {
-        let (_p, motor) = duas_na_mesma_pasta("dono-ilegivel");
+        let (_p, motor) = duas_na_mesma_pasta("empresa-ilegivel");
         trocar_o_cnpj(&motor, "11222333000181");
         trocar_o_cnpj(&motor, "12ABC34501DE35");
         assert!(motor.notas_emitidas().unwrap().is_empty());

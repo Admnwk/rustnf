@@ -349,8 +349,12 @@ impl NovaNfe {
     /// `false` = o que esta' digitado nao foi gravado em lugar nenhum.
     pub(in crate::telas) fn guardar_o_rascunho_agora(&mut self) -> bool {
         self.versao += 1;
-        if !self.pronta || self.dados.vazio() {
-            return self.dados.vazio();
+        if self.dados.vazio() {
+            return true;
+        }
+        // com a configuracao pela metade a pasta ainda e' a da empresa
+        if !crate::servicos::tem_empresa(&self.config) {
+            return false;
         }
         self.dados.identidade();
         let rascunho = Rascunho {

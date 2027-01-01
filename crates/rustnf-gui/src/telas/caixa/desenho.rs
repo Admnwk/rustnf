@@ -476,9 +476,14 @@ impl TelaCaixa {
                         .outline()
                         .small()
                         .disabled(travado || t.total <= 0)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.pagar(forma, window, cx);
-                        }))
+                        .on_click(cx.listener(
+                            move |this, ev: &gpui_kit::ClickEvent, window, cx| {
+                                // o segundo clique do duplo, com o campo ja' vazio, lancaria o que falta: dinheiro que o cliente nao deu
+                                if ev.click_count() < 2 {
+                                    this.pagar(forma, window, cx);
+                                }
+                            },
+                        ))
                 })),
             );
         for (i, p) in self.cupom.pagamentos.clone().iter().enumerate() {
@@ -495,9 +500,14 @@ impl TelaCaixa {
                             .ghost()
                             .small()
                             .disabled(travado)
-                            .on_click(
-                                cx.listener(move |this, _, _, cx| this.tirar_pagamento(i, cx)),
-                            ),
+                            .on_click(cx.listener(
+                                move |this, ev: &gpui_kit::ClickEvent, _, cx| {
+                                    // o segundo clique do duplo tiraria o pagamento que subiu para este lugar
+                                    if ev.click_count() < 2 {
+                                        this.tirar_pagamento(i, cx);
+                                    }
+                                },
+                            )),
                     ),
             );
         }
@@ -707,6 +717,17 @@ impl TelaCaixa {
 
     // ---------------------------------------------------------------- a venda
 
+    fn aviso_da_troca(&self, cx: &mut Context<Self>) -> AnyElement {
+        crate::telas::troca_presa::aviso_da_troca(
+            "caixa",
+            "O cupom da tela",
+            &self.config,
+            Self::guardar_e_trocar,
+            Self::descartar_e_trocar,
+            cx,
+        )
+    }
+
     fn tela_da_venda(&mut self, ao_lado: bool, cx: &mut Context<Self>) -> AnyElement {
         let n = self.pendentes.len();
         let desfecho = self.desfecho.clone();
@@ -721,10 +742,12 @@ impl TelaCaixa {
         let pagamento = self.painel_do_pagamento(cx);
         let erro = self.erro.clone();
         let corrige = self.cupom.corrige.as_ref().map(|c| c.aviso());
+        let presa = self.troca_presa.then(|| self.aviso_da_troca(cx));
         let esquerda = v_flex()
             .gap_3()
             .flex_1()
             .min_w_0()
+            .children(presa)
             .children(aviso)
             .children(corrige.map(|t| {
                 v_flex()
@@ -825,11 +848,13 @@ impl TelaCaixa {
 
 impl Render for TelaCaixa {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.config_que_espera.is_some() && self.vendendo() && self.senha_pedida.is_none() {
+        if self.config_que_espera.is_some()
+            && !self.troca_presa
+            && self.vendendo()
+            && self.senha_pedida.is_none()
+        {
             cx.defer_in(window, |this, window, cx| {
-                if let Some((config, pronta)) = this.config_que_espera.take() {
-                    this.definir_config(config, pronta, window, cx);
-                }
+                this.aplicar_a_config_que_espera(window, cx);
             });
         }
         let largura = window.viewport_size().width - px(crate::telas::LARGURA_DA_LATERAL);
@@ -845,7 +870,8 @@ impl Render for TelaCaixa {
                 }),
             );
         if !self.pronta {
-            return base.child(self.falta_configurar(cx));
+            let presa = self.troca_presa.then(|| self.aviso_da_troca(cx));
+            return base.children(presa).child(self.falta_configurar(cx));
         }
         if self.vista == Vista::Fechamento {
             return base.child(self.tela_do_fechamento(cx));

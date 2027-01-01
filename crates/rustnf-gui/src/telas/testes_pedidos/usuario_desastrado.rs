@@ -71,3 +71,42 @@ fn um_pedido_estragado_sai_do_caminho_e_os_outros_voltam(cx: &mut TestAppContext
     clicar(cx, &c, "pedidos-tirar-estragados");
     esperar_a_lista(cx, &c, 6);
 }
+
+/// Trocaram de empresa com a senha do certificado pedida: o pedido conferido sai pela empresa dele, e a troca vale depois.
+#[gpui_kit::test]
+fn a_troca_de_empresa_espera_a_confirmacao_do_pedido(cx: &mut TestAppContext) {
+    let c = normal(cx);
+    c.servicos.apagar_senha(&c.config).unwrap();
+    abrir(cx, &c, &c.ids.nfse_restrita);
+    clicar(cx, &c, "pedido-confirmar");
+    clicar(cx, &c, "pedido-confirmar-ok");
+    esperar_ate(cx, "o pedido da senha", |cx| {
+        cx.run_until_parked();
+        existe(cx, &c, "senha-da-emissao")
+    });
+    let mut b = c.config.clone();
+    b.emitente.cnpj = "11222333000262".into();
+    b.notas.pasta = (c._pasta.caminho().join("empresa-b"))
+        .to_string_lossy()
+        .into_owned();
+    cx.update(|cx| {
+        c.tela.update(cx, |t, cx| {
+            t.definir_config(b.clone(), true, cx);
+            assert!(t.config_que_espera.is_some());
+        });
+    });
+    digitar(cx, &c, "senha-da-emissao", SENHA);
+    clicar(cx, &c, "usar-senha");
+    let tela = c.tela.clone();
+    esperar_ate(cx, "a troca depois da confirmacao", move |cx| {
+        cx.run_until_parked();
+        cx.update(|cx| tela.read(cx).config_que_espera.is_none())
+    });
+    assert_eq!(
+        estado_do_pedido(&c, &c.ids.nfse_restrita),
+        Estado::Confirmado
+    );
+    assert!(existe(cx, &c, "pedidos-aviso"));
+    let aviso = cx.update(|cx| c.tela.read(cx).aviso.clone()).unwrap().1;
+    assert!(aviso.starts_with("Pedido da empresa de antes"), "{aviso}");
+}

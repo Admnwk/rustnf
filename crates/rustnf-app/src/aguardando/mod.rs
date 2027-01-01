@@ -132,6 +132,9 @@ pub struct Aguardando {
     /// O erro da execucao (em `falhou`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub erro: Option<String>,
+    /// O resumo da chave de idempotencia que criou o pedido (vazio = sem chave).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub chave_do_pedido: String,
 }
 
 impl Aguardando {
@@ -255,7 +258,8 @@ impl Armazem {
         Ok(vencido)
     }
 
-    /// Guarda um pedido novo, valido por `validade_horas`.
+    /// Guarda um pedido novo, valido por `validade_horas`, com o resumo da chave de idempotencia em curso
+    /// ([`crate::idempotencia::Idempotencia::valer_durante`]): confirmado, a DPS dele nao toma o numero sem resposta de outra.
     ///
     /// # Errors
     ///
@@ -284,6 +288,8 @@ impl Armazem {
             decidido_por: None,
             decidido_em: None,
             erro: None,
+            // CALADO-OK: sem chave em curso o pedido nasce sem ela, e a DPS dele segue a regra de quem emite sem chave
+            chave_do_pedido: crate::idempotencia::em_curso().unwrap_or_default(),
         };
         let _trava = Trava::obter(&self.raiz).map_err(Erro::from)?;
         self.gravar(&a)?;
