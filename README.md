@@ -33,8 +33,10 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 * **Motor:** o mesmo código Rust na biblioteca, na linha de comando, na API HTTP, no MCP, no programa para Windows e
   no app; só as telas mudam.
 
-## Novidades da 0.65, da 0.64, da 0.63, da 0.62, da 0.61, da 0.60, da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
+## Novidades da 0.66, da 0.65, da 0.64, da 0.63, da 0.62, da 0.61, da 0.60, da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.66.0: você escolhe com qual rascunho ficar.** Se a pasta de notas já tem outro rascunho, o programa para Windows avisa e mostra dois botões, em vez de gravar por
+  cima dele. Uma venda da Stripe que você está resolvendo não vira segunda nota, e no celular o aviso de nota mensal não fecha mais o que você está preenchendo.
 * **0.65.0: o rascunho não some nem volta sozinho.** Se a pasta de notas não deixa guardar o que você digitou, o programa para Windows avisa antes de fechar. O que você
   apagou, ou já virou nota, não reaparece, e mudar a pasta de notas leva junto o que está aberto na tela.
 * **0.64.0: a nota sai pela empresa certa, uma vez só.** Se você troca de empresa e a pasta da anterior não deixa guardar o que estava digitado, a troca espera você
