@@ -324,10 +324,12 @@ impl NotasNfe {
             match super::super::ler_json(&self.pasta.join(SUBSTITUICOES)) {
                 Err(ErroNotas::Leitura) => return Err(ErroNotas::Leitura),
                 Ok(lido) => lido,
-                // estragado, vale o que a lista anterior disser; sem ela, quem refez a lista tem de saber
+                // estragado, vale o que a lista anterior disser. Ele so' nasce quando ha' par, e a lista com par o refaz: se ela nao
+                // tem nenhum, perdeu-os, e quem a refez tem de saber
                 Err(_) => {
-                    feito.substituicoes_perdidas =
-                        feito.indice_ilegivel || anterior.notas.is_empty();
+                    feito.substituicoes_perdidas = feito.indice_ilegivel
+                        || (anterior.notas.iter())
+                            .all(|r| r.substituida_por.is_empty() && r.substitui.is_empty());
                     BTreeMap::new()
                 }
             };

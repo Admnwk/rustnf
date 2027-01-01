@@ -595,11 +595,22 @@ fn sem_guardar_o_rascunho_a_troca_de_empresa_espera_a_pessoa(cx: &mut TestAppCon
             assert_eq!(n.dados.nome, "Cliente da A");
             assert!(!n.pode_enviar() && !n.pode_epec(cx));
         });
+        std::fs::remove_dir_all(&arquivo).unwrap();
         if guardar {
-            std::fs::remove_dir_all(&arquivo).unwrap();
             clicar(cx, &c, "nfe-troca-tentar");
         } else {
+            // um rascunho de antes, ja' gravado: descartar tira ele tambem
+            let velho = crate::modelo::nfe_rascunho::Rascunho {
+                dados: cx.update(|cx| c.nova.read(cx).dados.clone()),
+                passo: cx.update(|cx| c.nova.read(cx).passo),
+                enviada: false,
+            };
+            c.servicos.gravar_rascunho_nfe(&c.config, &velho).unwrap();
             clicar(cx, &c, "nfe-troca-descartar");
+            let (servicos, a) = (Arc::clone(&c.servicos), c.config.clone());
+            esperar_ate(cx, "o rascunho descartado", move |_| {
+                servicos.ler_rascunho_nfe(&a).is_none()
+            });
         }
         cx.run_until_parked();
         assert!(!existe(cx, &c, "nfe-troca-presa"));

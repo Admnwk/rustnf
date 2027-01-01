@@ -555,11 +555,21 @@ fn sem_guardar_o_rascunho_a_troca_de_empresa_espera_a_pessoa(cx: &mut TestAppCon
         clicar(cx, &c, "emitir");
         assert!(!existe(cx, &c, "confirmar-emissao"));
         assert_eq!(c.emissor.total_de_chamadas(), 0);
+        std::fs::remove_dir_all(&arquivo).unwrap();
         if guardar {
-            std::fs::remove_dir_all(&arquivo).unwrap();
             clicar(cx, &c, "nota-troca-tentar");
         } else {
+            // um rascunho de antes, ja' gravado: descartar tira ele tambem
+            let (servicos, velho) = cx.update(|cx| {
+                let n = c.nova.read(cx);
+                (Arc::clone(&n.servicos), n.dados.clone())
+            });
+            servicos.gravar_rascunho(&a, &velho).unwrap();
             clicar(cx, &c, "nota-troca-descartar");
+            let de_antes = a.clone();
+            esperar_ate(cx, "o rascunho descartado", move |_| {
+                servicos.ler_rascunho(&de_antes).is_none()
+            });
         }
         cx.run_until_parked();
         assert!(!existe(cx, &c, "nota-troca-presa"));
@@ -577,28 +587,37 @@ fn sem_guardar_o_rascunho_a_troca_de_empresa_espera_a_pessoa(cx: &mut TestAppCon
 /// O modelo que chega com a troca por aplicar nao passa por cima do rascunho da empresa nova sem perguntar.
 #[gpui_kit::test]
 fn o_modelo_nao_apaga_calado_o_rascunho_da_empresa_nova(cx: &mut TestAppContext) {
-    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
-    let b = a_empresa(&c, "11222333000262", "empresa-b");
-    std::fs::create_dir_all(&b.notas.pasta).unwrap();
-    preencher(cx, &c);
-    let servicos = cx.update(|cx| Arc::clone(&c.nova.read(cx).servicos));
-    let modelo = cx.update(|cx| c.nova.read(cx).dados.clone());
-    let mut da_b = modelo.clone();
-    da_b.tomador_nome = "Cliente da B".into();
-    servicos.gravar_rascunho(&b, &da_b).unwrap();
-    clicar(cx, &c, "emitir");
-    clicar(cx, &c, "confirmar-emissao");
-    esperar(cx, &c, "a nota autorizada", |n| {
-        matches!(n.fase, Fase::Concluida(_))
-    });
-    cx.update_window(c.janela.into(), |_, window, cx| {
-        c.nova.update(cx, |n, cx| {
-            n.definir_config(b.clone(), true, window, cx);
-            assert!(n.config_que_espera.is_some(), "controle: a troca espera");
-            let r = n.receber_modelo(modelo.clone(), window, cx);
-            assert!(matches!(r, Modelo::PedirConfirmacao(_)));
-            assert_eq!(n.dados.tomador_nome, "Cliente da B");
+    // o rascunho que nao se le agora tambem nao se apaga sem perguntar
+    for legivel in [true, false] {
+        let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+        let b = a_empresa(&c, "11222333000262", "empresa-b");
+        std::fs::create_dir_all(&b.notas.pasta).unwrap();
+        preencher(cx, &c);
+        let servicos = cx.update(|cx| Arc::clone(&c.nova.read(cx).servicos));
+        let modelo = cx.update(|cx| c.nova.read(cx).dados.clone());
+        let mut da_b = modelo.clone();
+        da_b.tomador_nome = "Cliente da B".into();
+        servicos.gravar_rascunho(&b, &da_b).unwrap();
+        if !legivel {
+            let arquivo =
+                std::path::Path::new(&b.notas.pasta).join(crate::modelo::rascunho::ARQUIVO);
+            std::fs::write(arquivo, "{preso").unwrap();
+        }
+        clicar(cx, &c, "emitir");
+        clicar(cx, &c, "confirmar-emissao");
+        esperar(cx, &c, "a nota autorizada", |n| {
+            matches!(n.fase, Fase::Concluida(_))
         });
-    })
-    .unwrap();
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova.update(cx, |n, cx| {
+                n.definir_config(b.clone(), true, window, cx);
+                assert!(n.config_que_espera.is_some(), "controle: a troca espera");
+                let r = n.receber_modelo(modelo.clone(), window, cx);
+                assert!(matches!(r, Modelo::PedirConfirmacao(_)));
+                let esperado = if legivel { "Cliente da B" } else { "" };
+                assert_eq!(n.dados.tomador_nome, esperado);
+            });
+        })
+        .unwrap();
+    }
 }

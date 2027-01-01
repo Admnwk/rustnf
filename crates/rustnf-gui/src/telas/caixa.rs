@@ -423,7 +423,7 @@ impl TelaCaixa {
         if !self.troca_presa || !self.vendendo() {
             return;
         }
-        self.cupom = Cupom::default();
+        self.limpar(window, cx);
         self.aplicar_a_config_que_espera(window, cx);
     }
 
@@ -600,10 +600,13 @@ impl TelaCaixa {
         // esvaziado, o cupom ja e' outra venda: na gravacao adiada, o produto posto antes dela herdaria a identidade
         if self.cupom.vazio() {
             self.cupom.venda.clear();
-            // nada mais a guardar: a troca que esperava segue no proximo desenho
-            self.troca_presa = false;
         }
         self.agendar_rascunho(cx);
+        if self.cupom.vazio() && self.troca_presa {
+            // nada mais a guardar: a troca que esperava segue no proximo desenho, e o rascunho velho da empresa de antes sai ja'
+            self.troca_presa = false;
+            self.gravar_rascunho(cx);
+        }
         cx.notify();
     }
 
@@ -1057,11 +1060,22 @@ impl TelaCaixa {
         cx.notify();
     }
 
+    /// Com a troca de empresa presa, a lista da tela e' da empresa de antes e o dialogo ja' e' da nova: retomar enviaria as notas
+    /// de uma como se fossem as da outra.
+    fn retomada_presa(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.troca_presa {
+            self.erro = Some(super::troca_presa::NADA_SAI.into());
+            self.vista = Vista::Venda;
+            cx.notify();
+        }
+        self.troca_presa
+    }
+
     /// "Transmitir agora": retoma as NFC-e por transmitir pelo dialogo da lista (a mesma retomada: consulta a MESMA chave e so'
     /// reenvia a MESMA nota; nunca cria outra).
     pub(super) fn transmitir_agora(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let n = self.pendentes.len();
-        if n == 0 {
+        if n == 0 || self.retomada_presa(cx) {
             return;
         }
         self.dialogo.update(cx, |d, cx| {
@@ -1080,6 +1094,9 @@ impl TelaCaixa {
 
     /// As notas por transmitir, para quem usa o Retomar do desfecho.
     pub(super) fn retomar_do_desfecho(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.retomada_presa(cx) {
+            return;
+        }
         let n = self.pendentes.len().max(1);
         self.dialogo.update(cx, |d, cx| {
             d.iniciar(

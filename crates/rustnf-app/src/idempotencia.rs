@@ -240,8 +240,6 @@ impl Idempotencia {
     ///
     /// [`Erro::Entrada`] se nao gravar.
     pub fn anotar_aguardando(&self, id: &str) -> Result<(), Erro> {
-        // o pedido tambem diz de que chave e': confirmado, a DPS dele nao toma o numero sem resposta de outra
-        Armazem::abrir(&self.raiz).anotar_a_chave(id, &resumo_do_caminho(&self.caminho))?;
         let r = Registro {
             aguardando: Some(id.to_string()),
             ..self.registro.clone()

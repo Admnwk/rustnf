@@ -258,7 +258,8 @@ impl Armazem {
         Ok(vencido)
     }
 
-    /// Guarda um pedido novo, valido por `validade_horas`.
+    /// Guarda um pedido novo, valido por `validade_horas`, com o resumo da chave de idempotencia em curso
+    /// ([`crate::idempotencia::Idempotencia::valer_durante`]): confirmado, a DPS dele nao toma o numero sem resposta de outra.
     ///
     /// # Errors
     ///
@@ -287,7 +288,8 @@ impl Armazem {
             decidido_por: None,
             decidido_em: None,
             erro: None,
-            chave_do_pedido: String::new(),
+            // CALADO-OK: sem chave em curso o pedido nasce sem dono, e a DPS dele segue a regra de quem emite sem chave
+            chave_do_pedido: crate::idempotencia::em_curso().unwrap_or_default(),
         };
         let _trava = Trava::obter(&self.raiz).map_err(Erro::from)?;
         self.gravar(&a)?;
@@ -491,18 +493,6 @@ impl Armazem {
         a.documento = documento;
         self.gravar(&a)?;
         Ok(a)
-    }
-
-    /// Anota no pedido o resumo da chave de idempotencia que o criou.
-    ///
-    /// # Errors
-    ///
-    /// [`Erro::NaoEncontrada`] sem o pedido; [`Erro::Interno`] se nao der para gravar.
-    pub(crate) fn anotar_a_chave(&self, id: &str, resumo: &str) -> Result<(), Erro> {
-        let _trava = Trava::obter(&self.raiz).map_err(Erro::from)?;
-        let mut a = self.ler_arquivo(id)?;
-        a.chave_do_pedido = resumo.to_string();
-        self.gravar(&a)
     }
 
     /// Troca os argumentos do pedido `executando` (o numero de DPS fixado antes de ir a Sefin).

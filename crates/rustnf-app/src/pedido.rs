@@ -121,7 +121,12 @@ impl Enviado {
     /// Em que a `nfse` recuperada difere do que foi enviado.
     fn diferencas(&self, nfse: &Nfse) -> Vec<&'static str> {
         let mut saida = Vec::new();
-        if self.tomador != documento(&nfse.tomador_documento) {
+        // sem documento dos dois lados (o estrangeiro sem NIF), so' o nome diz quem e'
+        let nome = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+        let da_nota = documento(&nfse.tomador_documento);
+        if self.tomador != da_nota
+            || (da_nota.is_empty() && nome(&self.nome) != nome(&nfse.tomador_nome))
+        {
             saida.push("tomador");
         }
         // valor ilegivel de qualquer lado e' diferenca (antes dois ilegiveis davam `None == None`, "iguais")
@@ -1763,6 +1768,21 @@ mod testes {
             alfanumerico.diferencas(&nfse),
             ["tomador", "valor do servico"]
         );
+        // sem documento dos dois lados, o nome diz quem e'
+        let de_fora = Nfse {
+            tomador_documento: String::new(),
+            tomador_nome: "John  Smith".into(),
+            ..nfse
+        };
+        let para = |nome: &str| Enviado {
+            nome: nome.into(),
+            tomador: String::new(),
+            valor: de_fora.valor_servico.clone(),
+            servico: so_digitos(&de_fora.ctribnac),
+            competencia: None,
+        };
+        assert!(para("John Smith").diferencas(&de_fora).is_empty());
+        assert_eq!(para("Jane Doe").diferencas(&de_fora), ["tomador"]);
     }
 
     #[test]

@@ -265,14 +265,16 @@ impl TelaPedidos {
         let Some((config, pronta)) = self.config_que_espera.take() else {
             return;
         };
+        let (a, b) = (&self.config.emitente, &config.emitente);
+        let de = if (&a.cnpj, &a.cpf) == (&b.cnpj, &b.cpf) {
+            "Pedido de antes da troca de ambiente"
+        } else {
+            "Pedido da empresa de antes"
+        };
         let resposta = match &self.fase {
             Fase::Desfecho { desfecho, .. } => Some((
                 desfecho.gravidade(),
-                format!(
-                    "Pedido da empresa de antes: {}. {}",
-                    desfecho.titulo(),
-                    desfecho.texto()
-                ),
+                format!("{de}: {}. {}", desfecho.titulo(), desfecho.texto()),
             )),
             _ => None,
         };

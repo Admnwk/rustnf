@@ -209,7 +209,13 @@ impl Estado {
         self.registrar(&linha)?;
         let r = if prepara {
             let previa = previa.ok_or(Erro::Interno)?;
-            guardar(self, &quem, acao, args, previa).and_then(|(a, corpo)| {
+            // o pedido ja' nasce com a chave que o criou: confirmado, a DPS dele nao toma o numero sem resposta de outra
+            let criar = async { guardar(self, &quem, acao, args, previa) };
+            let guardado = match &idem {
+                Some(i) => i.valer_durante(criar).await,
+                None => criar.await,
+            };
+            guardado.and_then(|(a, corpo)| {
                 if let Some(i) = &idem {
                     if let Err(e) = i.anotar_aguardando(&a.id) {
                         // sem a chave anotada, a repeticao criaria outro pedido igual: este sai da fila

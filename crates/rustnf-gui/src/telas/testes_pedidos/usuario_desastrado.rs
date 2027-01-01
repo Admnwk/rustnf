@@ -107,4 +107,6 @@ fn a_troca_de_empresa_espera_a_confirmacao_do_pedido(cx: &mut TestAppContext) {
         Estado::Confirmado
     );
     assert!(existe(cx, &c, "pedidos-aviso"));
+    let aviso = cx.update(|cx| c.tela.read(cx).aviso.clone()).unwrap().1;
+    assert!(aviso.starts_with("Pedido da empresa de antes"), "{aviso}");
 }

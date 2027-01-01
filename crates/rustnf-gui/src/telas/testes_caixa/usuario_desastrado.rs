@@ -369,14 +369,37 @@ fn sem_guardar_o_cupom_a_troca_de_empresa_espera_a_pessoa(cx: &mut TestAppContex
             assert_eq!(k.config.emitente.cnpj, c.config.emitente.cnpj);
             assert_eq!(k.cupom.itens.len(), 1);
         });
+        // o dialogo da NFC-e ja' e' da empresa nova: retomar daqui mandaria as notas dela
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.caixa
+                .update(cx, |k, cx| k.retomar_do_desfecho(window, cx));
+        })
+        .unwrap();
+        cx.update(|cx| {
+            assert!(c.caixa.read(cx).erro.is_some());
+            let operacao = c.dialogo.read(cx).operacao;
+            assert!(!matches!(
+                operacao,
+                crate::telas::nfe_dialogo::Operacao::Retomar
+            ));
+        });
         assert_eq!(c.transporte.chamadas_de(AUT), 0);
+        std::fs::remove_dir_all(&arquivo).unwrap();
         if guardar {
-            std::fs::remove_dir_all(&arquivo).unwrap();
             clicar(cx, &c, "caixa-troca-tentar");
         } else {
+            // um cupom de antes, ja' gravado: descartar tira ele tambem
+            let cupom = cx.update(|cx| c.caixa.read(cx).cupom.clone());
+            c.servicos.gravar_rascunho_caixa(&c.config, &cupom).unwrap();
             clicar(cx, &c, "caixa-troca-descartar");
         }
         cx.run_until_parked();
+        if !guardar {
+            let (servicos, a) = (Arc::clone(&c.servicos), c.config.clone());
+            esperar_ate(cx, "o rascunho descartado", move |_| {
+                servicos.ler_rascunho_caixa(&a).is_none()
+            });
+        }
         assert!(!existe(cx, &c, "caixa-troca-presa"));
         cx.update(|cx| {
             let k = c.caixa.read(cx);

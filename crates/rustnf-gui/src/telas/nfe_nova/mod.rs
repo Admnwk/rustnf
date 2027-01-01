@@ -623,6 +623,12 @@ impl NovaNfe {
         if trocou && self.dados.vazio() {
             if let Some(r) = self.servicos.ler_rascunho_nfe(&self.config) {
                 self.por_o_rascunho(r, window, cx);
+            } else if crate::servicos::ha_arquivo(
+                &self.config,
+                crate::modelo::nfe_rascunho::ARQUIVO,
+            ) {
+                // ha' um rascunho que nao se leu agora: so' a pessoa pode mandar passar por cima
+                return ModeloRecebido::PedirConfirmacao(Box::new(modelo));
             }
         }
         if self.dados.vazio() {
@@ -711,8 +717,6 @@ impl NovaNfe {
         // esvaziado, o formulario ja e' outra venda: na gravacao adiada, o que se digitasse antes dela herdaria a identidade
         if self.dados.vazio() {
             self.dados.venda.clear();
-            // nada mais a guardar: a troca que esperava segue no proximo desenho
-            self.troca_presa = false;
         }
         self.conferencia = ConferenciaNfe::default();
         self.conferindo = false;
@@ -723,6 +727,11 @@ impl NovaNfe {
         self.status = None;
         self.epec_aberto = false;
         self.agendar_rascunho(cx);
+        if self.dados.vazio() && self.troca_presa {
+            // nada mais a guardar: a troca que esperava segue no proximo desenho, e o rascunho velho da empresa de antes sai ja'
+            self.troca_presa = false;
+            self.gravar_rascunho(cx);
+        }
         cx.notify();
     }
 

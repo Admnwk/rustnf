@@ -437,6 +437,12 @@ impl NovaNota {
             if self.dados.vazio(&self.ctx.hoje()) {
                 if let Some(r) = self.servicos.ler_rascunho(&self.config) {
                     self.por_o_rascunho(r, window, cx);
+                } else if crate::servicos::ha_arquivo(
+                    &self.config,
+                    crate::modelo::rascunho::ARQUIVO,
+                ) {
+                    // ha' um rascunho que nao se leu agora: so' a pessoa pode mandar passar por cima
+                    return Modelo::PedirConfirmacao(Box::new(dados));
                 }
             }
         }
@@ -843,9 +849,12 @@ impl NovaNota {
         self.desistencia = None;
         self.resposta_da_outra = false;
         self.recuperado = false;
-        // nada mais a guardar: a troca que esperava segue no proximo desenho
-        self.troca_presa &= !self.dados.vazio(&self.ctx.hoje());
         self.agendar_rascunho(cx);
+        if self.troca_presa && self.dados.vazio(&self.ctx.hoje()) {
+            // nada mais a guardar: a troca que esperava segue no proximo desenho, e o rascunho velho da empresa de antes sai ja'
+            self.troca_presa = false;
+            self.gravar_rascunho(cx);
+        }
         cx.notify();
     }
 

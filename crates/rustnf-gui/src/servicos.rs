@@ -478,6 +478,19 @@ pub(crate) fn tem_empresa(c: &Config) -> bool {
     !c.emitente.cnpj.trim().is_empty() || !c.emitente.cpf.trim().is_empty()
 }
 
+/// Ha' alguma coisa em `nome`, na pasta de notas, mesmo que agora nao se leia (preso por outro programa, rede que piscou)?
+#[cfg(windows)]
+pub(crate) fn ha_arquivo(c: &Config, nome: &str) -> bool {
+    let pasta = c.notas.pasta.trim();
+    if pasta.is_empty() {
+        return false;
+    }
+    match std::fs::metadata(Path::new(pasta).join(nome)) {
+        Ok(m) => m.is_dir() || m.len() > 0,
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+    }
+}
+
 /// O que um envio em andamento nao pode trocar no meio: quem emite e o ambiente da NFS-e, da NF-e e da NFC-e. A pasta sozinha nao
 /// conta: a empresa que a renomeou refaz a tentativa ja' na pasta nova.
 #[cfg(windows)]

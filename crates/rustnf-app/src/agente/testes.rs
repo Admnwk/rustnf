@@ -346,7 +346,8 @@ async fn a_segunda_venda_confirmada_nao_toma_o_numero_sem_resposta_da_primeira()
     let notas = crate::notas::Notas::abrir(p.caminho()).unwrap();
     let m = Gravador::novo(p.caminho(), Limites::default());
     let q = pessoa();
-    let pedir = |chave: &str| {
+    let mut ids = Vec::new();
+    for chave in ["sessao-a", "sessao-b"] {
         let mut venda = dps();
         venda["serie"] = json!("1");
         venda.as_object_mut().unwrap().remove("numero");
@@ -358,15 +359,16 @@ async fn a_segunda_venda_confirmada_nao_toma_o_numero_sem_resposta_da_primeira()
         )
         .unwrap();
         let previa = previa_do_pedido(&m, Acao::EmitirNfse, &venda).unwrap();
-        let (a, _) = guardar(&m, &q, Acao::EmitirNfse, venda, previa).unwrap();
+        let criar = async { guardar(&m, &q, Acao::EmitirNfse, venda, previa) };
+        let (a, _) = i.valer_durante(criar).await.unwrap();
         i.anotar_aguardando(&a.id).unwrap();
-        a.id
-    };
+        ids.push(a.id);
+    }
     let numero = || {
         let enviado = m.pedidos.lock().unwrap().pop().unwrap();
         enviado["numero"].as_u64()
     };
-    let (a, b) = (pedir("sessao-a"), pedir("sessao-b"));
+    let (a, b) = (ids[0].clone(), ids[1].clone());
     confirmar(&m, &q, &a).await.unwrap();
     assert_eq!(numero(), Some(1));
     // o que a emissao anota antes do envio, com o dono que a confirmacao passou para ela
