@@ -635,3 +635,28 @@ fn o_modelo_nao_apaga_calado_o_rascunho_da_empresa_nova(cx: &mut TestAppContext)
         .unwrap();
     }
 }
+
+/// Esvaziada a' mao com a troca presa, "Tentar guardar de novo" nao deixa para tras o rascunho gravado antes.
+#[gpui_kit::test]
+fn esvaziar_e_trocar_leva_o_rascunho_velho(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    preencher(cx, &c);
+    let arquivo = estragar_o_rascunho(&c);
+    let a = Config::ler(&c.arquivo).unwrap();
+    let b = a_empresa(&c, "11222333000262", "empresa-b");
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            let velho = n.dados.clone();
+            n.definir_config(b.clone(), true, window, cx);
+            std::fs::remove_dir_all(&arquivo).unwrap();
+            n.servicos.gravar_rascunho(&a, &velho).unwrap();
+            let vazia = n.ctx.nota_nova();
+            n.aplicar_dados(vazia, window, cx);
+            n.mudou(cx);
+            n.guardar_e_trocar(window, cx);
+            assert_eq!(n.config.emitente.cnpj, b.emitente.cnpj);
+            assert!(n.servicos.ler_rascunho(&a).is_none());
+        });
+    })
+    .unwrap();
+}

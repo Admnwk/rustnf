@@ -561,6 +561,10 @@ impl NovaNota {
 
     /// "Tentar guardar de novo": guardou, troca.
     pub(super) fn guardar_e_trocar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.dados.vazio(&self.ctx.hoje()) {
+            // esvaziada a' mao, nao ha' o que guardar: o rascunho gravado antes tambem sai
+            return self.descartar_e_trocar(window, cx);
+        }
         self.aplicar_a_config_que_espera(window, cx);
     }
 

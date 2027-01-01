@@ -461,6 +461,10 @@ impl NovaNfe {
 
     /// "Tentar guardar de novo": guardou, troca.
     pub(super) fn guardar_e_trocar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.dados.vazio() {
+            // esvaziada a' mao, nao ha' o que guardar: o rascunho gravado antes tambem sai
+            return self.descartar_e_trocar(window, cx);
+        }
         self.trocar_com_a_resposta_na_tela(window, cx);
     }
 

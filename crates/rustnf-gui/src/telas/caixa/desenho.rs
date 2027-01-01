@@ -722,7 +722,7 @@ impl TelaCaixa {
             "caixa",
             "O cupom da tela",
             &self.config,
-            Self::aplicar_a_config_que_espera,
+            Self::guardar_e_trocar,
             Self::descartar_e_trocar,
             cx,
         )

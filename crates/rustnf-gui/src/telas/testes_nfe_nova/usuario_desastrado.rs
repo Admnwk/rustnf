@@ -623,3 +623,31 @@ fn sem_guardar_o_rascunho_a_troca_de_empresa_espera_a_pessoa(cx: &mut TestAppCon
         assert!(c.servicos.ler_rascunho_nfe(&b).is_none());
     }
 }
+
+/// Esvaziada a' mao com a troca presa, "Tentar guardar de novo" nao deixa para tras o rascunho gravado antes.
+#[gpui_kit::test]
+fn esvaziar_e_trocar_leva_o_rascunho_velho(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    mostrar_a_nova_nfe(cx, &c);
+    digitar(cx, &c, "nfe-Nome", "Cliente da A");
+    let arquivo = estragar_o_rascunho(&c);
+    let b = a_empresa(&c, "11222333000262", "empresa-b");
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            let velho = crate::modelo::nfe_rascunho::Rascunho {
+                dados: n.dados.clone(),
+                passo: n.passo,
+                enviada: false,
+            };
+            n.definir_config(b.clone(), true, window, cx);
+            std::fs::remove_dir_all(&arquivo).unwrap();
+            c.servicos.gravar_rascunho_nfe(&c.config, &velho).unwrap();
+            n.aplicar_dados(crate::modelo::nfe_nova::DadosNfe::default(), window, cx);
+            n.mudou(cx);
+            n.guardar_e_trocar(window, cx);
+            assert_eq!(n.config.emitente.cnpj, b.emitente.cnpj);
+        });
+    })
+    .unwrap();
+    assert!(c.servicos.ler_rascunho_nfe(&c.config).is_none());
+}

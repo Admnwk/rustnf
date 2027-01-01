@@ -418,6 +418,15 @@ impl TelaCaixa {
         }
     }
 
+    /// "Tentar guardar de novo": guardou, troca.
+    pub(super) fn guardar_e_trocar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.cupom.vazio() {
+            // esvaziada a' mao, nao ha' o que guardar: o rascunho gravado antes tambem sai
+            return self.descartar_e_trocar(window, cx);
+        }
+        self.aplicar_a_config_que_espera(window, cx);
+    }
+
     /// "Descartar e trocar de empresa": o cupom que nao se guardou sai da tela.
     pub(super) fn descartar_e_trocar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.troca_presa || !self.vendendo() {

@@ -444,3 +444,26 @@ fn clique_duplo_no_pagamento_lanca_e_tira_um_so(cx: &mut TestAppContext) {
     clique_duplo(cx, &c, "caixa-tirar-pagamento-0");
     assert_eq!(pagos(cx), [500]);
 }
+
+/// Esvaziado a' mao com a troca presa, "Tentar guardar de novo" nao deixa para tras o rascunho gravado antes.
+#[gpui_kit::test]
+fn esvaziar_e_trocar_leva_o_rascunho_velho(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    vender_dois_cafes_com_cinquenta(cx, &c);
+    let arquivo = estragar_o_rascunho(&c);
+    let b = a_empresa_b(&c);
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.caixa.update(cx, |k, cx| {
+            let velho = k.cupom.clone();
+            k.definir_config(b.clone(), true, window, cx);
+            std::fs::remove_dir_all(&arquivo).unwrap();
+            c.servicos.gravar_rascunho_caixa(&c.config, &velho).unwrap();
+            k.limpar(window, cx);
+            k.guardar_e_trocar(window, cx);
+            assert_eq!(k.config.emitente.cnpj, b.emitente.cnpj);
+        });
+    })
+    .unwrap();
+    assert!(c.servicos.ler_rascunho_caixa(&c.config).is_none());
+}
