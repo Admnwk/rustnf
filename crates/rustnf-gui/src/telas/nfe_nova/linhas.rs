@@ -474,7 +474,7 @@ impl NovaNfe {
             let fez = tarefa.await != Some(false);
             this.update(cx, |this, cx| {
                 if this.versao == versao {
-                    this.por_apagar = Some(de).filter(|_| !fez);
+                    this.por_apagar = (!fez).then_some(de);
                     this.nao_saiu_da_pasta = !fez;
                     cx.notify();
                 }
