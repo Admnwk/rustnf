@@ -380,6 +380,9 @@ pub struct DadosNota {
     /// O formulario veio de "Usar como modelo": a retencao, os descontos e os federais da original nao vem junto. Mora aqui para ir ao
     /// rascunho: reaberta a janela, o aviso continua.
     pub do_modelo: bool,
+    /// A identidade desta nota enquanto e' rascunho, dada na primeira gravacao: diz se o rascunho que a pasta tem e' o dela ou o de
+    /// outra. Nao vai no pedido.
+    pub identidade: String,
 }
 
 impl Default for DadosNota {
@@ -427,6 +430,7 @@ impl Default for DadosNota {
             cclass_trib: String::new(),
             ind_final: None,
             do_modelo: false,
+            identidade: String::new(),
         }
     }
 }
@@ -610,15 +614,23 @@ impl DadosNota {
 
     /// Nada foi digitado nem escolhido alem do que ja vem de fabrica (so' a competencia, se for a de `hoje`). A
     /// chave do grupo IBS/CBS nao conta: ela nasce conforme o regime do emitente e, sozinha, nao e' dado da nota. Nem a marca
-    /// de que veio de um modelo.
+    /// de que veio de um modelo, nem a identidade.
     #[must_use]
     pub fn vazio(&self, hoje: &str) -> bool {
         let de_fabrica = Self {
             ibscbs_ativo: self.ibscbs_ativo,
             do_modelo: self.do_modelo,
+            identidade: self.identidade.clone(),
             ..Self::novo(hoje)
         };
         *self == de_fabrica
+    }
+
+    /// A identidade da nota; a primeira chamada a cria.
+    pub fn identificar(&mut self) {
+        if self.identidade.is_empty() {
+            self.identidade = super::nfce_caixa::nova_identidade("nfse");
+        }
     }
 
     /// O documento do tomador, so' com letras e digitos.

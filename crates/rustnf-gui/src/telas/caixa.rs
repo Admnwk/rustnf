@@ -126,7 +126,8 @@ const RASCUNHO_NAO_GRAVOU: &str = "Não foi possível guardar o rascunho do cupo
 /// O cupom da tela esta' vazio, e o de antes continua na pasta.
 const RASCUNHO_NAO_SAIU: &str = "Não foi possível apagar o rascunho do cupom anterior na pasta de notas: ele aparece de novo quando o Caixa reabrir.";
 
-/// Poe o cupom no rascunho da pasta; vazio, tira o de antes. Diz se conseguiu.
+/// Poe o cupom no rascunho da pasta; vazio, tira o de antes. Com `so_se_faltar`, o de outra venda que a pasta ja' tinha fica, e nada se
+/// grava. Diz se conseguiu.
 fn gravar_na_pasta(
     servicos: &Servicos,
     config: &Config,
@@ -136,17 +137,16 @@ fn gravar_na_pasta(
     if cupom.vazio() {
         return servicos.apagar_rascunho_caixa(config).is_ok();
     }
-    if so_se_faltar
-        && crate::servicos::ja_tem_rascunho(config, crate::modelo::nfce_rascunho::ARQUIVO)
-    {
-        // a pasta que so' mudou de lugar traz o mesmo cupom, talvez de um instante antes
-        let mesmo = (servicos.ler_rascunho_caixa(config))
-            .is_some_and(|r| !r.venda.is_empty() && r.venda == cupom.venda);
-        if !mesmo {
-            return false;
-        }
-    }
-    servicos.gravar_rascunho_caixa(config, cupom).is_ok()
+    let alvo = rascunho::Alvo {
+        minha: cupom.venda.clone(),
+        so_se_faltar,
+    };
+    alvo.gravar(
+        config,
+        crate::modelo::nfce_rascunho::ARQUIVO,
+        || servicos.ler_rascunho_caixa(config).map(|r| r.venda),
+        || servicos.gravar_rascunho_caixa(config, cupom).is_ok(),
+    )
 }
 
 /// A tela do caixa.
@@ -197,6 +197,8 @@ pub(super) struct TelaCaixa {
     na_pasta: u64,
     /// A gravacao agendada e' so' porque a pasta mudou: o rascunho que a pasta nova ja' tem nao se perde.
     so_se_faltar: bool,
+    /// A venda que acabou de sair da tela: o rascunho dela que ainda estiver na pasta nova nao volta.
+    saiu: String,
     carregado: bool,
     senha_pedida: Option<Entity<DialogoSenha>>,
     sub_senha: Option<Subscription>,
@@ -359,6 +361,7 @@ impl TelaCaixa {
             rascunho_gravado: Arc::default(),
             na_pasta: 0,
             so_se_faltar: false,
+            saiu: String::new(),
             carregado: false,
             senha_pedida: None,
             sub_senha: None,
@@ -511,6 +514,10 @@ impl TelaCaixa {
                 })
                 .await;
             this.update_in(cx, |this, window, cx| {
+                // a pasta mudou de novo enquanto se lia: o cupom e o cadastro sao de outra
+                if crate::servicos::outra_pasta(&this.config, &config) {
+                    return;
+                }
                 let (produtos, rascunho, contexto, csc, pendentes) = lido;
                 this.cadastro = produtos.cadastro;
                 this.aviso_cadastro = produtos.aviso;
@@ -521,7 +528,11 @@ impl TelaCaixa {
                     this.pendentes = p;
                     this.pendentes_lidos = true;
                 }
-                if let Some(r) = rascunho.filter(|_| this.cupom.vazio()) {
+                // a venda que acabou de sair pode ainda estar na pasta nova: nao volta
+                let volta =
+                    |r: &Cupom| this.cupom.vazio() && (r.venda.is_empty() || r.venda != this.saiu);
+                if let Some(r) = rascunho.filter(volta) {
+                    this.so_se_faltar = false;
                     this.cupom = r;
                     // o que veio da pasta ja' esta' nela: fechar a janela nao o grava por cima do de outra janela
                     this.na_pasta = this.versao;
@@ -974,9 +985,18 @@ impl TelaCaixa {
 
     /// Esvazia o cupom (e apaga o rascunho): a proxima venda.
     pub(super) fn limpar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (venda, so_se_faltar) = (std::mem::take(&mut self.cupom.venda), self.so_se_faltar);
         self.cupom = Cupom::default();
         self.sincronizar_os_campos(window, cx);
         self.mudou(cx);
+        if so_se_faltar {
+            // a pasta mudou com o cupom aberto, e ja' tem o de outra venda: ele nao se apaga, e e' a vez dele
+            self.versao += 1;
+            self.na_pasta = self.versao;
+            self.aviso_rascunho = None;
+            self.saiu = venda;
+            self.carregar(window, cx);
+        }
     }
 
     // ---------------------------------------------------------------- produto novo

@@ -818,3 +818,26 @@ fn mudar_de_passo_nao_passa_por_cima_da_pasta_nova(cx: &mut TestAppContext) {
     assert!(!fecha(cx, &c));
     assert_eq!(c.servicos.ler_rascunho_nfe(&nova), Some(dela));
 }
+
+/// Limpar com a pasta nova ja' ocupada por outra venda: ela nao se apaga, e e' a que a tela abre.
+#[gpui_kit::test]
+fn limpar_com_a_pasta_ocupada_abre_a_outra_venda(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    venda_gravada(cx, &c);
+    let nova = a_empresa(&c, &c.config.emitente.cnpj, "pasta-nova");
+    let mut dela = c.servicos.ler_rascunho_nfe(&c.config).unwrap();
+    dela.dados.nome = "Da pasta nova".into();
+    dela.dados.venda = "outra-venda".into();
+    c.servicos.gravar_rascunho_nfe(&nova, &dela).unwrap();
+    configurar(cx, &c, &nova);
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| n.limpar(window, cx));
+    })
+    .unwrap();
+    let tela = c.nova.clone();
+    esperar_ate(cx, "a outra venda", move |cx| {
+        cx.update(|cx| tela.read(cx).dados.nome == "Da pasta nova")
+    });
+    assert!(fecha(cx, &c));
+    assert_eq!(c.servicos.ler_rascunho_nfe(&nova), Some(dela));
+}

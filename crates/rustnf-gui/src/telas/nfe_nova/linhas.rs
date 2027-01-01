@@ -17,29 +17,35 @@ use crate::modelo::nfe_campos::CampoItem;
 use crate::modelo::nfe_nova::ItemNfe;
 use crate::modelo::nfe_produtos::Produto;
 use crate::modelo::nfe_rascunho::{Rascunho, ARQUIVO};
-use crate::servicos::{ja_tem_rascunho, Servicos};
+use crate::servicos::Servicos;
 use crate::telas::buscar_codigo::BuscarCodigo;
 use crate::telas::digitacao::{entrar_no_dinheiro, reescrever, sair_do_dinheiro};
-use crate::telas::rascunho::{agora, na_vez, PRAZO};
+use crate::telas::rascunho::{agora, na_vez, Alvo, PRAZO};
 
-/// Poe a venda no rascunho da pasta. Com `so_se_faltar`, o que a pasta ja' tem nao se perde. `true` = a pasta tem o que esta' na tela.
-fn gravar_na_pasta(
-    servicos: &Servicos,
-    config: &Config,
-    rascunho: &Rascunho,
-    so_se_faltar: bool,
-) -> bool {
-    if so_se_faltar && ja_tem_rascunho(config, ARQUIVO) {
-        // a pasta que so' mudou de lugar traz a mesma venda, talvez de um instante antes
-        let mesma = servicos.ler_rascunho_nfe(config).is_some_and(|r| {
-            let (dela, desta) = (&r.dados.venda, &rascunho.dados.venda);
-            !dela.is_empty() && dela == desta && r.enviada == rascunho.enviada
-        });
-        if !mesma {
-            return false;
-        }
-    }
-    servicos.gravar_rascunho_nfe(config, rascunho).is_ok()
+/// Poe a venda no rascunho da pasta, sem passar por cima do de outra que o `alvo` protege. `true` = a pasta tem o que esta' na tela.
+fn gravar_na_pasta(servicos: &Servicos, config: &Config, rascunho: &Rascunho, alvo: &Alvo) -> bool {
+    // a mesma venda com a marca de enviada diferente conta como outra: a marca nao se perde calada
+    let dela = || {
+        let r = servicos.ler_rascunho_nfe(config)?;
+        Some(if r.enviada == rascunho.enviada {
+            r.dados.venda
+        } else {
+            String::new()
+        })
+    };
+    alvo.gravar(config, ARQUIVO, dela, || {
+        servicos.gravar_rascunho_nfe(config, rascunho).is_ok()
+    })
+}
+
+/// Tira o rascunho do `alvo` da pasta. `true` = ele nao esta' mais la'.
+fn tirar_da_pasta(servicos: &Servicos, config: &Config, alvo: &Alvo) -> bool {
+    alvo.tirar(
+        config,
+        ARQUIVO,
+        || servicos.ler_rascunho_nfe(config).map(|r| r.dados.venda),
+        || servicos.apagar_rascunho_nfe(config).is_ok(),
+    )
 }
 
 impl NovaNfe {
@@ -288,8 +294,9 @@ impl NovaNfe {
 
     pub(super) fn agendar_rascunho(&mut self, cx: &mut Context<Self>) {
         self.versao += 1;
-        self.por_apagar = self.dados.vazio();
-        self.rascunho = if self.por_apagar {
+        let vazio = self.dados.vazio();
+        self.por_apagar = vazio.then(Alvo::default);
+        self.rascunho = if vazio {
             EstadoDoRascunho::Nenhum
         } else {
             EstadoDoRascunho::Alterado
@@ -334,8 +341,8 @@ impl NovaNfe {
             enviada: self.ja_enviada,
         };
         let versao = self.versao;
-        let so_se_faltar = self.so_se_faltar;
-        self.por_apagar = vazio;
+        let alvo = self.alvo();
+        self.por_apagar = vazio.then(Alvo::default);
         let gravado = Arc::clone(&self.rascunho_gravado);
         cx.spawn(async move |this, cx| {
             let ok = cx
@@ -343,17 +350,17 @@ impl NovaNfe {
                     // uma gravacao por vez, e so' se esta for a mais nova (a ordem das tarefas nao e' garantida)
                     na_vez(&gravado, versao, || {
                         if vazio {
-                            return servicos.apagar_rascunho_nfe(&config).is_ok();
+                            return tirar_da_pasta(&servicos, &config, &alvo);
                         }
-                        gravar_na_pasta(&servicos, &config, &rascunho, so_se_faltar)
+                        gravar_na_pasta(&servicos, &config, &rascunho, &alvo)
                     })
                     .unwrap_or(true)
                 })
                 .await;
             this.update(cx, |this, cx| {
                 if this.versao == versao {
-                    this.por_apagar = vazio && !ok;
-                    this.nao_saiu_da_pasta = this.por_apagar;
+                    this.nao_saiu_da_pasta = vazio && !ok;
+                    this.por_apagar = (vazio && !ok).then(Alvo::default);
                     this.so_se_faltar &= !ok;
                     this.rascunho = match (vazio, ok) {
                         (true, _) => EstadoDoRascunho::Nenhum,
@@ -373,15 +380,15 @@ impl NovaNfe {
     /// rascunho de antes continua na pasta.
     pub(in crate::telas) fn guardar_o_rascunho_agora(&mut self) -> bool {
         self.versao += 1;
-        let apaga = self.por_apagar;
-        if !apaga && self.dados.vazio() {
+        let apaga = self.por_apagar.clone();
+        if apaga.is_none() && self.dados.vazio() {
             return true;
         }
         // com a configuracao pela metade a pasta ainda e' a da empresa
         if !crate::servicos::tem_empresa(&self.config) {
-            return apaga;
+            return apaga.is_some();
         }
-        if !apaga {
+        if apaga.is_none() {
             self.dados.identidade();
         }
         let rascunho = Rascunho {
@@ -390,15 +397,18 @@ impl NovaNfe {
             enviada: self.ja_enviada,
         };
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
-        let so_se_faltar = self.so_se_faltar;
-        let fez = agora(&self.rascunho_gravado, self.versao, PRAZO, move || {
-            if apaga {
-                return servicos.apagar_rascunho_nfe(&config).is_ok();
-            }
-            gravar_na_pasta(&servicos, &config, &rascunho, so_se_faltar)
-        });
-        if apaga {
-            self.por_apagar = !fez;
+        let (alvo, sai) = (self.alvo(), apaga.clone());
+        let fez = agora(
+            &self.rascunho_gravado,
+            self.versao,
+            PRAZO,
+            move || match sai {
+                Some(de) => tirar_da_pasta(&servicos, &config, &de),
+                None => gravar_na_pasta(&servicos, &config, &rascunho, &alvo),
+            },
+        );
+        if apaga.is_some() {
+            self.por_apagar = apaga.filter(|_| !fez);
         } else if fez {
             self.so_se_faltar = false;
             self.rascunho = EstadoDoRascunho::Salvo;
@@ -410,7 +420,7 @@ impl NovaNfe {
 
     /// O rascunho da pasta ainda nao tem o que esta' na tela, ou ja' nao devia estar la'.
     pub(in crate::telas) fn rascunho_por_gravar(&self) -> bool {
-        self.por_apagar
+        self.por_apagar.is_some()
             || (matches!(self.fase, Fase::Editando)
                 && matches!(
                     self.rascunho,
@@ -425,27 +435,41 @@ impl NovaNfe {
 
     /// O que falta na pasta e' so' tirar o rascunho de antes: nada do que esta' na tela se perde.
     pub(in crate::telas) fn so_falta_apagar(&self) -> bool {
-        self.por_apagar
+        self.por_apagar.is_some()
     }
 
     /// A nota esta feita: o rascunho nao serve mais. Ate' ele sair da pasta, fechar a janela tenta de novo.
     pub(super) fn apagar_rascunho(&mut self, cx: &mut Context<Self>) {
+        self.apagar_o_rascunho(self.alvo(), cx);
+    }
+
+    /// O rascunho da venda da tela.
+    pub(super) fn alvo(&self) -> Alvo {
+        Alvo {
+            minha: self.dados.venda.clone(),
+            so_se_faltar: self.so_se_faltar,
+        }
+    }
+
+    /// Tira o rascunho de `de` da pasta, fora da tela.
+    pub(super) fn apagar_o_rascunho(&mut self, de: Alvo, cx: &mut Context<Self>) {
         self.versao += 1;
         self.rascunho = EstadoDoRascunho::Nenhum;
-        self.por_apagar = true;
+        self.por_apagar = Some(de.clone());
+        let alvo = de.clone();
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         let (versao, gravado) = (self.versao, Arc::clone(&self.rascunho_gravado));
         let tarefa = cx.background_executor().spawn(async move {
             na_vez(&gravado, versao, || {
-                servicos.apagar_rascunho_nfe(&config).is_ok()
+                tirar_da_pasta(&servicos, &config, &alvo)
             })
         });
         cx.spawn(async move |this, cx| {
             let fez = tarefa.await != Some(false);
             this.update(cx, |this, cx| {
                 if this.versao == versao {
-                    this.por_apagar = !fez;
+                    this.por_apagar = Some(de).filter(|_| !fez);
                     this.nao_saiu_da_pasta = !fez;
                     cx.notify();
                 }

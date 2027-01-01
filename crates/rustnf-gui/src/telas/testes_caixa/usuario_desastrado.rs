@@ -652,3 +652,57 @@ fn a_classificacao_do_cadastro_nao_passa_por_cima_da_pasta_nova(cx: &mut TestApp
     assert!(!fecha(cx, &c));
     assert_eq!(c.servicos.ler_rascunho_caixa(&nova), Some(dela));
 }
+
+/// Vendeu (ou limpou) com a pasta nova ja' ocupada por outro cupom: ele nao se apaga, e e' o que o Caixa abre.
+#[gpui_kit::test]
+fn limpar_com_a_pasta_ocupada_abre_o_outro_cupom(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    cupom_gravado(cx, &c);
+    let mut nova = c.config.clone();
+    nova.notas.pasta = a_empresa_b(&c).notas.pasta;
+    std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+    let mut dela = cx.update(|cx| c.caixa.read(cx).cupom.clone());
+    dela.itens.push(dela.itens[0].clone());
+    dela.venda = "outra-venda".into();
+    c.servicos.gravar_rascunho_caixa(&nova, &dela).unwrap();
+    configurar(cx, &c, &nova);
+    tirar_tudo(cx, &c);
+    let caixa = c.caixa.clone();
+    esperar_ate(cx, "o outro cupom", move |cx| {
+        cx.update(|cx| caixa.read(cx).cupom.venda == "outra-venda")
+    });
+    assert!(fecha(cx, &c));
+    assert_eq!(c.servicos.ler_rascunho_caixa(&nova), Some(dela));
+}
+
+/// O cupom da empresa por onde so' se passou nao entra no caixa da que ficou.
+#[gpui_kit::test]
+fn o_cupom_da_empresa_do_meio_nao_vai_para_a_ultima(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    cupom_gravado(cx, &c);
+    let b = a_empresa_b(&c);
+    std::fs::create_dir_all(&b.notas.pasta).unwrap();
+    let da_b = cx.update(|cx| c.caixa.read(cx).cupom.clone());
+    c.servicos.gravar_rascunho_caixa(&b, &da_b).unwrap();
+    let mut d = b.clone();
+    d.emitente.cnpj = "12ABC34501DE35".into();
+    d.notas.pasta = (c._pasta.caminho().join("notas-da-empresa-C"))
+        .to_string_lossy()
+        .into_owned();
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.caixa.update(cx, |k, cx| {
+            k.definir_config(b.clone(), true, window, cx);
+            k.definir_config(d.clone(), true, window, cx);
+        });
+    })
+    .unwrap();
+    for _ in 0..15 {
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    cx.update(|cx| {
+        let k = c.caixa.read(cx);
+        assert_eq!(k.config.notas.pasta, d.notas.pasta);
+        assert!(k.cupom.vazio());
+    });
+}

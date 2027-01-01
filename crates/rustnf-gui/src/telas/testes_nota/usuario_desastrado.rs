@@ -735,6 +735,7 @@ fn a_nota_digitada_vai_para_a_pasta_nova(cx: &mut TestAppContext) {
         if ocupada {
             let mut dela = servicos.ler_rascunho(&a).unwrap();
             dela.tomador_nome = "Da pasta nova".into();
+            dela.identidade = "outra-nota".into();
             servicos.gravar_rascunho(&nova, &dela).unwrap();
         }
         configurar(cx, &c, &nova);
@@ -864,6 +865,7 @@ fn a_nota_que_nao_gravava_nao_passa_por_cima_da_pasta_nova(cx: &mut TestAppConte
     std::fs::create_dir_all(&nova.notas.pasta).unwrap();
     let mut dela = servicos.ler_rascunho(&a).unwrap();
     dela.tomador_nome = "Da pasta nova".into();
+    dela.identidade = "outra-nota".into();
     servicos.gravar_rascunho(&nova, &dela).unwrap();
     estragar_o_rascunho(&c);
     digitar(cx, &c, "nota-tomador-nome", "Digitado agora");
@@ -946,6 +948,7 @@ fn emitir_com_a_pasta_ocupada_nao_apaga_o_outro_rascunho(cx: &mut TestAppContext
     std::fs::create_dir_all(&nova.notas.pasta).unwrap();
     let mut outro = cx.update(|cx| c.nova.read(cx).dados.clone());
     outro.tomador_nome = "De outra nota".into();
+    outro.identidade = "outra-nota".into();
     servicos.gravar_rascunho(&nova, &outro).unwrap();
     configurar(cx, &c, &nova);
     clicar(cx, &c, "emitir");
@@ -962,4 +965,63 @@ fn emitir_com_a_pasta_ocupada_nao_apaga_o_outro_rascunho(cx: &mut TestAppContext
         n.dados.tomador_nome == "De outra nota"
     });
     assert_eq!(servicos.ler_rascunho(&nova), Some(outro));
+}
+
+/// A pasta mudou com a nota ja' autorizada na tela: o rascunho que a nova tinha continua la', e e' o que "Nova nota" abre. A copia
+/// antiga da nota que saiu nao volta.
+#[gpui_kit::test]
+fn a_pasta_que_muda_com_a_nota_concluida_guarda_o_rascunho_dela(cx: &mut TestAppContext) {
+    for da_propria in [false, true] {
+        let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+        let (servicos, a) = nota_gravada(cx, &c);
+        let mut la = servicos.ler_rascunho(&a).unwrap();
+        assert!(!la.identidade.is_empty());
+        preencher(cx, &c);
+        let nova = a_empresa(&c, &a.emitente.cnpj, "pasta-nova");
+        std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+        if !da_propria {
+            la.tomador_nome = "De outra nota".into();
+            la.identidade = "outra-nota".into();
+        }
+        servicos.gravar_rascunho(&nova, &la).unwrap();
+        clicar(cx, &c, "emitir");
+        clicar(cx, &c, "confirmar-emissao");
+        esperar(cx, &c, "autorizada", |n| {
+            matches!(n.fase, Fase::Concluida(_)) && !n.rascunho_por_gravar()
+        });
+        configurar(cx, &c, &nova);
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova.update(cx, |n, cx| n.nova_nota(window, cx));
+        })
+        .unwrap();
+        for _ in 0..20 {
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let nome = cx.update(|cx| c.nova.read(cx).dados.tomador_nome.clone());
+        assert_eq!(nome, if da_propria { "" } else { "De outra nota" });
+        assert_eq!(servicos.ler_rascunho(&nova).is_none(), da_propria);
+    }
+}
+
+/// O rascunho da pasta nova nao se le agora: a nota sai, e a tela nao diz que ele ja' nao esta' la'.
+#[test]
+fn o_rascunho_que_nao_se_le_nao_conta_como_apagado() {
+    use crate::telas::rascunho::Alvo;
+    let pasta = PastaTemporaria::nova("alvo-do-rascunho");
+    let mut config = Config::default();
+    config.notas.pasta = pasta.caminho().to_string_lossy().into_owned();
+    std::fs::write(pasta.caminho().join("r.json"), "{preso").unwrap();
+    let alvo = Alvo {
+        minha: "minha".into(),
+        so_se_faltar: true,
+    };
+    let apaga = || panic!("apagou o que nao se viu");
+    assert!(!alvo.tirar(&config, "r.json", || None, apaga));
+    assert!(alvo.tirar(&config, "r.json", || Some("outra".into()), apaga));
+    assert!(alvo.tirar(&config, "r.json", || Some("minha".into()), || true));
+    assert!(!alvo.gravar(&config, "r.json", || None, || true));
+    assert!(!alvo.gravar(&config, "r.json", || Some(String::new()), || true));
+    assert!(alvo.gravar(&config, "r.json", || Some("minha".into()), || true));
+    assert!(alvo.gravar(&config, "nao-ha.json", || None, || true));
 }
