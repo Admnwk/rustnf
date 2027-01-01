@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+use gpui_kit::component::notification::Notification;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::{AppContext as _, Context, Window};
 use rustnf_app::segredo::Segredo;
@@ -19,11 +20,16 @@ use crate::modelo::pedido::PedidoCongelado;
 use crate::servicos::{emitir, Destino, ErroTela};
 use crate::telas::nfe::detalhe::pedir_ao_sistema;
 use crate::telas::senha::{classificar, Credencial};
+use crate::telas::troca_presa::NADA_SAI;
 
 impl NovaNota {
     /// O botao Emitir (ou Ctrl+Enter): com pendencia, leva ao primeiro campo; sem ela, abre a confirmacao.
     pub(in crate::telas) fn pedir_emissao(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !matches!(self.fase, Fase::Editando) || !self.pronta {
+            return;
+        }
+        if self.troca_presa {
+            window.push_notification(Notification::warning(NADA_SAI).title("A nota não saiu"), cx);
             return;
         }
         self.mostrar_tudo = true;
@@ -48,6 +54,8 @@ impl NovaNota {
     /// Procura na pasta, fora da tela, uma nota igual a que vai sair; ate' achar (ou nao), o Emitir da confirmacao espera.
     fn procurar_nota_igual(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.nota_igual = None;
+        self.busca_da_igual += 1;
+        let busca = self.busca_da_igual;
         let servicos = Arc::clone(&self.servicos);
         let (config, dados) = (self.config.clone(), self.dados.clone());
         cx.spawn_in(window, async move |this, cx| {
@@ -55,6 +63,10 @@ impl NovaNota {
                 .background_spawn(async move { servicos.aviso_de_nota_igual(&config, &dados) })
                 .await;
             this.update_in(cx, |this, window, cx| {
+                // a confirmacao foi fechada e aberta de novo, talvez com outros dados: esta resposta e' dos de antes
+                if this.busca_da_igual != busca {
+                    return;
+                }
                 this.nota_igual = Some(aviso);
                 cx.notify();
                 window.refresh();
@@ -78,6 +90,7 @@ impl NovaNota {
     /// O botao da confirmacao: so' habilita em producao depois da marcacao.
     pub(in crate::telas) fn pode_confirmar(&self) -> bool {
         matches!(self.fase, Fase::Editando)
+            && !self.troca_presa
             && self.conferencia.limpa()
             && self.nota_igual.is_some()
             && (!self.exige_valor_fiscal() || self.valor_fiscal_entendido)

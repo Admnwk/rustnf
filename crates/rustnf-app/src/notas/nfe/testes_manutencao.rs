@@ -130,6 +130,19 @@ async fn reindexar_refaz_o_indice_dos_arquivos_e_guarda_o_que_so_o_indice_sabia(
     );
 }
 
+/// Sem a lista e com o arquivo das substituicoes estragado, ninguem sabe qual pendente um EPEC ja' substituiu: a resposta diz.
+#[tokio::test]
+async fn as_substituicoes_ilegiveis_sem_a_lista_sao_avisadas() {
+    let c = pasta_cheia("nfe-man-substituicoes").await;
+    assert!(!c.notas.reindexar().unwrap().substituicoes_perdidas);
+    std::fs::write(c.notas.pasta().join("substituicoes.json"), "{estragado").unwrap();
+    // a lista de antes ainda diz quais sao
+    assert!(!c.notas.reindexar().unwrap().substituicoes_perdidas);
+    std::fs::write(c.notas.pasta().join("substituicoes.json"), "{estragado").unwrap();
+    std::fs::remove_file(c.notas.pasta().join("indice.json")).unwrap();
+    assert!(c.notas.reindexar().unwrap().substituicoes_perdidas);
+}
+
 #[tokio::test]
 async fn arquivo_estranho_na_pasta_do_mes_e_contado_e_nao_entra_no_indice() {
     let c = pasta_cheia("nfe-man-estranho").await;

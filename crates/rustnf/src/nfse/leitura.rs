@@ -162,51 +162,87 @@ impl Nfse {
     }
 }
 
+/// O assunto de um campo da DPS (`caminho` = as tags a partir do `infDPS`), ou `None` no que nao diz se a nota e' a mesma: o que
+/// muda sozinho a cada envio (`dhEmi`, `verAplic`, o tributo aproximado, que sai de tabela com data), o que identifica a DPS, o
+/// contato de quem emite e do tomador, e o que quem chama ja' compara (tomador, valor, codigo e competencia).
+fn assunto(caminho: &[&str]) -> Option<&'static str> {
+    let ha = |tag: &str| caminho.contains(&tag);
+    let (Some(&raiz), Some(&folha)) = (caminho.first(), caminho.last()) else {
+        return None;
+    };
+    if ha("totTrib")
+        || ["pTotTrib", "vTotTrib", "indTotTrib"]
+            .iter()
+            .any(|t| folha.starts_with(t))
+    {
+        return None;
+    }
+    Some(match raiz {
+        "tpAmb" | "dhEmi" | "verAplic" | "serie" | "nDPS" | "dCompet" => return None,
+        // mudam de lugar, e um aparece sem ninguem preencher, quando o leiaute do dia muda (NT 009)
+        _ if matches!(folha, "finNFSe" | "indDest") => return None,
+        "prest" if ha("regTrib") => "regime de quem emite",
+        "prest" => return None,
+        "toma" if ha("end") => "endereco do tomador",
+        "toma" => return None,
+        "interm" => "intermediario",
+        "subst" => "nota substituida",
+        "serv" if ha("locPrest") => "local da prestacao",
+        "serv" if ha("comExt") => "comercio exterior",
+        "serv" if ha("obra") => "obra",
+        "serv" if ha("atvEvento") => "evento",
+        "serv" if ha("infoCompl") => "informacoes complementares",
+        "serv" => match folha {
+            "cTribNac" => return None,
+            "xDescServ" => "descricao do servico",
+            "cNBS" => "NBS",
+            "cTribMun" => "codigo municipal do servico",
+            _ => "dados do servico",
+        },
+        "valores" => match folha {
+            "vServ" => return None,
+            "vReceb" => "valor recebido",
+            "vDescIncond" | "vDescCond" => "descontos",
+            "vRetCP" | "vRetIRRF" | "vRetCSLL" | "vPis" | "vCofins" => "retencoes federais",
+            _ if ha("tribMun") => "ISS",
+            _ if ha("tribFed") => "retencoes federais",
+            _ => "deducoes",
+        },
+        "IBSCBS" | "dest" => "IBS/CBS",
+        _ => "outros dados",
+    })
+}
+
 /// Em que a DPS de dentro da `nota` (XML da NFS-e) difere da DPS `enviada`, alem do tomador, do valor, do codigo e da
-/// competencia: a descricao, o ISS, os descontos, as retencoes federais, o NBS e o IBS/CBS. As duas saem do mesmo montador,
-/// entao texto diferente e' dado diferente. XML que nao se le nao acusa nada. O tributo aproximado (`totTrib`) fica de fora: ele
-/// sai de tabela que muda com a data, e acusa-lo faria a pessoa emitir de novo uma nota que ja' existe.
+/// competencia: o `infDPS` inteiro, menos o que muda sozinho entre um envio e outro. As duas saem do mesmo montador, entao texto
+/// diferente e' dado diferente. XML que nao se le nao acusa nada. O tributo aproximado (`totTrib`) fica de fora: ele sai de tabela
+/// que muda com a data, e acusa-lo faria a pessoa emitir de novo uma nota que ja' existe.
 #[must_use]
 pub fn diferencas_da_dps(enviada: &str, nota: &str) -> Vec<&'static str> {
-    const GRUPOS: [(&str, &[&str]); 6] = [
-        ("descricao do servico", &["xDescServ"]),
-        (
-            "ISS",
-            &[
-                "tribISSQN",
-                "tpRetISSQN",
-                "pAliq",
-                "tpImunidade",
-                "cPaisResult",
-            ],
-        ),
-        ("descontos", &["vDescIncond", "vDescCond"]),
-        (
-            "retencoes federais",
-            &[
-                "vRetCP",
-                "vRetIRRF",
-                "vRetCSLL",
-                "tpRetPisCofins",
-                "vBCPisCofins",
-                "pAliqPis",
-                "pAliqCofins",
-                "vPis",
-                "vCofins",
-            ],
-        ),
-        ("NBS", &["cNBS"]),
-        ("IBS/CBS", &["cIndOp", "cClassTrib"]),
-    ];
-    let campos = |xml: &str| -> Option<Vec<(String, String)>> {
+    type Campos = Vec<(&'static str, String, String)>;
+    let campos = |xml: &str| -> Option<Campos> {
         let d = doc(xml).ok()?;
         let inf = d.descendants().find(|n| n.tag_name().name() == "infDPS")?;
         Some(
             inf.descendants()
-                .filter(|n| n.is_element())
+                .filter(|n| n.is_element() && !n.children().any(|c| c.is_element()))
                 .filter_map(|n| {
                     let texto = n.text()?.split_whitespace().collect::<Vec<_>>().join(" ");
-                    Some((n.tag_name().name().to_string(), texto))
+                    if texto.is_empty() {
+                        return None;
+                    }
+                    let mut caminho: Vec<&str> = n
+                        .ancestors()
+                        .take_while(|a| *a != inf)
+                        .map(|a| a.tag_name().name())
+                        .collect();
+                    caminho.reverse();
+                    let rotulo = assunto(&caminho)?;
+                    // o `dest` mora dentro ou fora do IBSCBS, conforme o leiaute do dia
+                    if caminho.first() == Some(&"IBSCBS") {
+                        caminho.remove(0);
+                    }
+                    Some((rotulo, caminho.join("/"), texto))
                 })
                 .collect(),
         )
@@ -214,18 +250,32 @@ pub fn diferencas_da_dps(enviada: &str, nota: &str) -> Vec<&'static str> {
     let (Some(a), Some(b)) = (campos(enviada), campos(nota)) else {
         return Vec::new();
     };
-    let de = |lista: &[(String, String)], nomes: &[&str]| -> Vec<(String, String)> {
-        lista
+    let mut assuntos: Vec<&'static str> = Vec::new();
+    for (rotulo, _, _) in a.iter().chain(&b) {
+        if !assuntos.contains(rotulo) {
+            assuntos.push(rotulo);
+        }
+    }
+    let de = |lista: &Campos, rotulo: &str| -> Vec<(String, String)> {
+        let mut saida: Vec<_> = lista
             .iter()
-            .filter(|(n, t)| nomes.contains(&n.as_str()) && !t.is_empty())
-            .cloned()
-            .collect()
+            .filter(|(r, _, _)| *r == rotulo)
+            .map(|(_, c, t)| (c.clone(), t.clone()))
+            .collect();
+        saida.sort();
+        saida
     };
-    GRUPOS
-        .iter()
-        .filter(|(_, nomes)| de(&a, nomes) != de(&b, nomes))
-        .map(|(rotulo, _)| *rotulo)
-        .collect()
+    assuntos.retain(|r| de(&a, r) != de(&b, r));
+    assuntos
+}
+
+/// A chave da nota que esta NFS-e (`xml`) substituiu (`infDPS/subst/chSubstda`), se ela e' uma substituta. Autorizada, a
+/// substituta tirou a outra de valor.
+#[must_use]
+pub fn chave_substituida(xml: &str) -> Option<String> {
+    let d = doc(xml).ok()?;
+    let chave = t(Some(d.root_element()), "infNFSe/DPS/infDPS/subst/chSubstda");
+    (!chave.is_empty()).then_some(chave)
 }
 
 /// A NFS-e autorizada (`<NFSe>`).
@@ -510,6 +560,98 @@ mod testes_do_teto {
         );
         assert!(diferencas_da_dps(&tabela, &nota(&base)).is_empty());
         assert!(diferencas_da_dps("", &nota(&base)).is_empty());
+    }
+
+    /// Duas DPS que diferem num campo so', qualquer que seja, nao sao a mesma nota; o que muda sozinho nao conta.
+    #[test]
+    fn cada_dado_da_nota_conta_na_comparacao() {
+        let dps = |miolo: &str| {
+            format!("<DPS><infDPS Id=\"DPS1\"><tpAmb>2</tpAmb>{miolo}</infDPS></DPS>")
+        };
+        let serv = |local: &str, extra: &str| {
+            format!("<serv><locPrest>{local}</locPrest><cServ><cTribNac>140101</cTribNac>{extra}</cServ></serv>")
+        };
+        let valores = |v: &str| {
+            format!("<valores><vServPrest><vServ>10.00</vServ></vServPrest>{v}</valores>")
+        };
+        let sp = "<cLocPrestacao>3550308</cLocPrestacao>";
+        let base = dps(&format!("{}{}", serv(sp, ""), valores("")));
+        let casos = [
+            (
+                serv("<cLocPrestacao>3106200</cLocPrestacao>", "") + &valores(""),
+                "local da prestacao",
+            ),
+            (
+                serv("<cPaisPrestacao>US</cPaisPrestacao>", "") + &valores(""),
+                "local da prestacao",
+            ),
+            (
+                serv(sp, "<cTribMun>007</cTribMun>") + &valores(""),
+                "codigo municipal do servico",
+            ),
+            (
+                serv(sp, "") + &valores("<vDedRed><vDR>1.00</vDR></vDedRed>"),
+                "deducoes",
+            ),
+            (
+                serv(sp, "") + &valores("<trib><tribMun><BM><nBM>1</nBM></BM></tribMun></trib>"),
+                "ISS",
+            ),
+            (
+                serv(sp, "")
+                    + &valores(
+                        "<trib><tribMun><exigSusp><tpSusp>1</tpSusp></exigSusp></tribMun></trib>",
+                    ),
+                "ISS",
+            ),
+            (
+                serv(sp, "")
+                    + &valores(
+                        "<trib><tribFed><piscofins><CST>01</CST></piscofins></tribFed></trib>",
+                    ),
+                "retencoes federais",
+            ),
+            (
+                serv(sp, "") + &valores("") + "<IBSCBS><indFinal>1</indFinal></IBSCBS>",
+                "IBS/CBS",
+            ),
+            (
+                "<interm><CNPJ>11222333000181</CNPJ></interm>".to_string()
+                    + &serv(sp, "")
+                    + &valores(""),
+                "intermediario",
+            ),
+            (
+                "<toma><end><xLgr>Rua B</xLgr></end></toma>".to_string()
+                    + &serv(sp, "")
+                    + &valores(""),
+                "endereco do tomador",
+            ),
+            (
+                "<prest><regTrib><opSimpNac>3</opSimpNac></regTrib></prest>".to_string()
+                    + &serv(sp, "")
+                    + &valores(""),
+                "regime de quem emite",
+            ),
+        ];
+        for (miolo, esperado) in casos {
+            assert_eq!(
+                diferencas_da_dps(&dps(&miolo), &base),
+                [esperado],
+                "{miolo}"
+            );
+            assert_eq!(
+                diferencas_da_dps(&base, &dps(&miolo)),
+                [esperado],
+                "{miolo}"
+            );
+        }
+        let sozinho = dps(&format!(
+            "<dhEmi>2027-01-01T10:00:00-03:00</dhEmi><verAplic>outra</verAplic><toma><email>a@b.c</email></toma>{}{}",
+            serv(sp, ""),
+            valores("<trib><totTrib><pTotTribSN>6.00</pTotTribSN></totTrib></trib>")
+        ));
+        assert!(diferencas_da_dps(&sozinho, &base).is_empty());
     }
 
     /// P2 5.1 (varredura de 15/12): a bomba de descompressao para no teto, sem ler o resto para a memoria.

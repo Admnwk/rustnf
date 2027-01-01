@@ -132,6 +132,9 @@ pub struct Aguardando {
     /// O erro da execucao (em `falhou`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub erro: Option<String>,
+    /// O resumo da chave de idempotencia que criou o pedido (vazio = sem chave).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub chave_do_pedido: String,
 }
 
 impl Aguardando {
@@ -284,6 +287,7 @@ impl Armazem {
             decidido_por: None,
             decidido_em: None,
             erro: None,
+            chave_do_pedido: String::new(),
         };
         let _trava = Trava::obter(&self.raiz).map_err(Erro::from)?;
         self.gravar(&a)?;
@@ -487,6 +491,18 @@ impl Armazem {
         a.documento = documento;
         self.gravar(&a)?;
         Ok(a)
+    }
+
+    /// Anota no pedido o resumo da chave de idempotencia que o criou.
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::NaoEncontrada`] sem o pedido; [`Erro::Interno`] se nao der para gravar.
+    pub(crate) fn anotar_a_chave(&self, id: &str, resumo: &str) -> Result<(), Erro> {
+        let _trava = Trava::obter(&self.raiz).map_err(Erro::from)?;
+        let mut a = self.ler_arquivo(id)?;
+        a.chave_do_pedido = resumo.to_string();
+        self.gravar(&a)
     }
 
     /// Troca os argumentos do pedido `executando` (o numero de DPS fixado antes de ir a Sefin).

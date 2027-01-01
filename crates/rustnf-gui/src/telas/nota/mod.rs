@@ -34,6 +34,7 @@ use crate::modelo::tomador;
 use crate::servicos::Servicos;
 use crate::telas::escolher_cadastro::{EscolherCadastro, PedidoDeCadastro};
 use crate::telas::senha::DialogoSenha;
+use crate::telas::troca_presa::NADA_SAI;
 
 /// O que a tela pede a janela.
 #[derive(Debug, Clone, PartialEq)]
@@ -156,6 +157,10 @@ pub(super) struct NovaNota {
     pub(super) nota_igual: Option<Option<String>>,
     /// A configuracao de outra empresa, pasta ou ambiente que chegou com uma tentativa em aberto: vale quando ela terminar.
     pub(super) config_que_espera: Option<(Config, bool)>,
+    /// A troca de empresa espera porque o rascunho nao gravou: nada se emite ate' guardar ou descartar.
+    pub(super) troca_presa: bool,
+    /// A busca de nota igual de agora: a resposta de uma anterior nao vale.
+    pub(super) busca_da_igual: u64,
     /// O dialogo da senha em uso e a tentativa que espera por ela.
     pub(super) senha_pedida: Option<(Entity<DialogoSenha>, PedidoCongelado)>,
     pub(super) sub_senha: Option<Subscription>,
@@ -304,6 +309,8 @@ impl NovaNota {
             valor_fiscal_entendido: false,
             nota_igual: None,
             config_que_espera: None,
+            troca_presa: false,
+            busca_da_igual: 0,
             senha_pedida: None,
             sub_senha: None,
             rolagem: ScrollHandle::new(),
@@ -420,8 +427,17 @@ impl NovaNota {
         // o modelo e' da empresa escolhida agora: aplicada depois dele, a troca o levava para o rascunho da de antes
         if let Some((config, completa)) = self.config_que_espera.take() {
             self.definir_config(config, completa, window, cx);
+            if self.troca_presa {
+                return Modelo::Recusado(NADA_SAI.into());
+            }
             if !self.pronta {
                 return Modelo::Recusado(FALTA_CONFIGURAR.into());
+            }
+            // o rascunho da empresa nova ainda esta' sendo lido: sem ele aqui, o modelo entrava sem perguntar e o apagava
+            if self.dados.vazio(&self.ctx.hoje()) {
+                if let Some(r) = self.servicos.ler_rascunho(&self.config) {
+                    self.por_o_rascunho(r, window, cx);
+                }
             }
         }
         if self.dados.vazio(&self.ctx.hoje()) {
@@ -470,10 +486,22 @@ impl NovaNota {
         }
         self.config_que_espera = None;
         let trocou_de_pasta = self.carregada && crate::servicos::outra_pasta(&self.config, &config);
-        // o que estava digitado e' da empresa de antes: fica no rascunho dela. Se a pasta dela nao grava, fica na tela
+        // o que estava digitado e' da empresa de antes: fica no rascunho dela. Se a pasta dela nao grava, a troca espera a pessoa
+        // decidir: com a empresa nova por baixo, a nota de uma sairia pela outra
         let esvazia = trocou_de_pasta
             && crate::servicos::outra_empresa(&self.config, &config)
             && self.guardar_o_rascunho_agora();
+        let digitado = !self.travado() && !self.dados.vazio(&self.ctx.hoje());
+        self.troca_presa = trocou_de_pasta
+            && crate::servicos::outra_empresa(&self.config, &config)
+            && digitado
+            && !esvazia;
+        if self.troca_presa {
+            self.rascunho = EstadoDoRascunho::Falhou;
+            self.config_que_espera = Some((config, completa));
+            cx.notify();
+            return;
+        }
         let primeira = !self.carregada && completa;
         self.ctx = self.servicos.contexto_da_nota(&config);
         // a aliquota padrao do emitente aparece como dica no campo (vale quando ele fica vazio)
@@ -519,9 +547,32 @@ impl NovaNota {
             self.desistencia.take(),
         );
         self.definir_config(config, completa, window, cx);
-        self.resposta_da_outra =
-            outra && (resposta.0.is_some() || resposta.1.is_some() || resposta.2.is_some());
+        self.resposta_da_outra = outra
+            && !self.troca_presa
+            && (resposta.0.is_some() || resposta.1.is_some() || resposta.2.is_some());
         (self.rejeicao, self.recusa, self.desistencia) = resposta;
+    }
+
+    /// "Tentar guardar de novo": guardou, troca.
+    pub(super) fn guardar_e_trocar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.aplicar_a_config_que_espera(window, cx);
+    }
+
+    /// "Descartar e trocar de empresa": o que nao se guardou sai da tela.
+    pub(super) fn descartar_e_trocar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.troca_presa || self.travado() {
+            return;
+        }
+        self.esvaziar(window, cx);
+        self.aplicar_a_config_que_espera(window, cx);
+    }
+
+    /// O rascunho lido da pasta vai para os campos.
+    fn por_o_rascunho(&mut self, dados: DadosNota, window: &mut Window, cx: &mut Context<Self>) {
+        self.aplicar_dados(dados, window, cx);
+        self.recuperado = true;
+        self.rascunho = EstadoDoRascunho::Salvo;
+        cx.notify();
     }
 
     /// Le o rascunho fora da tela e o poe nos campos; sem rascunho, formulario novo.
@@ -539,10 +590,7 @@ impl NovaNota {
                 }
                 if let Some(dados) = lido {
                     if matches!(this.fase, Fase::Editando) && this.dados.vazio(&this.ctx.hoje()) {
-                        this.aplicar_dados(dados, window, cx);
-                        this.recuperado = true;
-                        this.rascunho = EstadoDoRascunho::Salvo;
-                        cx.notify();
+                        this.por_o_rascunho(dados, window, cx);
                     }
                 }
             })
@@ -795,6 +843,8 @@ impl NovaNota {
         self.desistencia = None;
         self.resposta_da_outra = false;
         self.recuperado = false;
+        // nada mais a guardar: a troca que esperava segue no proximo desenho
+        self.troca_presa &= !self.dados.vazio(&self.ctx.hoje());
         self.agendar_rascunho(cx);
         cx.notify();
     }
@@ -946,8 +996,12 @@ impl NovaNota {
     /// `false` = o que esta' digitado nao foi gravado em lugar nenhum.
     pub(super) fn guardar_o_rascunho_agora(&mut self) -> bool {
         let vazio = self.dados.vazio(&self.ctx.hoje());
-        if !self.pronta || !matches!(self.fase, Fase::Editando) || vazio {
+        if vazio || !matches!(self.fase, Fase::Editando) {
             return vazio;
+        }
+        // com a configuracao pela metade (falta o certificado, por exemplo) a pasta ainda e' a da empresa
+        if !crate::servicos::tem_empresa(&self.config) {
+            return false;
         }
         self.versao += 1;
         let mut ultima = self

@@ -6,6 +6,7 @@
 //! documento. Cada teste afirma o certo, e falhava antes do conserto.
 
 use super::*;
+use gpui_kit::test::ClickOptions;
 
 #[gpui_kit::test]
 fn trocar_de_empresa_nao_leva_o_cupom_aberto(cx: &mut TestAppContext) {
@@ -332,4 +333,91 @@ fn o_segundo_produto_novo_nao_se_perde_quando_o_primeiro_grava(cx: &mut TestAppC
         assert!(k.novo_aberto);
         assert_eq!(k.e.np_descricao.read(cx).value(), "Broa");
     });
+}
+
+/// A pasta da empresa de antes deixa de gravar: um diretorio no lugar do arquivo do rascunho.
+fn estragar_o_rascunho(c: &Cenario) -> std::path::PathBuf {
+    let arquivo = c.notas.join(crate::modelo::nfce_rascunho::ARQUIVO);
+    if arquivo.exists() {
+        std::fs::remove_file(&arquivo).unwrap();
+    }
+    std::fs::create_dir_all(arquivo.join("x")).unwrap();
+    arquivo
+}
+
+/// Sem guardar o cupom aberto, a troca de empresa espera: a venda de uma nao sai pela outra, e a pessoa escolhe.
+#[gpui_kit::test]
+fn sem_guardar_o_cupom_a_troca_de_empresa_espera_a_pessoa(cx: &mut TestAppContext) {
+    for guardar in [true, false] {
+        let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+        mostrar_o_caixa(cx, &c);
+        vender_dois_cafes_com_cinquenta(cx, &c);
+        let arquivo = estragar_o_rascunho(&c);
+        let b = a_empresa_b(&c);
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.caixa
+                .update(cx, |k, cx| k.definir_config(b.clone(), true, window, cx))
+        })
+        .unwrap();
+        cx.run_until_parked();
+        assert!(existe(cx, &c, "caixa-troca-presa"));
+        tecla(cx, &c, "ctrl-enter");
+        cx.run_until_parked();
+        cx.update(|cx| {
+            let k = c.caixa.read(cx);
+            assert!(k.vendendo());
+            assert_eq!(k.config.emitente.cnpj, c.config.emitente.cnpj);
+            assert_eq!(k.cupom.itens.len(), 1);
+        });
+        assert_eq!(c.transporte.chamadas_de(AUT), 0);
+        if guardar {
+            std::fs::remove_dir_all(&arquivo).unwrap();
+            clicar(cx, &c, "caixa-troca-tentar");
+        } else {
+            clicar(cx, &c, "caixa-troca-descartar");
+        }
+        cx.run_until_parked();
+        assert!(!existe(cx, &c, "caixa-troca-presa"));
+        cx.update(|cx| {
+            let k = c.caixa.read(cx);
+            assert_eq!(k.config.emitente.cnpj, b.emitente.cnpj);
+            assert!(k.cupom.itens.is_empty());
+        });
+        assert_eq!(c.servicos.ler_rascunho_caixa(&c.config).is_some(), guardar);
+        assert!(c.servicos.ler_rascunho_caixa(&b).is_none());
+    }
+}
+
+/// Dois cliques seguidos no mesmo lugar: o segundo leva a contagem 2, como o sistema manda.
+fn clique_duplo(cx: &mut TestAppContext, c: &Cenario, id: &'static str) {
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click_with_options(id, ClickOptions::new().with_count(2), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+/// O segundo clique do duplo, com o campo do valor ja' vazio, lancaria o que falta como dinheiro que o cliente nao deu.
+#[gpui_kit::test]
+fn clique_duplo_no_pagamento_lanca_e_tira_um_so(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    digitar(cx, &c, "caixa-quantidade", "2");
+    digitar(cx, &c, "caixa-busca", "C1");
+    tecla(cx, &c, "enter");
+    let pagos = |cx: &mut TestAppContext| -> Vec<i64> {
+        cx.update(|cx| {
+            let k = c.caixa.read(cx);
+            k.cupom.pagamentos.iter().map(|p| p.centavos).collect()
+        })
+    };
+    digitar(cx, &c, "caixa-recebido", "10");
+    clique_duplo(cx, &c, "caixa-pagar-0");
+    assert_eq!(pagos(cx), [1000]);
+    digitar(cx, &c, "caixa-recebido", "5");
+    clicar(cx, &c, "caixa-pagar-1");
+    assert_eq!(pagos(cx), [1000, 500]);
+    clique_duplo(cx, &c, "caixa-tirar-pagamento-0");
+    assert_eq!(pagos(cx), [500]);
 }

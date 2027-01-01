@@ -34,12 +34,14 @@ use crate::modelo::nfe_ibscbs::sem_o_cadastro;
 use crate::modelo::nfe_modelo::{ClienteConhecido, ModeloNfe};
 use crate::modelo::nfe_nova::{pendencias, ContextoNfe, DadosNfe, PassoNfe, PendenciaNfe};
 use crate::modelo::nfe_produtos::Cadastro;
+use crate::modelo::nfe_rascunho::Rascunho;
 use crate::modelo::nfe_resultados::{LinhaDaRetomada, ResumoDaRetomada};
 use crate::modelo::preenchido::Preenchido;
 use crate::servicos::Servicos;
 use crate::telas::buscar_codigo::{BuscarCodigo, Catalogo, EventoBusca};
 use crate::telas::escolher_cadastro::{EscolherCadastro, PedidoDeCadastro};
 use crate::telas::senha::DialogoSenha;
+use crate::telas::troca_presa::NADA_SAI;
 
 /// O que a tela pede a janela.
 #[derive(Debug, Clone, PartialEq)]
@@ -160,6 +162,8 @@ pub(super) struct NovaNfe {
     pub(super) ja_enviada: bool,
     /// A configuracao de outra empresa, pasta ou ambiente que chegou com um envio (ou o desfecho dele) na tela.
     pub(super) config_que_espera: Option<(Config, bool)>,
+    /// A troca de empresa espera porque o rascunho nao gravou: nada se envia ate' guardar ou descartar.
+    pub(super) troca_presa: bool,
     cliente_buscado: Option<String>,
     pub(super) cliente_preenchido: Option<String>,
     /// O que a tela pos nos campos do cliente, e de quem: sai quando o CPF/CNPJ passa a ser outro.
@@ -282,6 +286,7 @@ impl NovaNfe {
             resposta_da_outra: false,
             ja_enviada: false,
             config_que_espera: None,
+            troca_presa: false,
             cliente_buscado: None,
             cliente_preenchido: None,
             do_cliente: None,
@@ -380,16 +385,31 @@ impl NovaNfe {
             return;
         }
         self.config_que_espera = None;
+        // o que estava digitado e' da empresa de antes: fica no rascunho dela. Se a pasta dela nao grava, a troca espera a pessoa
+        // decidir: com a empresa nova por baixo, a venda de uma sairia pela outra
+        let outra_empresa = crate::servicos::outra_empresa(&self.config, &config);
+        let tinha_empresa = crate::servicos::tem_empresa(&self.config);
+        self.troca_presa = outra_empresa
+            && tinha_empresa
+            && matches!(self.fase, Fase::Editando)
+            && !self.dados.vazio()
+            && !self.guardar_o_rascunho_agora();
+        if self.troca_presa {
+            self.rascunho = EstadoDoRascunho::Falhou;
+            self.config_que_espera = Some((config, pronta));
+            cx.notify();
+            return;
+        }
         if crate::servicos::outro_emissor(&self.config, &config) {
             self.entendo = false;
         }
         let primeira = !self.carregada && pronta;
         let pasta_mudou = crate::servicos::outra_pasta(&self.config, &config);
         let trocou = self.carregada && pasta_mudou;
-        // o que estava digitado e' da empresa de antes: fica no rascunho dela. Se a pasta dela nao grava, fica na tela
-        let esvazia = trocou
-            && crate::servicos::outra_empresa(&self.config, &config)
-            && self.guardar_o_rascunho_agora();
+        let esvazia = outra_empresa
+            && tinha_empresa
+            && (trocou || !self.dados.vazio())
+            && matches!(self.fase, Fase::Editando);
         self.ctx = ContextoNfe::de_config(
             &config,
             self.servicos.hoje_na_uf(&config),
@@ -430,9 +450,42 @@ impl NovaNfe {
         let resposta = (self.rejeicao.clone())
             .filter(|r| outra && !matches!(r, DesfechoNfeEmissao::ConfiraNaLista { .. }));
         self.aplicar_a_config_que_espera(window, cx);
+        if self.troca_presa {
+            return;
+        }
         if resposta.is_some() {
             self.rejeicao = resposta;
             self.resposta_da_outra = true;
+        }
+    }
+
+    /// "Tentar guardar de novo": guardou, troca.
+    pub(super) fn guardar_e_trocar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.trocar_com_a_resposta_na_tela(window, cx);
+    }
+
+    /// "Descartar e trocar de empresa": o que nao se guardou sai da tela.
+    pub(super) fn descartar_e_trocar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.troca_presa || self.travado() {
+            return;
+        }
+        self.esvaziar(window, cx);
+        self.aplicar_a_config_que_espera(window, cx);
+    }
+
+    /// O rascunho lido da pasta vai para os campos.
+    fn por_o_rascunho(&mut self, r: Rascunho, window: &mut Window, cx: &mut Context<Self>) {
+        self.passo = r.passo;
+        self.aplicar_dados(r.dados, window, cx);
+        self.ja_enviada = r.enviada;
+        if r.enviada || !self.resposta_da_outra {
+            self.rejeicao = self.aviso_de_enviada();
+            self.resposta_da_outra = false;
+        }
+        self.recuperado = true;
+        self.rascunho = EstadoDoRascunho::Salvo;
+        if self.passo == PassoNfe::Conferir {
+            self.conferir(window, cx);
         }
     }
 
@@ -455,18 +508,7 @@ impl NovaNfe {
                 this.leitura_ruim = !lido.lida;
                 if let Some(r) = rasc {
                     if matches!(this.fase, Fase::Editando) && this.dados.vazio() {
-                        this.passo = r.passo;
-                        this.aplicar_dados(r.dados, window, cx);
-                        this.ja_enviada = r.enviada;
-                        if r.enviada || !this.resposta_da_outra {
-                            this.rejeicao = this.aviso_de_enviada();
-                            this.resposta_da_outra = false;
-                        }
-                        this.recuperado = true;
-                        this.rascunho = EstadoDoRascunho::Salvo;
-                        if this.passo == PassoNfe::Conferir {
-                            this.conferir(window, cx);
-                        }
+                        this.por_o_rascunho(r, window, cx);
                     }
                 }
                 cx.notify();
@@ -556,6 +598,11 @@ impl NovaNfe {
             Fase::Desfecho(d) => {
                 if d.a_venda_tem_nota() {
                     self.dados = DadosNfe::default();
+                } else if self.config_que_espera.is_some() {
+                    // substituir aqui levaria o modelo para a empresa nova, por cima do rascunho dela
+                    return ModeloRecebido::Recusado(
+                        "As Configurações mudaram com uma venda na tela. Volte a ela antes de usar outra nota como modelo.".into(),
+                    );
                 } else if !matches!(**d, DesfechoNfeEmissao::Denegada { .. }) {
                     // sem saber se a venda ja saiu, o que foi digitado nao se perde calado nem volta com o Enviar solto
                     return ModeloRecebido::PedirConfirmacao(Box::new(modelo));
@@ -564,9 +611,19 @@ impl NovaNfe {
             }
             Fase::Editando => {}
         }
+        let trocou = self.config_que_espera.is_some();
         self.aplicar_a_config_que_espera(window, cx);
+        if self.troca_presa {
+            return ModeloRecebido::Recusado(NADA_SAI.into());
+        }
         if !self.pronta {
             return ModeloRecebido::Recusado(FALTA_CONFIGURAR.into());
+        }
+        // o rascunho da empresa nova ainda esta' sendo lido: sem ele aqui, o modelo entrava sem perguntar e o apagava
+        if trocou && self.dados.vazio() {
+            if let Some(r) = self.servicos.ler_rascunho_nfe(&self.config) {
+                self.por_o_rascunho(r, window, cx);
+            }
         }
         if self.dados.vazio() {
             self.usar_modelo(modelo, window, cx);
@@ -589,6 +646,9 @@ impl NovaNfe {
             Fase::Desfecho(_) | Fase::Enviando(_) => return,
         }
         self.aplicar_a_config_que_espera(window, cx);
+        if self.troca_presa {
+            return;
+        }
         self.ja_enviada = false;
         self.passo = PassoNfe::ParaQuem;
         self.tentou = false;
@@ -651,6 +711,8 @@ impl NovaNfe {
         // esvaziado, o formulario ja e' outra venda: na gravacao adiada, o que se digitasse antes dela herdaria a identidade
         if self.dados.vazio() {
             self.dados.venda.clear();
+            // nada mais a guardar: a troca que esperava segue no proximo desenho
+            self.troca_presa = false;
         }
         self.conferencia = ConferenciaNfe::default();
         self.conferindo = false;

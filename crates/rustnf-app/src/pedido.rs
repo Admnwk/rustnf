@@ -520,6 +520,11 @@ fn anotar_antes(
         } else {
             a.enviada_em
         };
+        // reenviada sem chave, a DPS continua a ser do pedido que a tomou: sem o dono, a proxima chave ficaria com o numero, e
+        // com a nota dele
+        if agora.pedido.is_empty() {
+            agora.pedido = a.pedido;
+        }
     }
     crate::limites::anotar(&crate::limites::nome_da_dps(&agora.serie, agora.numero));
     let antes = notas.anotar_sem_resposta(&agora)?;
@@ -1649,6 +1654,23 @@ mod testes {
         assert_eq!(com_chave("venda-b", Status::Autorizada), Some(2));
         assert_eq!(com_chave("venda-a", Status::Pendente), Some(1));
         assert_eq!(notas.sem_resposta().unwrap()[0].numero, 1);
+        // quem emite sem chave repete a DPS 1, e ela continua a ser da venda A
+        let sem_chave = bloquear(emitir_pedido_completo(
+            &Gravador::novo(Status::Pendente),
+            {
+                let mut p = pedido_sem_numero();
+                p["numero"] = json!(1);
+                p
+            },
+            &Emitente::default(),
+            60,
+            Some(&notas),
+        ))
+        .unwrap();
+        assert!(sem_chave.sem_resposta.is_some());
+        let dono = notas.sem_resposta().unwrap()[0].pedido.clone();
+        assert!(!dono.is_empty(), "a anotacao perdeu o dono");
+        assert!(notas.e_de_outro_pedido(&serie, 1, 2, "venda-c").unwrap());
         let outra = PastaTemporaria::nova("gemeas-sem-chave");
         let notas = Notas::abrir(outra.caminho()).unwrap();
         notas

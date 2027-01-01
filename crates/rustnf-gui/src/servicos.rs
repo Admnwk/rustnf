@@ -472,6 +472,12 @@ pub(crate) fn outra_empresa(a: &Config, b: &Config) -> bool {
     outra_pasta(a, b) && (a.emitente.cnpj != b.emitente.cnpj || a.emitente.cpf != b.emitente.cpf)
 }
 
+/// A configuracao ja' diz de quem e' (a de fabrica, de antes da primeira leitura, nao).
+#[cfg(windows)]
+pub(crate) fn tem_empresa(c: &Config) -> bool {
+    !c.emitente.cnpj.trim().is_empty() || !c.emitente.cpf.trim().is_empty()
+}
+
 /// O que um envio em andamento nao pode trocar no meio: quem emite e o ambiente da NFS-e, da NF-e e da NFC-e. A pasta sozinha nao
 /// conta: a empresa que a renomeou refaz a tentativa ja' na pasta nova.
 #[cfg(windows)]

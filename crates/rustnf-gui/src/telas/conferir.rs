@@ -71,6 +71,8 @@ pub(super) enum Fase {
 pub(super) struct ConferirNaSefin {
     servicos: Arc<Servicos>,
     config: Config,
+    /// A da janela: o lote fica com a da empresa em que comecou, e o proximo usa esta.
+    config_da_janela: Config,
     /// As notas do lote: as que a lista mostrava quando a pessoa clicou.
     registros: Vec<Registro>,
     /// Ha nota enviada sem resposta: a conferencia vale mesmo com a lista vazia.
@@ -94,6 +96,7 @@ impl ConferirNaSefin {
         Self {
             servicos,
             config: Config::default(),
+            config_da_janela: Config::default(),
             registros: Vec::new(),
             ha_sem_resposta: false,
             fase: Fase::Parada,
@@ -108,7 +111,10 @@ impl ConferirNaSefin {
 
     /// A configuracao que vale (a efetiva) chegou ou mudou.
     pub(super) fn definir_config(&mut self, config: Config, cx: &mut Context<Self>) {
-        self.config = config;
+        if !crate::servicos::outro_emissor(&self.config, &config) {
+            self.config = config.clone();
+        }
+        self.config_da_janela = config;
         cx.notify();
     }
 
@@ -128,6 +134,7 @@ impl ConferirNaSefin {
         if self.ocupada() {
             return;
         }
+        self.config = self.config_da_janela.clone();
         self.ha_sem_resposta = ha_sem_resposta;
         if registros.is_empty() && !ha_sem_resposta {
             self.fase = Fase::SemNotas;

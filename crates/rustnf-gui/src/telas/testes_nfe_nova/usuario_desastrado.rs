@@ -562,3 +562,53 @@ fn o_aviso_do_produto_nao_guardado_sobrevive_a_config_pela_metade(cx: &mut TestA
         })
     });
 }
+
+/// A pasta da empresa de antes deixa de gravar: um diretorio no lugar do arquivo do rascunho.
+fn estragar_o_rascunho(c: &Cenario) -> std::path::PathBuf {
+    let arquivo = c.notas.join(crate::modelo::nfe_rascunho::ARQUIVO);
+    if arquivo.exists() {
+        std::fs::remove_file(&arquivo).unwrap();
+    }
+    std::fs::create_dir_all(arquivo.join("x")).unwrap();
+    arquivo
+}
+
+/// Sem guardar o que esta' na tela, a troca de empresa espera: a venda de uma nao sai pela outra, e a pessoa escolhe.
+#[gpui_kit::test]
+fn sem_guardar_o_rascunho_a_troca_de_empresa_espera_a_pessoa(cx: &mut TestAppContext) {
+    for guardar in [true, false] {
+        let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+        mostrar_a_nova_nfe(cx, &c);
+        digitar(cx, &c, "nfe-Nome", "Cliente da A");
+        let arquivo = estragar_o_rascunho(&c);
+        let b = a_empresa(&c, "11222333000262", "empresa-b");
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova
+                .update(cx, |n, cx| n.definir_config(b.clone(), true, window, cx));
+        })
+        .unwrap();
+        cx.run_until_parked();
+        assert!(existe(cx, &c, "nfe-troca-presa"));
+        cx.update(|cx| {
+            let n = c.nova.read(cx);
+            assert_eq!(n.config.emitente.cnpj, c.config.emitente.cnpj);
+            assert_eq!(n.dados.nome, "Cliente da A");
+            assert!(!n.pode_enviar() && !n.pode_epec(cx));
+        });
+        if guardar {
+            std::fs::remove_dir_all(&arquivo).unwrap();
+            clicar(cx, &c, "nfe-troca-tentar");
+        } else {
+            clicar(cx, &c, "nfe-troca-descartar");
+        }
+        cx.run_until_parked();
+        assert!(!existe(cx, &c, "nfe-troca-presa"));
+        cx.update(|cx| {
+            let n = c.nova.read(cx);
+            assert_eq!(n.config.emitente.cnpj, b.emitente.cnpj);
+            assert_eq!(n.dados.nome, "");
+        });
+        assert_eq!(c.servicos.ler_rascunho_nfe(&c.config).is_some(), guardar);
+        assert!(c.servicos.ler_rascunho_nfe(&b).is_none());
+    }
+}

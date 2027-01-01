@@ -33,8 +33,11 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 * **Motor:** o mesmo código Rust na biblioteca, na linha de comando, na API HTTP, no MCP, no programa para Windows e
   no app; só as telas mudam.
 
-## Novidades da 0.63, da 0.62, da 0.61, da 0.60, da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
+## Novidades da 0.64, da 0.63, da 0.62, da 0.61, da 0.60, da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.64.0: a nota sai pela empresa certa, uma vez só.** Se você troca de empresa e a pasta da anterior não deixa guardar o que estava digitado, a troca espera você
+  decidir, em vez de levar a nota de uma para a outra. Os diálogos de cancelar, corrigir e inutilizar ficam com a empresa em que foram abertos, e a nota substituída não
+  volta a valer quando a lista é refeita.
 * **0.63.0: valor digitado com ponto vale o que está escrito.** "12.50" virava R$ 1.250,00 em vários campos, e a quantidade "1.500" virava 1,5. Se você digita com
   ponto, confira as notas que já emitiu. A versão também conserta a troca de empresa com a tela aberta, o clique repetido, a nota repetida e o que se perdia ao fechar
   a janela. Pela API, outra chave de idempotência agora é outra venda.

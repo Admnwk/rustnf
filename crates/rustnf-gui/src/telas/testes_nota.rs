@@ -19,7 +19,7 @@ use rustnf_app::config::Config;
 use rustnf_app::notas::Notas;
 use rustnf_app::segredo::Segredo;
 
-use super::nota::{Fase, NovaNota};
+use super::nota::{Fase, Modelo, NovaNota};
 use super::{iniciar, Raiz, Tela};
 use crate::demonstracao::{
     Cancelamento, Desfecho, EmissorDemonstracao, Ensaio, FabricaDemonstracao,

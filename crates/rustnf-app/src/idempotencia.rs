@@ -76,6 +76,8 @@ pub struct Idempotencia {
 tokio::task_local! {
     /// A chave que quem chamou segura enquanto o futuro de [`Idempotencia::valer_durante`] roda.
     static EM_CURSO: Anotador;
+    /// O resumo da chave que criou o pedido a' espera que uma pessoa confirmou agora ([`com_a_chave_do_pedido`]).
+    static DO_PEDIDO: String;
 }
 
 /// O que a emissao, de dentro do futuro, precisa para anotar o numero e saber o que a chamada anterior deixou.
@@ -238,6 +240,8 @@ impl Idempotencia {
     ///
     /// [`Erro::Entrada`] se nao gravar.
     pub fn anotar_aguardando(&self, id: &str) -> Result<(), Erro> {
+        // o pedido tambem diz de que chave e': confirmado, a DPS dele nao toma o numero sem resposta de outra
+        Armazem::abrir(&self.raiz).anotar_a_chave(id, &resumo_do_caminho(&self.caminho))?;
         let r = Registro {
             aguardando: Some(id.to_string()),
             ..self.registro.clone()
@@ -404,13 +408,22 @@ pub async fn com_chave<T, F: Future<Output = Result<T, Erro>>>(
 /// O resumo (sha256) da chave em curso, como no nome do arquivo dela; `None` = emissao sem chave.
 pub(crate) fn em_curso() -> Option<String> {
     EM_CURSO
-        .try_with(|a| {
-            a.caminho
-                .file_stem()
-                .map(|n| n.to_string_lossy().into_owned())
-        })
+        .try_with(|a| resumo_do_caminho(&a.caminho))
+        .or_else(|_| DO_PEDIDO.try_with(Clone::clone))
         .ok()
-        .flatten()
+        .filter(|r| !r.is_empty())
+}
+
+/// Roda `trabalho` (a confirmacao de um pedido a' espera) com a chave que criou o pedido: a DPS anotada sem resposta fica com o
+/// dono dela. `resumo` vazio = o pedido nasceu sem chave.
+pub(crate) async fn com_a_chave_do_pedido<F: Future>(resumo: String, trabalho: F) -> F::Output {
+    DO_PEDIDO.scope(resumo, trabalho).await
+}
+
+/// O nome do arquivo da chave, sem a extensao: o sha256 dela.
+fn resumo_do_caminho(caminho: &Path) -> String {
+    // CALADO-OK: o arquivo da chave sempre tem nome (e' o resumo dela); vazio, valeria como emissao sem chave
+    (caminho.file_stem()).map_or_else(String::new, |n| n.to_string_lossy().into_owned())
 }
 
 /// O que a chamada anterior com a chave em curso deixou (`None` sem chave ou na primeira vez).

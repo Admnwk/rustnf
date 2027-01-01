@@ -75,6 +75,7 @@ impl NovaNfe {
     /// O botao Enviar: so' habilita com o assistente conferido e limpo e, em producao, depois da marcacao.
     pub(in crate::telas) fn pode_enviar(&self) -> bool {
         matches!(self.fase, Fase::Editando)
+            && !self.troca_presa
             && !self.verificando
             && self.pronta
             && !self.conferindo
@@ -92,6 +93,7 @@ impl NovaNfe {
     pub(in crate::telas) fn pode_epec(&self, cx: &gpui_kit::App) -> bool {
         let n = self.texto_do_motivo(cx).chars().count();
         matches!(self.fase, Fase::Editando)
+            && !self.troca_presa
             && !self.verificando
             && self.pronta
             && self.conferencia.limpa()

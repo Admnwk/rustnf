@@ -724,3 +724,26 @@ fn em_producao_confirmar_exige_a_marcacao_e_sem_ela_o_motor_nao_e_chamado(cx: &m
     });
     assert_eq!(c.emissor.pedidos_de_evento().len(), 1);
 }
+
+/// Trocaram de empresa com o dialogo de cancelar aberto: ele segue com a da nota, e o proximo usa a nova.
+#[gpui_kit::test]
+fn o_cancelamento_aberto_fica_com_a_empresa_da_nota(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Cancelamento::Registrado], &[], false);
+    let chave = semear(&c, 1, "52998224725", "Maria de Teste", "100.50");
+    abrir_a_nota_da_lista(cx, &c, 1, &chave);
+    clicar(cx, &c, "cancelar-nota");
+    preencher_o_dialogo_de_evento(cx, &c);
+    let d = dialogo(cx, &c);
+    let mut b = rustnf_app::config::Config::ler(&c.arquivo).unwrap();
+    b.emitente.cnpj = "11222333000262".into();
+    b.notas.pasta = (c._pasta.caminho().join("empresa-b"))
+        .to_string_lossy()
+        .into_owned();
+    cx.update(|cx| d.update(cx, |d, cx| d.definir_config(b.clone(), cx)));
+    clicar(cx, &c, "cancelamento-enviar");
+    esperar_ate(cx, "o cancelamento registrado", |cx| {
+        desfecho_do_cancelamento(cx, &c).is_some_and(|d| d.registrado())
+    });
+    assert_eq!(situacoes(&c), vec![Situacao::Cancelada]);
+    assert!(!c._pasta.caminho().join("empresa-b").exists());
+}

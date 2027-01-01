@@ -35,6 +35,8 @@ struct Gravador {
     prender: AtomicBool,
     /// Em cada emissao com numero, na "rede": (a emissao reserva o proprio numero, outro processo o pegaria).
     na_rede: Mutex<Vec<(bool, bool)>>,
+    /// De que chave de idempotencia era cada emissao.
+    donos: Mutex<Vec<Option<String>>>,
 }
 
 impl Gravador {
@@ -49,6 +51,7 @@ impl Gravador {
             pedidos: Mutex::new(Vec::new()),
             prender: AtomicBool::new(false),
             na_rede: Mutex::new(Vec::new()),
+            donos: Mutex::new(Vec::new()),
         }
     }
 
@@ -103,6 +106,8 @@ impl Motor for Gravador {
             .unwrap();
             self.na_rede.lock().unwrap().push((propria, outro));
         }
+        let dono = crate::idempotencia::em_curso();
+        self.donos.lock().unwrap().push(dono);
         self.pedidos.lock().unwrap().push(pedido);
         if self.prender.swap(false, Ordering::SeqCst) {
             std::future::pending::<()>().await;
@@ -331,6 +336,53 @@ async fn a_venda_sem_resposta_pedida_de_novo_volta_com_o_numero_dela() {
     confirmar(&m, &q, &a.id).await.unwrap();
     let enviado = m.pedidos.lock().unwrap().pop().unwrap();
     assert_eq!(enviado["numero"].as_u64(), Some(1), "{enviado}");
+}
+
+/// Dois pedidos a' espera, de duas chaves de idempotencia (duas vendas pagas): o segundo nao sai com o numero do primeiro, que
+/// ficou sem resposta. A Sefin devolveria a nota de um como se fosse a do outro.
+#[tokio::test]
+async fn a_segunda_venda_confirmada_nao_toma_o_numero_sem_resposta_da_primeira() {
+    let p = PastaTemporaria::nova("agente-duas-vendas");
+    let notas = crate::notas::Notas::abrir(p.caminho()).unwrap();
+    let m = Gravador::novo(p.caminho(), Limites::default());
+    let q = pessoa();
+    let pedir = |chave: &str| {
+        let mut venda = dps();
+        venda["serie"] = json!("1");
+        venda.as_object_mut().unwrap().remove("numero");
+        let i = crate::idempotencia::Idempotencia::tomar(
+            Some(p.caminho()),
+            chave,
+            "emitir_nfse",
+            &venda,
+        )
+        .unwrap();
+        let previa = previa_do_pedido(&m, Acao::EmitirNfse, &venda).unwrap();
+        let (a, _) = guardar(&m, &q, Acao::EmitirNfse, venda, previa).unwrap();
+        i.anotar_aguardando(&a.id).unwrap();
+        a.id
+    };
+    let numero = || {
+        let enviado = m.pedidos.lock().unwrap().pop().unwrap();
+        enviado["numero"].as_u64()
+    };
+    let (a, b) = (pedir("sessao-a"), pedir("sessao-b"));
+    confirmar(&m, &q, &a).await.unwrap();
+    assert_eq!(numero(), Some(1));
+    // o que a emissao anota antes do envio, com o dono que a confirmacao passou para ela
+    let dono =
+        (m.donos.lock().unwrap().pop().unwrap()).expect("a emissao sabe de quem e' o pedido");
+    notas
+        .anotar_sem_resposta(&crate::notas::SemResposta {
+            serie: "1".into(),
+            numero: 1,
+            ambiente: m.ambiente_nfse,
+            pedido: dono,
+            ..Default::default()
+        })
+        .unwrap();
+    confirmar(&m, &q, &b).await.unwrap();
+    assert_eq!(numero(), Some(2));
 }
 
 /// A inutilizacao nao tem volta: sem serie no pedido, a pessoa ve a da configuracao, e e' nela que os numeros saem.

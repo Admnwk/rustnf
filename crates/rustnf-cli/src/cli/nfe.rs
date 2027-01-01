@@ -763,6 +763,11 @@ fn notas(acao: AcaoNotasNfe, config: Option<&Path>) -> Result<(), Erro> {
                     "aviso: o indice que havia estava ilegivel (ficou guardado como {INDICE_ILEGIVEL}); o que so' ele sabia (a substituicao por EPEC, quantas consultas a retomada fez) veio da copia {INDICE_ANTERIOR}, se ela havia, e senao se perdeu"
                 );
             }
+            if feito.substituicoes_perdidas {
+                eprintln!(
+                    "aviso: substituicoes.json esta ilegivel, e a lista refeita nao sabe quais notas um EPEC substituiu. Antes de retomar uma pendente, confira se a venda dela ja' nao saiu em outra nota (em EPEC ou autorizada)"
+                );
+            }
             if feito.ignorados > 0 {
                 eprintln!(
                     "aviso: {} de fora ({} uma NF-e nem um evento legivel, ou {} fora do lugar)",

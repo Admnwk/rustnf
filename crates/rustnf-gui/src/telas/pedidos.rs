@@ -19,7 +19,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     div, px, AnyElement, AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _,
     IntoElement, KeyDownEvent, ParentElement as _, Render, ScrollStrategy,
-    StatefulInteractiveElement as _, Styled as _, Subscription, UniformListScrollHandle, Window,
+    StatefulInteractiveElement as _, Styled as _, Subscription, TestSupportExt as _,
+    UniformListScrollHandle, Window,
 };
 use rustnf_app::aguardando::Aguardando;
 use rustnf_app::config::Config;
@@ -106,6 +107,8 @@ pub(super) enum Fase {
 pub(super) struct TelaPedidos {
     servicos: Arc<Servicos>,
     config: Config,
+    /// A configuracao de outra empresa ou ambiente que chegou com uma confirmacao em andamento: vale quando ela terminar.
+    pub(super) config_que_espera: Option<(Config, bool)>,
     /// A configuracao tem pasta de notas: sem isso a tela explica o que falta.
     pronta: bool,
     pub(super) carga: Carga,
@@ -188,6 +191,7 @@ impl TelaPedidos {
         Self {
             servicos,
             config: Config::default(),
+            config_que_espera: None,
             pronta: false,
             carga: Carga::Nova,
             atualizando: false,
@@ -224,6 +228,18 @@ impl TelaPedidos {
 
     /// A janela entrega a configuracao (a efetiva) quando ela chega ou muda. `pronta`: ha pasta de notas.
     pub(super) fn definir_config(&mut self, config: Config, pronta: bool, cx: &mut Context<Self>) {
+        let outro_emissor = crate::servicos::outro_emissor(&self.config, &config);
+        // com a senha pedida, a confirmacao ja' comecou: digitada, ela sairia pela empresa nova
+        if outro_emissor
+            && (matches!(self.fase, Fase::Trabalhando { .. }) || self.senha_pedida.is_some())
+        {
+            self.config_que_espera = Some((config, pronta));
+            return;
+        }
+        self.config_que_espera = None;
+        if outro_emissor {
+            self.senha_da_sessao = None;
+        }
         let mudou = self.config.notas.pasta != config.notas.pasta;
         self.config = config;
         self.pronta = pronta;
@@ -239,6 +255,31 @@ impl TelaPedidos {
             self.ligar_o_relogio(cx);
         }
         cx.notify();
+    }
+
+    /// A troca que esperava a confirmacao terminar. Como ela terminou fica na tela: a pessoa ainda nao viu.
+    fn trocar_se_terminou(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.fase, Fase::Trabalhando { .. }) || self.senha_pedida.is_some() {
+            return;
+        }
+        let Some((config, pronta)) = self.config_que_espera.take() else {
+            return;
+        };
+        let resposta = match &self.fase {
+            Fase::Desfecho { desfecho, .. } => Some((
+                desfecho.gravidade(),
+                format!(
+                    "Pedido da empresa de antes: {}. {}",
+                    desfecho.titulo(),
+                    desfecho.texto()
+                ),
+            )),
+            _ => None,
+        };
+        self.definir_config(config, pronta, cx);
+        if resposta.is_some() {
+            self.aviso = resposta;
+        }
     }
 
     /// Le a pasta de novo a cada [`INTERVALO_DA_LEITURA`], enquanto a janela existir: o pedido que o assistente fizer
@@ -667,10 +708,12 @@ impl TelaPedidos {
         let corpo = match self.aba {
             Aba::Pedidos => {
                 let barra = self.barra(cx);
-                let aviso = self
-                    .aviso
-                    .clone()
-                    .map(|(g, t)| faixa(g, t, cx).id("pedidos-aviso").into_any_element());
+                let aviso = self.aviso.clone().map(|(g, t)| {
+                    faixa(g, t, cx)
+                        .id("pedidos-aviso")
+                        .test_support()
+                        .into_any_element()
+                });
                 let resumo = self.lista.aguardando();
                 let lista = self.corpo_da_lista(cx);
                 v_flex()
