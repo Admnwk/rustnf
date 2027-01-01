@@ -926,6 +926,9 @@ async fn os_que_nao_existem_mais_perdem_a_vez_e_deixam_de_ser_pedidos() {
     let cursor = sincronizar(&c.ctx(), None).await.unwrap().para_json()["cursor"].clone();
     assert_eq!(cursor["ilegiveis"], serde_json::json!([]));
     assert_eq!(cursor["ilegiveis_sem_volta"].as_array().unwrap().len(), 10);
+    // e a fila continua dizendo que ha' documento que nunca se leu
+    let fila = fila(&c.notas, &c.config, chrono::Utc::now()).unwrap();
+    assert_eq!(fila.ilegiveis, 10);
 }
 
 /// A espera gravada com o relogio adiantado nao prende a busca, e nao se mostra a quem le o cursor.
@@ -946,4 +949,28 @@ fn a_espera_que_a_busca_ignora_nao_sai_no_cursor() {
         let v = super::recebidas::cursor(&c.notas, &c.config).unwrap();
         assert_eq!(v["espera_ate"].is_string(), sai, "{horas} h: {v}");
     }
+}
+
+/// O ilegivel que volta ilegivel, e o que a SEFAZ recusa, perdem a vez: os outros tambem se pedem. Nenhum deles sai da fila.
+#[tokio::test]
+async fn os_que_nao_abrem_de_novo_nao_seguram_os_outros() {
+    let c = base();
+    let notas = notas_de_teste(&c);
+    let ruim = |n| doc_zip_bruto(n, "procNFe_v4.00.xsd", "bm9wZQ==");
+    let ruins: Vec<_> = (1..=11).map(ruim).collect();
+    c.roteiro(vec![(DIST, lote(11, 11, &ruins))]);
+    sincronizar(&c.ctx(), None).await.unwrap();
+    // o primeiro e' recusado, e o resto fica para a proxima vez
+    let recusa = ret_dist("999", "Erro nao catalogado", 11, 11, &[]);
+    c.roteiro(vec![(DIST, envelope(&recusa))]);
+    sincronizar(&c.ctx(), None).await.unwrap();
+    assert_eq!(c.gravador.restantes(), 0);
+    // do 2 em diante: nove voltam ilegiveis, e o 11 abre
+    let mut vez: Vec<_> = (2..=10).map(|n| (DIST, lote(11, 11, &[ruim(n)]))).collect();
+    vez.push((DIST, lote(11, 11, &[doc_completa(11, &notas[1].0)])));
+    c.roteiro(vez);
+    let r = sincronizar(&c.ctx(), None).await.unwrap();
+    assert_eq!((r.relidos, c.gravador.restantes()), (1, 0));
+    let fila = fila(&c.notas, &c.config, chrono::Utc::now()).unwrap();
+    assert_eq!(fila.ilegiveis, 10, "os outros seguem na fila");
 }

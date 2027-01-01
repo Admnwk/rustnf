@@ -6,7 +6,7 @@
 //! (com o motivo), sem resposta (com o que fazer), recusada antes de enviar (expirou, ja decidido...), acima do limite
 //! (com a segunda confirmacao) ou falha. Sem janela.
 
-use rustnf_app::agente::Saida;
+use rustnf_app::agente::{aviso_do_pedido_preso, Saida};
 use rustnf_app::aguardando::Aguardando;
 use rustnf_app::erro::Erro;
 use serde_json::Value;
@@ -60,6 +60,14 @@ pub enum DesfechoDoPedido {
     },
 }
 
+/// O texto com o aviso do pedido que nao fechou na pasta.
+fn com_o_preso(texto: String, preso: Option<&str>) -> String {
+    match preso {
+        Some(p) => format!("{texto} Atenção: {}.", frase(p).trim_end_matches('.')),
+        None => texto,
+    }
+}
+
 impl DesfechoDoPedido {
     /// A cor do aviso.
     #[must_use]
@@ -101,6 +109,7 @@ impl DesfechoDoPedido {
     /// O desfecho de uma confirmacao. `acao` e' o nome da acao do pedido.
     #[must_use]
     pub fn de(acao: &str, r: &Result<(Aguardando, Saida), Erro>) -> Self {
+        let preso = aviso_do_pedido_preso(r);
         match r {
             Ok((_, s)) => match &s.erro {
                 None => Self::feito(acao, &s.corpo),
@@ -113,11 +122,25 @@ impl DesfechoDoPedido {
                         "A ciência foi registrada, mas a nota completa não veio"
                     }
                     .into(),
-                    texto: frase(&e.mensagem()),
+                    texto: com_o_preso(frase(&e.mensagem()), preso.as_deref()),
                 },
-                Some(e) => Self::do_erro(acao, e),
+                Some(e @ Erro::Rede(_)) => Self::do_erro(acao, e, preso.as_deref()),
+                Some(e) => match Self::do_erro(acao, e, None) {
+                    Self::Rejeitado { titulo, texto } => Self::Rejeitado {
+                        titulo,
+                        texto: com_o_preso(texto, preso.as_deref()),
+                    },
+                    Self::NaoEnviado { texto } => Self::NaoEnviado {
+                        texto: com_o_preso(texto, preso.as_deref()),
+                    },
+                    Self::Falhou { texto } => Self::Falhou {
+                        texto: com_o_preso(texto, preso.as_deref()),
+                    },
+                    outro => outro,
+                },
             },
-            Err(e) => Self::do_erro(acao, e),
+            // a mensagem do erro ja' diz do pedido; a falta de resposta tem texto proprio
+            Err(e) => Self::do_erro(acao, e, preso.as_deref()),
         }
     }
 
@@ -160,10 +183,7 @@ impl DesfechoDoPedido {
             Some(a) => format!("{texto} Atenção: {}.", frase(a).trim_end_matches('.')),
             None => texto,
         };
-        let texto = match corpo["pedido_nao_fechado"].as_str() {
-            Some(a) => format!("{texto} Atenção: {}.", frase(a).trim_end_matches('.')),
-            None => texto,
-        };
+        let texto = com_o_preso(texto, corpo["pedido_nao_fechado"].as_str());
         Self::Feito {
             titulo,
             texto,
@@ -173,7 +193,8 @@ impl DesfechoDoPedido {
         }
     }
 
-    fn do_erro(acao: &str, e: &Erro) -> Self {
+    /// `preso`: o pedido nao fechou na pasta, e o texto da falta de resposta nao pode dizer que ele ficou como falhou.
+    fn do_erro(acao: &str, e: &Erro, preso: Option<&str>) -> Self {
         let (do_orgao, pelo_orgao) = Self::orgao(acao);
         match e {
             Erro::Recusa { campo, mensagem } if campo == "limites" => Self::AcimaDoLimite {
@@ -183,14 +204,20 @@ impl DesfechoDoPedido {
                 titulo: format!("Recusado {pelo_orgao}"),
                 texto: frase(mensagem),
             },
-            Erro::Rede(_) => Self::SemResposta {
-                texto: format!(
-                    "Não houve resposta {do_orgao}, e a nota pode ou não ter sido registrada. O pedido ficou como falhou: antes de pedir de novo, confira em Notas e em Consultar se a nota saiu."
-                ),
-            },
-            Erro::Entrada(m) | Erro::Uso(m) | Erro::NaoEncontrada(m) => Self::NaoEnviado {
-                texto: frase(m),
-            },
+            Erro::Rede(_) => {
+                let pedido = preso.map_or_else(
+                    || "O pedido ficou como falhou".to_string(),
+                    |p| frase(p).trim_end_matches('.').to_string(),
+                );
+                Self::SemResposta {
+                    texto: format!(
+                        "Não houve resposta {do_orgao}, e a nota pode ou não ter sido registrada. {pedido}: antes de pedir de novo, confira em Notas e em Consultar se a nota saiu."
+                    ),
+                }
+            }
+            Erro::Entrada(m) | Erro::Uso(m) | Erro::NaoEncontrada(m) => {
+                Self::NaoEnviado { texto: frase(m) }
+            }
             _ => Self::Falhou {
                 texto: frase(&e.mensagem()),
             },
@@ -211,6 +238,36 @@ mod testes {
             "criado_em": "2026-11-30T12:00:00Z", "valido_ate": "2026-12-01T12:00:00Z", "estado": "confirmado"
         }))
         .unwrap()
+    }
+
+    /// A pasta nao gravou nem a falha: a tela diz qual pedido ficou preso, e nao que ele "ficou como falhou".
+    #[test]
+    fn o_pedido_preso_aparece_em_cada_desfecho() {
+        let preso = "o pedido p1 ficou em execucao sem registro da falha (disco cheio)";
+        let corpo = json!({"pedido_nao_fechado": preso});
+        for e in [
+            Erro::Rede("a Sefin nao respondeu".into()),
+            Erro::Recusa {
+                campo: "sefin".into(),
+                mensagem: "E0001 recusada".into(),
+            },
+            Erro::Conflito("ocupada".into()),
+        ] {
+            let s = Saida {
+                corpo: corpo.clone(),
+                erro: Some(e),
+            };
+            let d = DesfechoDoPedido::de("emitir_nfse", &Ok((pedido(), s)));
+            assert!(d.texto().contains("edido p1 ficou"), "{d:?}");
+            assert!(!d.texto().contains("como falhou"), "{d:?}");
+        }
+        let e = Erro::Rede(format!("a Sefin nao respondeu; e {preso}"));
+        let d = DesfechoDoPedido::de("emitir_nfse", &Err(e));
+        assert!(d.texto().contains("O pedido p1 ficou"), "{d:?}");
+        assert!(!d.texto().contains("como falhou"), "{d:?}");
+        // controle: a falha que se gravou
+        let d = DesfechoDoPedido::de("emitir_nfse", &Err(Erro::Rede("caiu".into())));
+        assert!(d.texto().contains("O pedido ficou como falhou"), "{d:?}");
     }
 
     #[test]

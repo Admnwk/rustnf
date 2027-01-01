@@ -7,7 +7,7 @@
 
 use rustnf::nfse::base::so_alnum;
 use rustnf::nfse::eventos::SUBSTITUICAO;
-use rustnf::nfse::leitura::{diferencas_da_dps, ler_evento, Mensagem, Nfse};
+use rustnf::nfse::leitura::{diferencas_da_dps, ler_evento, Nfse};
 use rustnf::nfse::sefin::{Resultado, Status};
 use rustnf::nfse::{id_da_dps, Dps};
 use serde_json::{json, Value};
@@ -694,9 +694,11 @@ pub struct Cancelada {
     /// Cancelamento registrado e pasta de notas em uso: a nota foi marcada como cancelada na pasta? `Some(false)`
     /// quando a nota nao esta na pasta ou a pasta nao pode ser atualizada; `None` nos outros casos.
     pub marcada: Option<bool>,
+    /// A Sefin recusou o pedido e nao respondeu se a nota ja' estava cancelada: a recusa nao diz que a nota vale.
+    pub sem_conferir: bool,
 }
 
-/// O que se diz quando a Sefin recusou o cancelamento e nao respondeu se a nota ja' estava cancelada.
+/// O que se diz em [`Cancelada::sem_conferir`].
 const NAO_CONFERIU_O_CANCELAMENTO: &str =
     "A Sefin nao respondeu se esta nota ja estava cancelada: consulte a nota antes de pedir de novo";
 
@@ -714,7 +716,13 @@ pub async fn cancelar_pedido(
     notas: Option<&Notas>,
 ) -> Result<Value, Erro> {
     let cancelada = cancelar_pedido_completo(emissor, chave, motivo, justificativa, notas).await;
-    emissao::resultado_json(&cancelada.resultado)
+    emissao::resultado_json(&cancelada.resultado).map_err(|e| {
+        if cancelada.sem_conferir {
+            e.com_mais(NAO_CONFERIU_O_CANCELAMENTO)
+        } else {
+            e
+        }
+    })
 }
 
 /// Como [`cancelar_pedido`], devolvendo o resultado do cliente como dado tipado (a rejeicao chega com os codigos e
@@ -736,6 +744,7 @@ pub async fn cancelar_pedido_completo(
     let mut resultado = emissor.cancelar(chave, motivo, justificativa).await;
     // o XML do evento registrado: a prova do cancelamento, guardada ao lado da nota
     let mut evento = resultado.xml_retorno.clone();
+    let mut sem_conferir = false;
     if resultado.status == Status::Rejeitada {
         let ja = emissor.cancelada(chave).await;
         if ja.status == Status::Ok {
@@ -745,18 +754,9 @@ pub async fn cancelar_pedido_completo(
             let recusa = std::mem::take(&mut resultado.erros);
             resultado.alertas.extend(recusa);
             evento = ja.xml_retorno;
-        } else if ja.status != Status::NaoEncontrada {
-            // a Sefin recusa o repetido com um codigo que nao fala em repeticao (E0824, na nota sem tomador): sem a
-            // conferencia, a recusa sozinha diria que a nota vale
-            resultado.erros.push(Mensagem {
-                codigo: String::new(),
-                descricao: NAO_CONFERIU_O_CANCELAMENTO.into(),
-                complemento: String::new(),
-            });
-            resultado.frase = format!(
-                "{}. {NAO_CONFERIU_O_CANCELAMENTO}",
-                resultado.frase.trim_end_matches('.')
-            );
+        } else {
+            // a Sefin recusa o repetido com um codigo que nao fala em repeticao (E0824, na nota sem tomador)
+            sem_conferir = ja.status != Status::NaoEncontrada;
         }
     }
     let marcada = match notas {
@@ -765,7 +765,11 @@ pub async fn cancelar_pedido_completo(
         }
         _ => None,
     };
-    Cancelada { resultado, marcada }
+    Cancelada {
+        resultado,
+        marcada,
+        sem_conferir,
+    }
 }
 
 #[cfg(test)]
@@ -775,7 +779,7 @@ mod testes {
     use std::task::{Context, Poll, Waker};
 
     use async_trait::async_trait;
-    use rustnf::nfse::leitura::ler_nfse;
+    use rustnf::nfse::leitura::{ler_nfse, Mensagem};
 
     use super::*;
     use crate::testes_comuns::PastaTemporaria;
@@ -1979,7 +1983,7 @@ mod testes {
         assert!(c.resultado.recuperada);
         assert!(c.resultado.erros.is_empty());
         assert_eq!(c.resultado.alertas[0].codigo, "E0001");
-        assert_eq!(c.marcada, Some(true));
+        assert_eq!((c.marcada, c.sem_conferir), (Some(true), false));
         assert_eq!(
             notas.listar().unwrap()[0].situacao,
             crate::notas::Situacao::Cancelada
@@ -2013,11 +2017,18 @@ mod testes {
                 Some(&notas),
             ));
             assert_eq!((c.resultado.status, c.marcada), (Status::Rejeitada, None));
-            assert!(c.resultado.frase.contains("consulte a nota"));
-            let ultimo = c.resultado.erros.last().unwrap();
-            assert!(ultimo.descricao.contains("consulte a nota"), "{ultimo:?}");
-            let e = emissao::resultado_json(&c.resultado).unwrap_err();
-            assert_eq!(e.mensagem().matches("consulte a nota").count(), 1, "{e:?}");
+            assert!(c.sem_conferir);
+            assert_eq!(c.resultado.erros.len(), 1, "so' o que a Sefin disse");
+            let e = bloquear(cancelar_pedido(
+                &emissor,
+                &chave,
+                "1",
+                "justificativa de teste",
+                Some(&notas),
+            ))
+            .unwrap_err();
+            assert!(e.mensagem().contains("consulte a nota"), "{e:?}");
+            assert!(e.mensagem().contains("E0001"), "{e:?}");
         }
         // a chave colada com espacos e pontos marca a nota da pasta
         let (_pasta, notas, chave) = pasta_com_a_nota("cancelar-colada");

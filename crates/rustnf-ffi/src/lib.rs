@@ -1104,7 +1104,7 @@ impl Motor {
             return Ok(frase);
         }
         let texto = texto_da_falha(r);
-        if sem_resposta(r) {
+        if sem_resposta(r) || c.sem_conferir {
             return Err(falha(format!("{texto}\n\n{AVISO_CANCELAMENTO}")));
         }
         Err(falha(texto))
@@ -3259,6 +3259,31 @@ mod testes {
             .find(|n| n.chave == chave)
             .map(|n| n.situacao)
             .unwrap_or_default()
+    }
+
+    /// A Sefin recusou e nao respondeu se a nota ja' estava cancelada: o aplicativo manda conferir, em vez de so' mostrar a recusa.
+    #[test]
+    fn a_recusa_do_cancelamento_sem_conferencia_manda_conferir() {
+        for (conferencia, manda) in [(Status::Indisponivel, true), (Status::NaoEncontrada, false)] {
+            let (_p, motor, config) = com_empresa("cancelar-sem-conferir");
+            let gravador = Gravador::novo(&[(Status::Autorizada, 200, "")]).com_eventos(vec![
+                resposta(Status::Rejeitada, ""),
+                resposta(conferencia, ""),
+            ]);
+            let nota = motor.emitir_com(&gravador, &config, &servico()).unwrap();
+            let e = motor
+                .cancelar_com(
+                    &gravador,
+                    &config,
+                    &nota.chave,
+                    "1",
+                    "emitida com valor errado",
+                )
+                .unwrap_err()
+                .to_string();
+            assert!(e.contains("Rejeitada"), "{e}");
+            assert_eq!(e.contains(AVISO_CANCELAMENTO), manda, "{e}");
+        }
     }
 
     #[test]

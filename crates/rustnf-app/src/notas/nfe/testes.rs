@@ -269,6 +269,41 @@ fn a_faixa_de_teste_de_antes_nao_impede_de_guardar_a_de_producao_sem_a_lista() {
     let ler = |nome: &str| std::fs::read_to_string(pasta.join(nome)).unwrap();
     assert_eq!(ler("1-2-3-procInutNFe.xml"), "<ProcInutNFe/>");
     assert_eq!(ler("1-2-3-homologacao-procInutNFe.xml"), antiga);
+    // com outro programa gravando na pasta, nada se toca: nem a faixa, nem a lista
+    let trava = crate::notas::trava::segurar(n.pasta());
+    assert!(n.guardar_inutilizacao(&faixa, "<outra/>").is_err());
+    drop(trava);
+    assert_eq!(ler("1-2-3-procInutNFe.xml"), "<ProcInutNFe/>");
+}
+
+/// So' a numeracao estragou, e a lista esta boa: a faixa que a SEFAZ registrou fica guardada do mesmo jeito.
+#[test]
+fn a_faixa_fica_guardada_com_a_numeracao_estragada() {
+    let (_p, n) = abrir("nfe-inutiliza-estado-estragado");
+    n.guardar_pendente(&registro(1, 1), "<NFe/>").unwrap();
+    std::fs::write(n.pasta().join("estado.json"), "{").unwrap();
+    let indice = std::fs::read(n.pasta().join("indice.json")).unwrap();
+    let faixa = Inutilizacao {
+        id: "ID35261122233300018155001000000002000000003".into(),
+        serie: "1".into(),
+        inicio: 2,
+        fim: 3,
+        ano: "2026".into(),
+        ambiente: "producao".into(),
+        protocolo: "135260000000009".into(),
+        situacao: Situacao::Inutilizada,
+    };
+    assert_eq!(
+        n.guardar_inutilizacao(&faixa, "<ProcInutNFe/>")
+            .unwrap_err(),
+        ErroNotas::Corrompido
+    );
+    let guardada = n.pasta().join("inutilizacao/2026/1-2-3-procInutNFe.xml");
+    assert_eq!(std::fs::read_to_string(guardada).unwrap(), "<ProcInutNFe/>");
+    assert_eq!(
+        std::fs::read(n.pasta().join("indice.json")).unwrap(),
+        indice
+    );
 }
 
 #[test]

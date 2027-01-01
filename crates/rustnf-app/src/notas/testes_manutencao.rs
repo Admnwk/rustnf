@@ -609,3 +609,44 @@ fn com_a_lista_sumida_nao_se_numera_e_o_xml_nao_se_perde() {
         .is_file());
     assert!(!p.caminho().join("indice.json").exists());
 }
+
+/// A pasta de rede que falha bem na hora de procurar quem substituiu a original: ela entra como autorizada, e a nota velha seguinte a
+/// acerta.
+#[test]
+fn a_original_que_entrou_com_a_pasta_falhando_se_acerta_na_seguinte() {
+    let xml = xml_de_nota(44).replace(
+        "</infDPS>",
+        &format!(
+            "<subst><chSubstda>{}</chSubstda></subst></infDPS>",
+            chave(42)
+        ),
+    );
+    let situacao = |notas: &Notas| notas.registro(&chave(42)).unwrap().situacao;
+    let mut enganadas = 0;
+    for n in 1..100 {
+        let p = PastaTemporaria::nova("notas-original-falhando");
+        let notas = Notas::abrir(p.caminho()).unwrap();
+        notas
+            .guardar(&Registro::da_nfse(&ler_nfse(&xml).unwrap()), &xml)
+            .unwrap();
+        let indice = p.caminho().join(INDICE);
+        let texto = std::fs::read_to_string(&indice).unwrap();
+        let mut v: serde_json::Value = serde_json::from_str(&texto).unwrap();
+        v.as_object_mut().unwrap().remove("substituidas").unwrap();
+        std::fs::write(&indice, v.to_string()).unwrap();
+        let original = xml_de_nota(42);
+        let registro = Registro::da_nfse(&ler_nfse(&original).unwrap());
+        falha::ligar(Defeito::Preso, n);
+        let feito = notas.guardar(&registro, &original);
+        if falha::desligar().is_none() {
+            break;
+        }
+        if feito.is_err() {
+            continue;
+        }
+        enganadas += usize::from(situacao(&notas) == Situacao::Autorizada);
+        guardar_nota(&notas, 41);
+        assert_eq!(situacao(&notas), Situacao::Substituida, "falha {n}");
+    }
+    assert!(enganadas > 0, "controle: a falha nao pegou a leitura");
+}

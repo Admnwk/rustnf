@@ -643,9 +643,9 @@ impl NotasNfe {
         let feito =
             self.concluir_na_lista(chave, situacao, nfe_proc, protocolo, cstat, outro_conteudo);
         if let (Err(e), Some(proc)) = (&feito, nfe_proc) {
-            // sem o resumo da nota, nao se sabe se o XML daqui e' o dela (a marca esta na lista): ela volta pendente, e a
-            // retomada pergunta de novo
-            if e.a_lista_nao_abre() && tem_resumo(proc) {
+            // sem o resumo da nota, nao se sabe se o XML daqui e' o dela (a marca esta na lista), e o `nfeProc` da cancelada diz
+            // que ela vale: nos dois casos ela volta pendente, e a retomada pergunta de novo
+            if e.a_lista_nao_abre() && situacao != Situacao::Cancelada && tem_resumo(proc) {
                 self.guardar_sem_a_lista(chave, "procNFe.xml", proc)?;
             }
         }
@@ -988,13 +988,9 @@ impl NotasNfe {
         }
         let ambiente = ambiente_de(&faixa.ambiente);
         let caminho = self.caminho_da_faixa(ano, &serie, faixa.inicio, faixa.fim, ambiente);
-        // a trava tambem le a lista, para separar a numeracao de antes
-        let trava = self.travar();
-        let lido = match &trava {
-            Ok(_) => self.indice(),
-            Err(e) => Err(*e),
-        };
-        let mut indice = match lido {
+        let _trava = super::trava::Trava::obter(&self.pasta)?;
+        // separar a numeracao de antes tambem le a lista
+        let mut indice = match self.separar_a_numeracao().and_then(|()| self.indice()) {
             // a lista sumiu com o pedido no ar: a faixa que a SEFAZ registrou fica guardada, e o `reindexar` a acha
             Err(e) if e.a_lista_nao_abre() => {
                 self.abrir_lugar_para_a_faixa(&caminho, ano, &serie, faixa)?;

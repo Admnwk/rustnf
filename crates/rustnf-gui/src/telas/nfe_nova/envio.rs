@@ -206,8 +206,9 @@ impl NovaNfe {
     ) {
         self.fase = anterior;
         if matches!(self.fase, Fase::Desfecho(_)) {
-            // a venda da tela ja' foi enviada antes, e o rascunho dela e' o que avisa disso: so' ha' um caminho, e a pessoa o confirma
-            self.so_se_faltar = false;
+            // a venda da tela ja' foi enviada antes, e o rascunho dela e' o que avisa disso: so' ha' um caminho, e a pessoa o confirma.
+            // Quem desiste e retoma nao escolheu nada: o outro rascunho fica
+            self.avisada = Some(self.dados.identidade().to_string());
             self.nao_saiu = Some(
                 "A pasta de notas tem o rascunho de outra venda, e emitir em contingência passaria por cima dele. Para emitir assim mesmo, clique de novo. Nada foi enviado."
                     .into(),
@@ -280,6 +281,9 @@ impl NovaNfe {
             },
             _ => None,
         };
+        if acao != Acao::Epec {
+            self.avisada = None;
+        }
         // o rascunho vai ao disco com a identidade da venda e a marca de enviada ANTES do envio: se o programa cair no meio, a
         // janela reaberta avisa, e o novo envio da mesma venda e' recusado nomeando a nota que ja saiu
         let venda = self.dados.identidade().to_string();
@@ -368,7 +372,11 @@ impl NovaNfe {
                 let Ok((versao, gravado, alvo)) = this.update(cx, |this, _| {
                     this.versao += 1;
                     let gravado = Arc::clone(&this.rascunho_gravado);
-                    (this.versao, gravado, this.alvo())
+                    let mut alvo = this.alvo();
+                    if this.avisada.take().is_some_and(|v| v == venda) {
+                        alvo.so_se_faltar = false;
+                    }
+                    (this.versao, gravado, alvo)
                 }) else {
                     // a janela fechou: nada saiu
                     return;

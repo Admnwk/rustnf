@@ -22,10 +22,10 @@
 
 ### Linha de comando, API e agente
 
-* **Pedido confirmado que não fechou.** Se a pasta para de gravar com a nota no ar, a resposta da Sefin ou da SEFAZ aparece junto com o aviso de que o pedido ficou aberto. Antes só o erro da pasta aparecia.
-* **Cancelamento de NFS-e recusado:** se a Sefin não responde se a nota já estava cancelada, a mensagem manda consultar a nota antes de pedir de novo.
+* **Pedido confirmado que não fechou.** Se a pasta para de gravar com a nota no ar, a resposta da Sefin ou da SEFAZ aparece junto com o aviso de que o pedido ficou aberto. Antes só o erro da pasta aparecia. O programa para Windows diz qual pedido ficou aberto.
+* **Cancelamento de NFS-e recusado:** se a Sefin não responde se a nota já estava cancelada, a mensagem manda conferir antes de pedir de novo. Vale também no programa para Windows, que dizia "a nota continua valendo", e no celular.
 * **Chave de idempotência que não grava:** se o pedido criado também não pôde ser retirado, o erro diz qual ficou à espera.
-* **Notas recebidas:** um documento que a SEFAZ não tem mais deixa de ser pedido na terceira resposta e não atrasa os outros (`ilegiveis_sem_volta` no cursor). A espera gravada com o relógio do computador adiantado não aparece mais no cursor.
+* **Notas recebidas:** o documento que chegou e não abriu não atrasa mais os outros, e o que a SEFAZ não tem mais deixa de ser pedido na terceira resposta (`ilegiveis_sem_volta` no cursor). A espera gravada com o relógio do computador adiantado não aparece mais no cursor.
 * **Lista das faixas inutilizadas:** `depois_de` é recusado com a explicação. Para a página seguinte, use `pular`.
 
 ## 0.66.0 - 2027-01-01

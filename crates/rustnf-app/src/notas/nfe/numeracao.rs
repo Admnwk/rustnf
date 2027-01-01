@@ -227,11 +227,17 @@ impl NotasNfe {
     /// mudanca no indice: a separacao olha o indice, e olhar depois de uma nota nova mudaria a conta.
     pub(super) fn travar(&self) -> Result<Trava, ErroNotas> {
         let trava = Trava::obter(&self.pasta)?;
+        self.separar_a_numeracao()?;
+        Ok(trava)
+    }
+
+    /// Separa por ambiente o `estado.json` de uma versao que os juntava. So' com a trava na mao.
+    pub(super) fn separar_a_numeracao(&self) -> Result<(), ErroNotas> {
         let estado = self.estado_gravado()?;
         if estado.junto() {
             self.gravar_estado(estado.separado(&self.indice()?))?;
         }
-        Ok(trava)
+        Ok(())
     }
 
     /// Quem esta com o numero da serie no ambiente, se alguem esta.

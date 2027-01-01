@@ -1107,3 +1107,38 @@ fn a_contingencia_nao_passa_por_cima_da_outra_venda_sem_avisar(cx: &mut TestAppC
     });
     assert_eq!(c.transporte.chamadas_de(EVT), 1);
 }
+
+/// Avisada de que a contingencia passaria por cima do outro rascunho, a pessoa desiste e retoma: a nota sai autorizada, e o rascunho da
+/// outra venda continua na pasta.
+#[gpui_kit::test]
+fn desistir_da_contingencia_e_retomar_deixa_o_outro_rascunho(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::SemResposta, Some(false));
+    ate_o_conferir_com_produto_do_cadastro(cx, &c);
+    clicar(cx, &c, "nfe-enviar");
+    let d = esperar_o_desfecho(cx, &c);
+    assert!(matches!(d, DesfechoNfeEmissao::SemResposta { .. }), "{d:?}");
+    let dela = outra_venda_na_pasta(cx, &c);
+    digitar(
+        cx,
+        &c,
+        "nfe-motivo-da-contingencia",
+        "SEFAZ da UF fora do ar desde as nove horas",
+    );
+    clicar(cx, &c, "nfe-epec-no-lugar");
+    let tela = c.nova.clone();
+    esperar_ate(cx, "o aviso", move |cx| {
+        cx.update(|cx| tela.read(cx).nao_saiu.is_some())
+    });
+    // a retomada so' consulta a nota depois de 1 segundo na pasta (o minimo da biblioteca)
+    std::thread::sleep(Duration::from_millis(1300));
+    clicar(cx, &c, "nfe-retomar");
+    let tela = c.nova.clone();
+    esperar_ate(cx, "a nota autorizada pela retomada", move |cx| {
+        cx.update(|cx| {
+            matches!(&tela.read(cx).fase, Fase::Desfecho(d)
+                if matches!(**d, DesfechoNfeEmissao::Autorizada { .. }))
+        })
+    });
+    cx.run_until_parked();
+    assert_eq!(c.servicos.ler_rascunho_nfe(&c.config), Some(dela));
+}

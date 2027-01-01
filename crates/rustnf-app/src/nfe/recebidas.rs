@@ -458,7 +458,10 @@ async fn reler_ilegiveis<T: Transporte>(
             continue;
         }
         if !matches!(r.desfecho, DesfechoDfe::Localizado) {
-            // espera ou falha: o resto fica para a proxima vez
+            // espera ou falha: o resto fica para a proxima vez. O recusado nao segura a fila
+            if matches!(r.desfecho, DesfechoDfe::Rejeitada { .. }) {
+                pasta.anotar_sem_abrir(&texto)?;
+            }
             break;
         }
         let abertos: Vec<Doc> = r
@@ -466,6 +469,10 @@ async fn reler_ilegiveis<T: Transporte>(
             .into_iter()
             .filter(|d| !d.e_ilegivel())
             .collect();
+        if abertos.is_empty() {
+            pasta.anotar_sem_abrir(&texto)?;
+            continue;
+        }
         pasta.gravar_documentos(ambiente, &abertos)?;
         let c = Contagem::de(&abertos);
         lidos.resumos += c.resumos;
@@ -919,7 +926,7 @@ pub struct Fila {
     pub ultima_busca: Option<DateTime<Utc>>,
     /// A espera em vigor (so' se ainda nao passou).
     pub espera: Option<Espera>,
-    /// Quantos documentos nao abriram e serao relidos.
+    /// Quantos documentos nao abriram, com os que o Ambiente Nacional nao tem mais.
     pub ilegiveis: usize,
 }
 
@@ -937,13 +944,14 @@ pub fn fila(
     let (ambiente, _) = ambiente_do(config);
     let pasta = notas.recebidas()?;
     let cursor = pasta.cursor(ambiente, &documento)?;
+    let ruins = pasta.para_reler()?;
     Ok(Fila {
         ultima_busca: pasta.cursor_gravado_em(ambiente, &documento)?,
         // a que passa de duas horas foi gravada com o relogio adiantado (a busca tambem a ignora)
         espera: cursor
             .espera
             .filter(|e| e.ate > agora && e.ate <= agora + chrono::Duration::hours(2)),
-        ilegiveis: pasta.para_reler()?.a_reler.len(),
+        ilegiveis: ruins.a_reler.len() + ruins.sem_volta.len(),
     })
 }
 

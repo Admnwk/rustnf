@@ -53,6 +53,9 @@ struct Indice {
     /// Quantas vezes o Ambiente Nacional respondeu que nao tem mais o NSU ilegivel.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     nao_localizados: BTreeMap<String, u32>,
+    /// Quantas vezes o NSU ilegivel se pediu de novo sem que o documento abrisse: ele perde a vez, e segue na fila.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    sem_abrir: BTreeMap<String, u32>,
 }
 
 /// Depois de quantas respostas "nao localizado" o NSU ilegivel deixa de ser pedido: cada pedido conta no limite de consultas
@@ -62,7 +65,7 @@ const DESISTE_DEPOIS_DE: u32 = 3;
 /// Os NSU cujo documento chegou e nao abriu.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ParaReler {
-    /// Os que se pedem de novo, na ordem da vez: os que o Ambiente Nacional ja disse nao ter vao para o fim.
+    /// Os que se pedem de novo, na ordem da vez: os ja pedidos sem proveito vao para o fim.
     pub a_reler: Vec<String>,
     /// Os que ele nao tem mais e nao se pedem: o que chegou deles esta em `outros/`.
     pub sem_volta: Vec<String>,
@@ -199,12 +202,15 @@ impl NotasRecebidas {
     /// [`ErroNotas::Corrompido`] ou [`ErroNotas::Leitura`].
     pub fn para_reler(&self) -> Result<ParaReler, ErroNotas> {
         let indice = self.indice()?;
-        // CALADO-OK: sem conta anotada, o Ambiente Nacional nunca disse que nao o tem, e ele se pede de novo
-        let vezes = |n: &String| indice.nao_localizados.get(n).copied().unwrap_or(0);
+        // CALADO-OK: sem conta anotada, o NSU ainda nao foi pedido de novo
+        let em = |conta: &BTreeMap<String, u32>, n: &String| conta.get(n).copied().unwrap_or(0);
         let (sem_volta, mut a_reler): (Vec<String>, Vec<String>) = (indice.ilegiveis.iter())
             .cloned()
-            .partition(|n| vezes(n) >= DESISTE_DEPOIS_DE);
-        a_reler.sort_by(|a, b| (vezes(a), a).cmp(&(vezes(b), b)));
+            .partition(|n| em(&indice.nao_localizados, n) >= DESISTE_DEPOIS_DE);
+        a_reler.sort_by_cached_key(|n| {
+            let vezes = em(&indice.nao_localizados, n).saturating_add(em(&indice.sem_abrir, n));
+            (vezes, n.clone())
+        });
         Ok(ParaReler { a_reler, sem_volta })
     }
 
@@ -214,9 +220,26 @@ impl NotasRecebidas {
     ///
     /// Os de leitura e gravacao do indice.
     pub(crate) fn anotar_nao_localizado(&self, nsu: &str) -> Result<(), ErroNotas> {
+        self.mais_uma_vez(nsu, |i| &mut i.nao_localizados)
+    }
+
+    /// O NSU ilegivel foi pedido de novo e o documento nao abriu (ou o pedido foi recusado): ele perde a vez para os outros.
+    ///
+    /// # Errors
+    ///
+    /// Os de leitura e gravacao do indice.
+    pub(crate) fn anotar_sem_abrir(&self, nsu: &str) -> Result<(), ErroNotas> {
+        self.mais_uma_vez(nsu, |i| &mut i.sem_abrir)
+    }
+
+    fn mais_uma_vez(
+        &self,
+        nsu: &str,
+        conta: fn(&mut Indice) -> &mut BTreeMap<String, u32>,
+    ) -> Result<(), ErroNotas> {
         let _trava = Trava::obter(&self.pasta)?;
         let mut indice = self.indice()?;
-        let vezes = indice.nao_localizados.entry(nsu.to_string()).or_insert(0);
+        let vezes = conta(&mut indice).entry(nsu.to_string()).or_insert(0);
         *vezes = vezes.saturating_add(1);
         self.gravar_indice(indice)
     }
@@ -361,6 +384,7 @@ impl NotasRecebidas {
         if !d.e_ilegivel() {
             indice.ilegiveis.retain(|n| *n != nsu);
             indice.nao_localizados.remove(&nsu);
+            indice.sem_abrir.remove(&nsu);
         }
         // sem chave de NF-e valida (outro esquema, ilegivel, chave torta): vai para `outros/`, nunca se perde
         let chave = d.chave();

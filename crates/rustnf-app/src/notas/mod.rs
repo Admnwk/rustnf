@@ -477,7 +477,7 @@ impl Notas {
             indice.notas.remove(i);
         }
         atomico::gravar(&caminho, xml.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
-        self.anotar_as_substituidas(&mut indice, &novo.emissao);
+        let lidas_agora = self.anotar_as_substituidas(&mut indice, &novo.emissao);
         let substituida = chave_substituida(xml);
         if let Some(anotadas) = &mut indice.substituidas {
             anotadas.extend(substituida.clone());
@@ -487,6 +487,7 @@ impl Notas {
         let perdem: BTreeSet<String> = substituida
             .into_iter()
             .chain(ja_substituida.cloned())
+            .chain(lidas_agora)
             .collect();
         indice.versao = 1;
         indice.notas.push(novo);
@@ -498,17 +499,18 @@ impl Notas {
     }
 
     /// Poe na lista que nao as tem (a de uma versao anterior) as chaves que as notas da pasta substituiram, lidas dos XML. So' quando
-    /// entra uma nota mais velha que outra da lista: a emitida agora ninguem substituiu ainda, e nao espera por isso.
-    fn anotar_as_substituidas(&self, indice: &mut Indice, emissao: &str) {
+    /// entra uma nota mais velha que outra da lista: a emitida agora ninguem substituiu ainda, e nao espera por isso. Devolve as que
+    /// acabou de ler: uma delas pode ter entrado na lista, como valida, quando a leitura falhou.
+    fn anotar_as_substituidas(&self, indice: &mut Indice, emissao: &str) -> BTreeSet<String> {
         if indice.substituidas.is_some() {
-            return;
+            return BTreeSet::new();
         }
         if indice.notas.is_empty() {
             indice.substituidas = Some(BTreeSet::new());
-            return;
+            return BTreeSet::new();
         }
         if indice.notas.iter().all(|r| r.emissao.as_str() < emissao) {
-            return;
+            return BTreeSet::new();
         }
         let lidas: Result<Vec<Option<String>>, ErroNotas> = (indice.notas.iter())
             .map(|r| {
@@ -517,9 +519,16 @@ impl Notas {
                 Ok(xml.and_then(|xml| chave_substituida(&xml)))
             })
             .collect();
-        // CALADO-OK: o XML que nao se leu agora nao impede de guardar a nota que a Sefin autorizou; a lista segue sem a anotacao, e a
-        // proxima nota velha a procura de novo
-        indice.substituidas = lidas.ok().map(|l| l.into_iter().flatten().collect());
+        match lidas {
+            Ok(l) => {
+                let todas: BTreeSet<String> = l.into_iter().flatten().collect();
+                indice.substituidas = Some(todas.clone());
+                todas
+            }
+            // CALADO-OK: o XML que nao se leu agora nao impede de guardar a nota que a Sefin autorizou; a lista segue sem a
+            // anotacao, e a proxima nota velha a procura de novo e acerta a que entrou sem ela
+            Err(_) => BTreeSet::new(),
+        }
     }
 
     /// As notas do indice, da mais recente para a mais antiga.

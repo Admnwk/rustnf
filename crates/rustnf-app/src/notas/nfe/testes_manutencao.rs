@@ -338,3 +338,33 @@ async fn a_autorizada_com_a_lista_sumida_volta_na_lista_refeita() {
         assert_eq!(c.notas.registro(&feito.chave).unwrap().situacao, esperado);
     }
 }
+
+/// A consulta diz que a nota esta cancelada, e a lista some: o `nfeProc` dela traz o protocolo da autorizacao, e sozinho na pasta faria
+/// a lista refeita dizer que ela vale. Ela volta pendente, e a retomada pergunta de novo.
+#[tokio::test]
+async fn a_cancelada_com_a_lista_sumida_nao_volta_valendo() {
+    let c = pasta_cheia("nfe-man-cancelada-sem-lista").await;
+    let lista = c.notas.listar().unwrap();
+    let de = |n: &str| lista.iter().find(|r| r.numero == n).unwrap().chave.clone();
+    let (autorizada, pendente) = (de("1"), de("2"));
+    let proc = c.notas.ler_proc(&autorizada).unwrap();
+    let prot = proc[proc.find("<protNFe").unwrap()..]
+        .replace(&autorizada, &pendente)
+        .replace("<cStat>", "<digVal>cmVzdW1v</digVal><cStat>");
+    let nota = c.notas.ler_xml(&pendente).unwrap();
+    let nota = &nota[nota.find("<NFe").unwrap()..];
+    let proc = format!("<nfeProc versao=\"4.00\" xmlns=\"{NS}\">{nota}{prot}");
+    for (situacao, esperado) in [
+        (Situacao::Cancelada, Situacao::Pendente),
+        // controle: o mesmo arquivo, quando a resposta e' a autorizacao
+        (Situacao::Autorizada, Situacao::Autorizada),
+    ] {
+        std::fs::remove_file(c.notas.pasta().join("indice.json")).unwrap();
+        let feito = c
+            .notas
+            .concluir(&pendente, situacao, Some(&proc), "135260000000077", "101");
+        assert_eq!(feito.unwrap_err(), ErroNotas::IndiceSumiu);
+        c.notas.reindexar().unwrap();
+        assert_eq!(c.notas.registro(&pendente).unwrap().situacao, esperado);
+    }
+}
