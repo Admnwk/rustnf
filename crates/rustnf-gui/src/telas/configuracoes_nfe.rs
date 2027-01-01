@@ -190,13 +190,18 @@ impl Raiz {
                             "nfe-regular-desde",
                         ))
                     })
-                    .when(crt == 3, |f| {
+                    // no CRT 2 os dois vao no DAS, mas o produto com o CST 01 ou 02 so' sai no cupom com o regime escolhido aqui
+                    .when(matches!(crt, 2 | 3), |f| {
                         f.child(
                             campo(
                                 "PIS e COFINS",
                                 false,
-                                Some("No regime normal. \"Não informar\" desliga só o aviso de CST que não combina."
-                                    .into()),
+                                Some(if crt == 2 {
+                                    "No Simples os dois vão no DAS. Escolha só se algum produto do cadastro tem o CST 01 ou 02 do PIS e da COFINS; o contador sabe."
+                                } else {
+                                    "No regime normal. \"Não informar\" desliga só o aviso de CST que não combina."
+                                }
+                                .into()),
                                 None,
                                 pis_cofins,
                             )

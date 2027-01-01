@@ -6,6 +6,7 @@
 
 * **O ponto nos valores.** "12.50" virava R$ 1.250,00 em vários campos, e a quantidade "1.500" virava 1,5. Agora vale o que está escrito, e a quantidade que pode ser lida de dois
   jeitos pede para escrever de outro.
+* **Celular:** "1,000" era lido como 1,00. Agora o aplicativo pede para corrigir.
 * Corrigir um dígito no meio de um campo com máscara não manda mais o cursor para o fim.
 
 ### Nota repetida, perdida ou da empresa errada
@@ -19,6 +20,7 @@
   sozinho.
 * **Troca de empresa com algo aberto.** Cupom, rascunho e tentativa sem resposta ficam na empresa em que nasceram, e o cadastro que estava aberto
   fecha com aviso. No celular, cada CNPJ tem a sua pasta de notas; as empresas que já dividiam a mesma continuam nela, e corrigir um CNPJ sem nota emitida mantém a numeração.
+* **Senha do certificado aberta na troca de empresa** (NFS-e, NF-e e Caixa): a nota sai pela empresa que você conferiu.
 * **Refazer a lista** não esquece mais as notas em contingência que foram substituídas.
 * **Pedidos à espera de confirmação:** a senha confirma o pedido que você abriu, mesmo que a lista ande.
 * **Clique duplo** em tirar ou incluir produto vale por um.
@@ -42,6 +44,7 @@
 
 * **PIS e COFINS na NF-e e no cupom do regime normal, feitos na janela,** deixam de ser destacados quando começa a cobrança da CBS (hoje, 01/03/2027).
 * **Simples acima do sublimite (CRT 2):** o PIS e a COFINS seguem no DAS (CST 49). A tela os destacava como no regime normal.
+  Se um produto do cadastro tem o CST 01 ou 02, escolha o regime em Configurações, seção NF-e: o campo não aparecia nesse caso, e o Caixa não deixava vender.
 * **CNPJ com letras** busca, baixa e manifesta as NF-e recebidas.
 * **MEI aberto neste ano (celular):** diga o mês, e o limite mostrado é o proporcional.
 
