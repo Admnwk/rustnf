@@ -11,6 +11,7 @@ use std::sync::Arc;
 use gpui_kit::{AppContext as _, Context, PathPromptOptions, Window};
 
 use super::TelaNotas;
+use crate::modelo::ambiente::Ambiente;
 use crate::modelo::certificado::Gravidade;
 use rustnf_app::notas::plural;
 
@@ -62,6 +63,7 @@ impl TelaNotas {
         let pasta = destino.clone();
         cx.spawn(async move |this, cx| {
             let quantas = registros.len();
+            let em_producao = Ambiente::de_config(&config.sefin.ambiente) == Ambiente::Producao;
             let r = cx
                 .background_spawn(async move { servicos.exportar_notas(&config, &registros, &pasta) })
                 .await;
@@ -71,27 +73,29 @@ impl TelaNotas {
                     .file_name()
                     .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
                 this.exportacao = Some(match r {
-                    Ok(feito) if feito.sem_xml.is_empty() => {
+                    Ok((feito, teste, lista)) if feito.sem_xml.is_empty() => {
                         if this.servicos.abridor().pedir(Destino::Abrir, &destino) {
                             cx.open_with_system(&destino);
                         }
                         (
                             Gravidade::Ok,
                             format!(
-                                "{} para a pasta {nome}: os XML e a lista notas.csv.",
-                                exportadas(quantas)
+                                "{} para a pasta {nome}: os XML e a lista {lista}.{}",
+                                exportadas(quantas - if em_producao { teste } else { 0 }),
+                                as_de_teste(teste, em_producao)
                             ),
                         )
                     }
-                    Ok(feito) => {
+                    Ok((feito, teste, lista)) => {
                         let sem = feito.sem_xml.len();
                         (
                             Gravidade::Aviso,
                             format!(
-                                "{} para a pasta {nome}, mas {} sem o XML na pasta de notas: {} na lista notas.csv, sem o arquivo.",
-                                exportadas(quantas),
+                                "{} para a pasta {nome}, mas {} sem o XML na pasta de notas: {} na lista {lista}, sem o arquivo.{}",
+                                exportadas(quantas - if em_producao { teste } else { 0 }),
                                 contagem_de_notas(sem, sem),
                                 plural(sem, "ela está", "elas estão"),
+                                as_de_teste(teste, em_producao),
                             ),
                         )
                     }
@@ -113,6 +117,22 @@ impl TelaNotas {
         if self.servicos.abridor().pedir(Destino::Abrir, &pasta) {
             cx.open_with_system(&pasta);
         }
+    }
+}
+
+/// O que dizer das notas de teste da lista: fora da exportacao em producao; em teste, o aviso de que elas nao valem.
+fn as_de_teste(n: usize, em_producao: bool) -> String {
+    match (n, em_producao) {
+        (0, _) => String::new(),
+        (n, true) => format!(
+            " {} de teste, sem valor fiscal, {} de fora.",
+            contagem_de_notas(n, n),
+            plural(n, "ficou", "ficaram")
+        ),
+        (n, false) => format!(
+            " Atenção: {} de teste, sem valor fiscal.",
+            contagem_de_notas(n, n)
+        ),
     }
 }
 

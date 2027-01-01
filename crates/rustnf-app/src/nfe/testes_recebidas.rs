@@ -253,6 +253,29 @@ async fn documento_que_nao_abre_e_guardado_e_relido_na_vez_seguinte() {
     );
 }
 
+/// O documento que o Ambiente Nacional nao tem mais nao para a releitura dos outros, e continua dito: ninguem o leu.
+#[tokio::test]
+async fn o_ilegivel_que_nao_se_acha_mais_nao_para_os_outros_nem_some() {
+    let c = base();
+    let notas = notas_de_teste(&c);
+    let ruim = |n| doc_zip_bruto(n, "procNFe_v4.00.xsd", "bm9wZQ==");
+    c.roteiro(vec![(DIST, lote(2, 2, &[ruim(1), ruim(2)]))]);
+    sincronizar(&c.ctx(), None).await.unwrap();
+    c.roteiro(vec![
+        (
+            DIST,
+            envelope(&ret_dist("137", "Nenhum documento localizado", 2, 2, &[])),
+        ),
+        (DIST, lote(2, 2, &[doc_completa(2, &notas[1].0)])),
+    ]);
+    let r = sincronizar(&c.ctx(), None).await.unwrap();
+    assert_eq!(r.relidos, 1);
+    assert_eq!(
+        r.para_json()["cursor"]["ilegiveis"],
+        serde_json::json!(["000000000000001"])
+    );
+}
+
 /// O cursor ja passou pela faixa que o Ambiente Nacional nao guarda mais: a falha de depois ainda a diz.
 #[tokio::test]
 async fn a_faixa_perdida_se_diz_mesmo_que_a_releitura_falhe() {
@@ -751,6 +774,9 @@ async fn listar_filtra_por_situacao_e_busca_sem_usar_a_rede() {
         "o nome casa sem acento nem caixa"
     );
     assert_eq!(so(None, &notas[0].1).len(), 1);
+    // o `Id` copiado do XML
+    assert_eq!(so(None, &format!("NFe{}", notas[0].1)).len(), 1);
+    assert_eq!(so(None, &format!("chave {}", notas[0].1)).len(), 1);
     assert_eq!(so(None, "nao existe").len(), 0);
     assert_eq!(c.gravador.servicos().len(), 1);
 }

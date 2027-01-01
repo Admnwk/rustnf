@@ -159,10 +159,24 @@ async fn emitir<T: Transporte>(ctx: &Contexto<'_, T>, a: &ArgEmitirNfce) -> Resu
             g.motivo, g.prazo
         );
     }
-    if a.danfce {
-        gravar_cupom(ctx, &e)?;
-    }
+    // a nota ja' saiu: o cupom que nao se grava e' aviso, nunca o resultado (com so' o erro na tela a pessoa repetia o comando, e
+    // saia a segunda nota)
+    let cupom = if a.danfce {
+        gravar_cupom(ctx, &e).err()
+    } else {
+        None
+    };
     let mut v = e.para_json();
+    if let Some(erro) = cupom {
+        let aviso = format!(
+            "o cupom nao foi gravado ({}). NAO emita de novo: a nota e' a da chave {}, e o cupom sai com `rustnf nfce danfce {}`",
+            erro.mensagem(),
+            e.chave(),
+            e.chave()
+        );
+        eprintln!("aviso: {aviso}");
+        v["danfce_nao_gravado"] = Value::String(aviso);
+    }
     usados.acrescentar_a(&mut v);
     super::nfe::avisar_cliente(&usados);
     concluir(&v, a.json, e.erro())

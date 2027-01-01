@@ -1,0 +1,335 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! O que uma pessoa apressada faz de verdade: troca a empresa com a tela aberta, clica em outra coisa no meio, corrige o
+//! documento. Cada teste afirma o certo, e falhava antes do conserto.
+
+use super::*;
+
+#[gpui_kit::test]
+fn trocar_de_empresa_nao_leva_o_cupom_aberto(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    digitar(cx, &c, "caixa-busca", "C1");
+    tecla(cx, &c, "enter");
+    assert_eq!(cx.update(|cx| c.caixa.read(cx).cupom.itens.len()), 1);
+    let mut b = c.config.clone();
+    b.emitente.cnpj = "11222333000262".into();
+    b.notas.pasta = c
+        ._pasta
+        .caminho()
+        .join("notas-da-empresa-B")
+        .to_string_lossy()
+        .into_owned();
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.caixa
+            .update(cx, |k, cx| k.definir_config(b, true, window, cx))
+    })
+    .unwrap();
+    std::thread::sleep(Duration::from_millis(400));
+    cx.run_until_parked();
+    assert_eq!(
+        cx.update(|cx| c.caixa.read(cx).cupom.itens.len()),
+        0,
+        "o cupom da empresa A esta' aberto no caixa da B"
+    );
+}
+
+#[gpui_kit::test]
+fn ctrl_enter_em_fechar_o_caixa_nao_emite(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    vender_dois_cafes_com_cinquenta(cx, &c);
+    clicar(cx, &c, "caixa-fechar");
+    assert_eq!(cx.update(|cx| c.caixa.read(cx).vista), Vista::Fechamento);
+    tecla(cx, &c, "ctrl-enter");
+    for _ in 0..100 {
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(
+        c.transporte.chamadas_de(AUT),
+        0,
+        "emitiu o cupom que nao estava na tela"
+    );
+}
+
+/// A pasta ocupada recusa o produto novo, e o formulario fica com o que foi digitado.
+#[gpui_kit::test]
+fn o_produto_novo_que_nao_grava_fica_no_formulario(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    cx.update(|cx| {
+        c.caixa.update(cx, |k, cx| {
+            k.novo_aberto = true;
+            cx.notify();
+        })
+    });
+    digitar(cx, &c, "caixa-novo-nome", "Pao de queijo");
+    digitar(cx, &c, "caixa-novo-valor", "7,50");
+    digitar(cx, &c, "caixa-novo-ncm", "19059090");
+    let trava = std::fs::File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(c.notas.join(".trava"))
+        .unwrap();
+    trava.lock().unwrap();
+    clicar(cx, &c, "caixa-novo-guardar");
+    let caixa = c.caixa.clone();
+    esperar_ate(cx, "a recusa do produto novo", move |cx| {
+        cx.update(|cx| caixa.read(cx).erro_do_novo.is_some())
+    });
+    cx.update(|cx| {
+        let k = c.caixa.read(cx);
+        assert!(k.novo_aberto && k.cupom.itens.is_empty());
+        assert_eq!(k.e.np_descricao.read(cx).value(), "Pao de queijo");
+        assert_eq!(k.e.np_ncm.read(cx).value(), "19059090");
+    });
+    drop(trava);
+    clicar(cx, &c, "caixa-novo-guardar");
+    let caixa = c.caixa.clone();
+    esperar_ate(cx, "o produto novo no cupom", move |cx| {
+        cx.update(|cx| caixa.read(cx).cupom.itens.len() == 1)
+    });
+    assert!(!cx.update(|cx| c.caixa.read(cx).novo_aberto));
+}
+
+/// Fechar a janela com a venda a caminho da SEFAZ pergunta antes; com a resposta, fecha.
+#[gpui_kit::test]
+fn fechar_a_janela_com_a_venda_no_ar_pergunta_antes(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    vender_dois_cafes_com_cinquenta(cx, &c);
+    let pode = |cx: &mut TestAppContext| {
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.raiz.update(cx, |r, cx| r.pode_fechar(window, cx))
+        })
+        .unwrap()
+    };
+    tecla(cx, &c, "ctrl-enter");
+    assert!(
+        cx.update(|cx| !c.caixa.read(cx).vendendo()),
+        "o envio comecou"
+    );
+    assert!(!pode(cx));
+    assert!(existe(cx, &c, "dialog"));
+    clicar(cx, &c, "cancel");
+    // CALADO-OK: teste: espera o desfecho, seja qual for
+    let _ = esperar_o_desfecho(cx, &c);
+    assert!(pode(cx));
+}
+
+/// Com o produto novo ainda gravando, a venda nao sai sem ele.
+#[gpui_kit::test]
+fn emitir_espera_o_produto_novo_terminar_de_gravar(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    vender_dois_cafes_com_cinquenta(cx, &c);
+    assert!(cx.update(|cx| c.caixa.read(cx).pode_emitir()));
+    cx.update(|cx| c.caixa.update(cx, |k, _| k.gravando_o_novo = true));
+    tecla(cx, &c, "ctrl-enter");
+    cx.update(|cx| {
+        let k = c.caixa.read(cx);
+        assert!(k.vendendo(), "o envio saiu sem o produto novo");
+        assert!(k.por_que_nao_emite().unwrap().contains("produto novo"));
+    });
+    assert_eq!(c.transporte.chamadas_de(AUT), 0);
+}
+
+/// O Cancelar durante a gravacao: o fim dela fechava o formulario aberto depois, com o outro produto digitado.
+#[gpui_kit::test]
+fn cancelar_o_produto_novo_espera_a_gravacao_terminar(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    let gravando = |sim: bool, cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            c.caixa.update(cx, |k, cx| {
+                k.novo_aberto = true;
+                k.gravando_o_novo = sim;
+                cx.notify();
+            })
+        });
+    };
+    let aberto = |cx: &mut TestAppContext| cx.update(|cx| c.caixa.read(cx).novo_aberto);
+    gravando(true, cx);
+    clicar(cx, &c, "caixa-novo-cancelar");
+    assert!(aberto(cx));
+    gravando(false, cx);
+    clicar(cx, &c, "caixa-novo-cancelar");
+    assert!(!aberto(cx));
+}
+
+/// Parte no cartao e o resto em dinheiro: Enter no campo vazio lanca o que falta, como sempre fez.
+#[gpui_kit::test]
+fn depois_do_cartao_o_enter_vazio_lanca_o_resto_em_dinheiro(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    digitar(cx, &c, "caixa-busca", "C1");
+    tecla(cx, &c, "enter");
+    digitar(cx, &c, "caixa-recebido", "1,00");
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.caixa.update(cx, |k, cx| {
+            k.pagar(
+                crate::modelo::nfe_fiscal::Pagamento::CartaoDebito,
+                window,
+                cx,
+            );
+        });
+    })
+    .unwrap();
+    cx.run_until_parked();
+    let quantos = |cx: &mut TestAppContext| cx.update(|cx| c.caixa.read(cx).cupom.pagamentos.len());
+    assert_eq!(quantos(cx), 1);
+    digitar(cx, &c, "caixa-recebido", "");
+    tecla(cx, &c, "enter");
+    assert_eq!(quantos(cx), 2);
+    // e o Enter a mais, depois do dinheiro, nao lanca nada
+    tecla(cx, &c, "enter");
+    assert_eq!(quantos(cx), 2);
+}
+
+/// O cupom da outra empresa, lido da pasta dela na troca, nao conta como digitado: fechar a janela nao o grava de novo.
+#[gpui_kit::test]
+fn o_cupom_lido_na_troca_de_empresa_nao_se_grava_ao_fechar(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    digitar(cx, &c, "caixa-busca", "C1");
+    tecla(cx, &c, "enter");
+    let mut da_b = cx.update(|cx| c.caixa.read(cx).cupom.clone());
+    let item = da_b.itens[0].clone();
+    da_b.itens.push(item);
+    let mut b = c.config.clone();
+    b.emitente.cnpj = "11222333000262".into();
+    b.notas.pasta = (c._pasta.caminho().join("notas-da-empresa-B"))
+        .to_string_lossy()
+        .into_owned();
+    std::fs::create_dir_all(&b.notas.pasta).unwrap();
+    c.servicos.gravar_rascunho_caixa(&b, &da_b).unwrap();
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.caixa
+            .update(cx, |k, cx| k.definir_config(b, true, window, cx))
+    })
+    .unwrap();
+    let caixa = c.caixa.clone();
+    esperar_ate(cx, "o cupom da empresa B", move |cx| {
+        cx.update(|cx| caixa.read(cx).cupom.itens.len() == 2)
+    });
+    assert!(!cx.update(|cx| c.caixa.read(cx).rascunho_por_gravar()));
+}
+
+/// O cupom que ja' foi gravado nao se grava de novo ao fechar: outra janela pode ter posto o dela na mesma pasta. O produto
+/// lancado no ultimo instante, sim.
+#[gpui_kit::test]
+fn fechar_a_janela_so_grava_o_cupom_que_falta(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    let na_pasta = || {
+        c.servicos
+            .ler_rascunho_caixa(&c.config)
+            .unwrap()
+            .itens
+            .len()
+    };
+    let fechar = |cx: &mut TestAppContext| {
+        let pode = cx
+            .update_window(c.janela.into(), |_, window, cx| {
+                c.raiz.update(cx, |r, cx| r.pode_fechar(window, cx))
+            })
+            .unwrap();
+        assert!(pode);
+    };
+    digitar(cx, &c, "caixa-busca", "F103");
+    tecla(cx, &c, "enter");
+    cx.executor().advance_clock(Duration::from_millis(900));
+    let caixa = c.caixa.clone();
+    esperar_ate(cx, "o cupom gravado", move |cx| {
+        cx.update(|cx| {
+            let k = caixa.read(cx);
+            !k.cupom.itens.is_empty() && !k.rascunho_por_gravar()
+        })
+    });
+    assert_eq!(na_pasta(), 1);
+    let mut da_outra = c.servicos.ler_rascunho_caixa(&c.config).unwrap();
+    let item = da_outra.itens[0].clone();
+    da_outra.itens.extend([item.clone(), item]);
+    c.servicos
+        .gravar_rascunho_caixa(&c.config, &da_outra)
+        .unwrap();
+    fechar(cx);
+    assert_eq!(na_pasta(), 3, "o cupom da outra janela continua na pasta");
+    digitar(cx, &c, "caixa-busca", "C1");
+    tecla(cx, &c, "enter");
+    assert!(cx.update(|cx| c.caixa.read(cx).rascunho_por_gravar()));
+    let na_tela = cx.update(|cx| c.caixa.read(cx).cupom.itens.len());
+    fechar(cx);
+    assert_eq!(na_pasta(), na_tela);
+}
+
+fn a_empresa_b(c: &Cenario) -> Config {
+    let mut b = c.config.clone();
+    b.emitente.cnpj = "11222333000262".into();
+    b.notas.pasta = (c._pasta.caminho().join("notas-da-empresa-B"))
+        .to_string_lossy()
+        .into_owned();
+    b
+}
+
+/// Quem troca de empresa com a venda a caminho ainda ve se ela foi autorizada.
+#[gpui_kit::test]
+fn trocar_de_empresa_com_a_venda_no_ar_nao_esconde_o_desfecho(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    vender_dois_cafes_com_cinquenta(cx, &c);
+    let b = a_empresa_b(&c);
+    tecla(cx, &c, "ctrl-enter");
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.caixa.update(cx, |k, cx| {
+            assert!(!k.vendendo(), "controle: a venda esta' no ar");
+            k.definir_config(b.clone(), true, window, cx);
+        })
+    })
+    .unwrap();
+    let caixa = c.caixa.clone();
+    let pasta = b.notas.pasta.clone();
+    esperar_ate(cx, "a troca depois da venda", move |cx| {
+        cx.update(|cx| caixa.read(cx).config.notas.pasta == pasta)
+    });
+    cx.run_until_parked();
+    assert!(desfecho(cx, &c).is_some());
+}
+
+/// Outro produto novo aberto enquanto o primeiro grava: o fim da gravacao nao joga fora o que se digitou nele.
+#[gpui_kit::test]
+fn o_segundo_produto_novo_nao_se_perde_quando_o_primeiro_grava(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    cx.update(|cx| {
+        c.caixa.update(cx, |k, cx| {
+            k.novo_aberto = true;
+            cx.notify();
+        })
+    });
+    digitar(cx, &c, "caixa-novo-nome", "Pao de queijo");
+    digitar(cx, &c, "caixa-novo-valor", "7,50");
+    digitar(cx, &c, "caixa-novo-ncm", "19059090");
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.caixa.update(cx, |k, cx| {
+            k.guardar_o_produto_novo(window, cx);
+            k.e.busca
+                .update(cx, |s, cx| s.set_value("Broa", window, cx));
+            k.abrir_o_cadastro(window, cx);
+        });
+    })
+    .unwrap();
+    let caixa = c.caixa.clone();
+    esperar_ate(cx, "o primeiro produto no cupom", move |cx| {
+        cx.update(|cx| caixa.read(cx).cupom.itens.len() == 1)
+    });
+    cx.update(|cx| {
+        let k = c.caixa.read(cx);
+        assert!(k.novo_aberto);
+        assert_eq!(k.e.np_descricao.read(cx).value(), "Broa");
+    });
+}

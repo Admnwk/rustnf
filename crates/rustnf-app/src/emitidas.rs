@@ -83,6 +83,9 @@ pub struct PedidoLista {
     pub limite: Option<usize>,
     /// Quantas notas pular do comeco (as mais recentes).
     pub pular: Option<usize>,
+    /// Comeca depois da nota desta chave (a ultima da pagina anterior), no lugar de `pular`: a nota emitida entre duas paginas
+    /// nao repete nenhuma.
+    pub depois_de: Option<String>,
 }
 
 /// O pedido dos totais e do pacote de um mes.
@@ -129,6 +132,7 @@ fn mascarar_campo(nota: &mut Value, campo: &str) {
 struct Pagina {
     pular: usize,
     limite: usize,
+    depois_de: Option<String>,
 }
 
 impl Pagina {
@@ -137,28 +141,46 @@ impl Pagina {
         if !(1..=LIMITE_MAXIMO).contains(&limite) {
             return Err(Erro::Entrada(format!("limite: de 1 a {LIMITE_MAXIMO}")));
         }
+        let depois_de = preenchido(p.depois_de.as_deref()).map(str::to_string);
+        if depois_de.is_some() && p.pular.is_some() {
+            return Err(Erro::Entrada("use pular ou depois_de, nao os dois".into()));
+        }
         Ok(Self {
             // CALADO-OK: sem `pular` e' a primeira pagina, e o corpo devolve `pular` e `faltam`
             pular: p.pular.unwrap_or(0),
             limite,
+            depois_de,
         })
     }
 
     /// O pedaco da lista e o corpo com a conta: `total` (o que o filtro achou), `pular` e `faltam` (depois desta pagina).
-    fn cortar<T>(&self, modelo: Modelo, mut lista: Vec<T>) -> (Vec<T>, Value) {
+    fn cortar<T>(
+        &self,
+        modelo: Modelo,
+        mut lista: Vec<T>,
+        chave: impl Fn(&T) -> &str,
+    ) -> Result<(Vec<T>, Value), Erro> {
         let total = lista.len();
-        let desta: Vec<T> = lista
-            .drain(self.pular.min(total)..)
-            .take(self.limite)
-            .collect();
-        let faltam = total.saturating_sub(self.pular).saturating_sub(desta.len());
+        let pular = match &self.depois_de {
+            Some(c) => {
+                lista.iter().position(|n| chave(n) == c).ok_or_else(|| {
+                    Erro::Entrada(
+                    "depois_de: esta nota nao esta (mais) nesta lista; comece da primeira pagina"
+                        .into(),
+                )
+                })? + 1
+            }
+            None => self.pular,
+        };
+        let desta: Vec<T> = lista.drain(pular.min(total)..).take(self.limite).collect();
+        let faltam = total.saturating_sub(pular).saturating_sub(desta.len());
         let corpo = json!({
             "modelo": modelo.texto(),
             "total": total,
-            "pular": self.pular,
+            "pular": pular,
             "faltam": faltam,
         });
-        (desta, corpo)
+        Ok((desta, corpo))
     }
 }
 
@@ -193,7 +215,8 @@ pub fn listar(raiz: &Path, p: &PedidoLista) -> Result<Value, Erro> {
         )
         .map_err(datas)?;
         let notas = Notas::abrir(raiz)?;
-        let (desta, mut corpo) = pagina.cortar(modelo, filtro.aplicar(notas.listar()?));
+        let (desta, mut corpo) =
+            pagina.cortar(modelo, filtro.aplicar(notas.listar()?), |r| &r.chave)?;
         let mut saida = Vec::with_capacity(desta.len());
         for r in &desta {
             let mut v = serde_json::to_value(r)?;
@@ -231,12 +254,13 @@ pub fn listar(raiz: &Path, p: &PedidoLista) -> Result<Value, Erro> {
                 "situacao inutilizada lista faixas de numeros, sem data nem cliente: tire de, ate e busca".into(),
             ));
         }
-        let (desta, mut corpo) = pagina.cortar(modelo, notas.inutilizacoes()?);
+        let (desta, mut corpo) = pagina.cortar(modelo, notas.inutilizacoes()?, |_| "")?;
         corpo["faixas"] = serde_json::to_value(desta)?;
         return Ok(corpo);
     }
     let filtro = nfe::Filtro::novo(de, ate, situacao, busca).map_err(datas)?;
-    let (desta, mut corpo) = pagina.cortar(modelo, filtro.aplicar(notas.listar()?));
+    let (desta, mut corpo) =
+        pagina.cortar(modelo, filtro.aplicar(notas.listar()?), |r| &r.chave)?;
     let mut lista = pendentes_json(&desta)?;
     for v in lista.as_array_mut().into_iter().flatten() {
         mascarar_campo(v, "destinatario_documento");

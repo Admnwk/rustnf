@@ -446,7 +446,9 @@ impl FilaDaTela {
     /// O botao fica desligado enquanto a espera vale; `agora` e' o relogio da janela.
     #[must_use]
     pub fn esperando(&self, agora: DateTime<Utc>) -> Option<DateTime<Utc>> {
-        self.espera_ate.filter(|ate| *ate > agora)
+        // a espera e' de uma hora: a que passa de duas foi gravada com o relogio adiantado, e prenderia o botao por dias
+        self.espera_ate
+            .filter(|ate| *ate > agora && *ate <= agora + chrono::Duration::hours(2))
     }
 
     /// A frase da espera, para ficar ao lado do botao desligado.

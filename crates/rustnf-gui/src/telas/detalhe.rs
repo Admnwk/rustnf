@@ -378,6 +378,8 @@ impl VisaoDetalhe {
     }
 
     fn usar_como_modelo(&mut self, cx: &mut Context<Self>) {
+        // a competencia e' a de HOJE: a janela aberta desde ontem guardava o dia (e o mes) de quando abriu
+        self.ctx = self.servicos.contexto_da_nota(&self.config);
         if let Conteudo::Lida { detalhe, .. } = &self.conteudo {
             let dados = dados_da_nota(detalhe, &self.ctx);
             cx.emit(EventoDetalhe::UsarComoModelo(Box::new(dados)));

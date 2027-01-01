@@ -252,6 +252,8 @@ impl DialogoNfe {
                     if matches!(ev, InputEvent::Change) {
                         let t = e.read(cx).value().to_string();
                         let f = &mut this.inutilizar;
+                        // o "Entendo" foi dito para a faixa que estava na tela
+                        f.efeito_fiscal_entendido = false;
                         match i {
                             0 => f.serie = t,
                             1 => f.inicio = t,

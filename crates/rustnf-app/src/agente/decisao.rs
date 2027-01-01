@@ -503,14 +503,23 @@ async fn confirmar_reservado<M: Motor>(
     };
     drop(reserva);
     match feito {
-        Ok(saida) => match &saida.erro {
+        Ok(mut saida) => match &saida.erro {
             None => {
                 let documento = ["chave", "numero", "numero_nfse"]
                     .iter()
                     .find_map(|k| saida.corpo.get(k).and_then(Value::as_str))
                     .map(str::to_string);
-                let a = z.concluir(id, saida.corpo.clone(), documento)?;
-                Ok((a, saida))
+                match z.concluir(id, saida.corpo.clone(), documento) {
+                    Ok(a) => Ok((a, saida)),
+                    // o documento SAIU: a resposta e' ele, com o aviso (so' o erro da pasta fazia a pessoa pedir a venda de novo)
+                    Err(e) => {
+                        saida.corpo["pedido_nao_fechado"] = json!(format!(
+                            "o documento saiu, mas o pedido {id} nao foi fechado na pasta ({}): nao confirme nem peca de novo",
+                            e.mensagem()
+                        ));
+                        Ok((a, saida))
+                    }
+                }
             }
             Some(e) => {
                 let a = z.falhar(id, &e.mensagem())?;

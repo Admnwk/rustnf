@@ -37,6 +37,12 @@ impl TelaCadastros {
 
     /// "Serviço novo": formulario vazio.
     pub(in crate::telas) fn novo_servico(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tem_o_que_perder() {
+            self.perguntar_antes_de_sair(window, cx, move |t, window, cx| {
+                t.novo_servico(window, cx);
+            });
+            return;
+        }
         self.abrir_servico(Edicao::NovoServico, FormServico::novo(), window, cx);
     }
 
@@ -47,6 +53,12 @@ impl TelaCadastros {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.tem_o_que_perder() {
+            self.perguntar_antes_de_sair(window, cx, move |t, window, cx| {
+                t.novo_servico_com(form.clone(), window, cx);
+            });
+            return;
+        }
         if self.aba != Aba::Servicos {
             self.escolher_aba(Aba::Servicos, window, cx);
         }
@@ -61,6 +73,13 @@ impl TelaCadastros {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let pedido = codigo.to_owned();
+        if self.tem_o_que_perder() {
+            self.perguntar_antes_de_sair(window, cx, move |t, window, cx| {
+                t.editar_servico(&pedido, window, cx);
+            });
+            return;
+        }
         let Some(s) = self
             .servicos_achados
             .iter()
@@ -75,6 +94,7 @@ impl TelaCadastros {
             window,
             cx,
         );
+        self.servico_aberto = Some(s);
     }
 
     fn abrir_servico(
@@ -85,7 +105,9 @@ impl TelaCadastros {
         cx: &mut Context<Self>,
     ) {
         self.edicao = edicao;
+        self.abertura += 1;
         self.form_servico = form;
+        self.servico_aberto = None;
         self.erros_servico.clear();
         self.erro_geral = None;
         self.aviso = None;
@@ -108,12 +130,12 @@ impl TelaCadastros {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let texto = texto.to_string();
         if c == CampoServico::Descricao {
+            let texto = texto.to_string();
             self.descricao_do_servico
                 .update(cx, |e, cx| e.set_value(texto, window, cx));
         } else if let Some(e) = self.entradas_servico.get(&c) {
-            e.update(cx, |e, cx| e.set_value(texto, window, cx));
+            crate::telas::digitacao::reescrever(e, texto, window, cx);
         }
     }
 
@@ -217,20 +239,42 @@ impl TelaCadastros {
             Modo::Trocar
         };
         let servico = self.form_servico.para_servico();
+        let enviado = (self.edicao.clone(), self.form_servico.clone());
+        let abertura = self.abertura;
         self.salvando = true;
         self.erros_servico.clear();
         self.erro_geral = None;
+        let aberto = self.servico_aberto.clone();
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let r = cx
-                .background_spawn(async move { servicos.gravar_cadastro(&config, servico, modo) })
+                .background_spawn(async move {
+                    match (modo, aberto) {
+                        (Modo::Trocar, Some(antes)) => {
+                            servicos.trocar_cadastro(&config, servico, &antes)
+                        }
+                        _ => servicos.gravar_cadastro(&config, servico, modo),
+                    }
+                })
                 .await;
             this.update_in(cx, |this, window, cx| {
                 this.salvando = false;
+                // a pessoa abriu outro (ou seguiu digitando) enquanto este gravava: o formulario de agora fica
+                let o_mesmo = enviado == (this.edicao.clone(), this.form_servico.clone());
                 match r {
+                    Err(e) if !o_mesmo => window.push_notification(
+                        Notification::warning(e.texto()).title("Não foi guardado"),
+                        cx,
+                    ),
                     Ok(s) => {
-                        this.edicao = Edicao::Nenhuma;
+                        if o_mesmo {
+                            this.edicao = Edicao::Nenhuma;
+                        } else if this.abertura == abertura && this.edicao != Edicao::Nenhuma {
+                            // a pessoa seguiu digitando no mesmo: o proximo Guardar troca o que acabou de ser gravado
+                            this.edicao = Edicao::EditarServico(s.codigo.clone());
+                            this.servico_aberto = Some(s.clone());
+                        }
                         this.aviso = None;
                         window.push_notification(
                             Notification::success(format!(
@@ -254,7 +298,11 @@ impl TelaCadastros {
                             }
                         }
                     }
-                    Err(outro) => this.erro_geral = Some(outro.texto()),
+                    Err(outro) => {
+                        this.erro_geral = Some(outro.texto());
+                        // mudado ou apagado por outro programa: a lista le de novo
+                        this.recarregar(cx);
+                    }
                 }
                 cx.notify();
             })

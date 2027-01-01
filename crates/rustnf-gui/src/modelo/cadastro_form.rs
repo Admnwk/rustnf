@@ -11,9 +11,9 @@ use std::collections::BTreeMap;
 use rustnf_app::cadastros::{Cliente, Endereco, IbsCbsDoServico, Item, Servico};
 
 use super::mascara::{
-    decimal_para_dinheiro, dinheiro_para_decimal, filtrar_decimal, formatar_cep, formatar_ctribnac,
-    formatar_dinheiro, formatar_documento, formatar_nbs, formatar_telefone, rotulo_do_municipio,
-    so_digitos, RotuloMunicipio,
+    arrumar_dinheiro, decimal_para_dinheiro, dinheiro_para_decimal, filtrar_decimal,
+    filtrar_dinheiro, formatar_cep, formatar_ctribnac, formatar_documento, formatar_nbs,
+    formatar_telefone, rotulo_do_municipio, so_digitos, RotuloMunicipio,
 };
 
 pub use super::cadastro_erros::{erro_do_cliente, erro_do_servico, erro_geral, ErroDeCampo};
@@ -237,7 +237,11 @@ impl FormCliente {
         poe(CampoCliente::InscricaoMunicipal, &c.inscricao_municipal);
         poe(CampoCliente::InscricaoEstadual, &c.inscricao_estadual);
         poe(CampoCliente::Email, &c.email);
-        poe(CampoCliente::Telefone, &c.telefone);
+        // o telefone com codigo do pais (12 a 14 digitos) nao cabe na mascara: cortado, virava outro numero ao guardar
+        let com_o_pais = c.telefone.chars().filter(char::is_ascii_digit).count() > 11;
+        if !com_o_pais {
+            poe(CampoCliente::Telefone, &c.telefone);
+        }
         poe(CampoCliente::Nif, &c.nif);
         if let Some(e) = &c.endereco {
             poe(CampoCliente::Cep, &e.cep);
@@ -252,6 +256,9 @@ impl FormCliente {
             poe(CampoCliente::Estado, &e.estado);
             f.municipio.clone_from(&e.municipio);
             f.uf.clone_from(&e.uf);
+        }
+        if com_o_pais {
+            f.textos.insert(CampoCliente::Telefone, c.telefone.clone());
         }
         f
     }
@@ -515,7 +522,7 @@ impl CampoServico {
             Self::CindOp | Self::ClassTrib => so_digitos(texto, 6),
             Self::CtribMun => cortar(texto, 20),
             Self::Aliquota => filtrar_decimal(texto),
-            Self::Valor => formatar_dinheiro(texto),
+            Self::Valor => filtrar_dinheiro(texto),
         }
     }
 
@@ -565,7 +572,10 @@ impl FormServico {
         poe(CampoServico::CtribMun, &s.ctribmun);
         poe(CampoServico::Aliquota, &s.aliquota.replace('.', ","));
         if !s.valor.is_empty() {
-            poe(CampoServico::Valor, &decimal_para_dinheiro(&s.valor));
+            poe(
+                CampoServico::Valor,
+                &arrumar_dinheiro(&decimal_para_dinheiro(&s.valor)),
+            );
         }
         if let Some(g) = &s.ibscbs {
             poe(CampoServico::CindOp, &g.cind_op);

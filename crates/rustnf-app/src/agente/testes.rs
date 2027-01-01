@@ -305,6 +305,34 @@ async fn o_numero_da_confirmacao_e_o_da_serie_configurada() {
     );
 }
 
+/// A venda confirmada cuja resposta se perdeu, pedida de novo: com o numero seguinte sairia a segunda nota.
+#[tokio::test]
+async fn a_venda_sem_resposta_pedida_de_novo_volta_com_o_numero_dela() {
+    let p = PastaTemporaria::nova("agente-refeita");
+    let notas = crate::notas::Notas::abrir(p.caminho()).unwrap();
+    let m = Gravador::novo(p.caminho(), Limites::default());
+    let q = pessoa();
+    let mut venda = dps();
+    venda["serie"] = json!("1");
+    venda.as_object_mut().unwrap().remove("numero");
+    notas
+        .anotar_sem_resposta(&crate::notas::SemResposta {
+            serie: "1".into(),
+            numero: 1,
+            id_dps: format!("DPS355030821122233300018100001{:015}", 1),
+            ambiente: m.ambiente_nfse,
+            enviada_em: Utc::now().timestamp(),
+            valor_servico: "10.00".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let previa = previa_do_pedido(&m, Acao::EmitirNfse, &venda).unwrap();
+    let (a, _) = guardar(&m, &q, Acao::EmitirNfse, venda, previa).unwrap();
+    confirmar(&m, &q, &a.id).await.unwrap();
+    let enviado = m.pedidos.lock().unwrap().pop().unwrap();
+    assert_eq!(enviado["numero"].as_u64(), Some(1), "{enviado}");
+}
+
 /// A inutilizacao nao tem volta: sem serie no pedido, a pessoa ve a da configuracao, e e' nela que os numeros saem.
 #[tokio::test]
 async fn a_inutilizacao_mostra_a_serie_e_o_emitente_e_nao_muda_de_serie() {

@@ -17,6 +17,7 @@ use rustnf_app::pedido::emitir_pedido_completo;
 use rustnf_app::segredo::Segredo;
 
 use super::{frase, ErroTela, Preparo, Servicos};
+use crate::modelo::ambiente::Ambiente;
 use crate::modelo::conferencia::Pendencia;
 use crate::modelo::emissao::DesfechoEmissao;
 use crate::modelo::nota::DadosNota;
@@ -113,6 +114,29 @@ impl Servicos {
         Notas::abrir(config.notas.pasta.trim())
             .and_then(|n| n.proximo_numero(&serie))
             .map_err(|_| ErroTela::Pasta)
+    }
+
+    /// O aviso de que ja' existe uma nota do mesmo tomador, com o mesmo valor e a mesma competencia: a que ficou sem resposta e foi
+    /// achada na conferencia, ou a segunda emissao por engano.
+    #[must_use]
+    pub fn aviso_de_nota_igual(&self, config: &Config, dados: &DadosNota) -> Option<String> {
+        let documento = if dados.sem_tomador {
+            String::new()
+        } else {
+            dados.documento_do_tomador()
+        };
+        let valor = crate::modelo::mascara::dinheiro_para_decimal(&dados.valor_servico)?;
+        let dia = crate::modelo::mascara::data_br_para_iso(&dados.competencia)?;
+        let em_teste = Ambiente::de_config(&config.sefin.ambiente) != Ambiente::Producao;
+        // CALADO-OK: a pasta que nao se le nao cala nada: a propria emissao abre a mesma pasta e diz o erro
+        let n = Notas::abrir(config.notas.pasta.trim())
+            .and_then(|n| n.parecida(em_teste, &documento, &valor, &dia))
+            .ok()
+            .flatten()?;
+        Some(format!(
+            "Você já emitiu a NFS-e nº {} para este tomador, com este valor e esta data. Se for a mesma venda, não emita de novo: a nota está na aba Notas.",
+            n.numero
+        ))
     }
 
     /// As duas configuracoes contam as DPS no mesmo lugar: a numeracao e' da pasta de notas e da serie, e nao do CNPJ.

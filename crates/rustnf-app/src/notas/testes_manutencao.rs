@@ -273,7 +273,7 @@ fn reindexar_refaz_o_indice_perdido_igual_ao_que_era() {
 
     // o indice some
     std::fs::remove_file(notas.pasta().join(INDICE)).unwrap();
-    assert!(notas.listar().unwrap().is_empty());
+    assert_eq!(notas.listar().unwrap_err(), ErroNotas::IndiceSumiu);
     let feito = notas.reindexar().unwrap();
     assert_eq!(
         feito,
@@ -401,4 +401,63 @@ fn reindexar_aproveita_tambem_a_substituida_e_a_em_analise_fiscal() {
     assert_eq!(feito.notas, 3);
     assert_eq!(feito.canceladas, 1);
     assert_eq!(notas.listar().unwrap(), antes);
+}
+
+#[test]
+fn a_lista_de_outro_mes_na_mesma_pasta_nao_e_trocada() {
+    let pasta = PastaTemporaria::nova("nome-livre-da-lista");
+    assert_eq!(nome_livre_da_lista(pasta.caminho()), "notas.csv");
+    std::fs::write(pasta.caminho().join("notas.csv"), "a do mes passado").unwrap();
+    assert_eq!(nome_livre_da_lista(pasta.caminho()), "notas-2.csv");
+    std::fs::write(pasta.caminho().join("notas-2.csv"), "x").unwrap();
+    assert_eq!(nome_livre_da_lista(pasta.caminho()), "notas-3.csv");
+}
+
+#[test]
+fn a_pasta_de_nuvem_se_reconhece_pelo_caminho() {
+    for (pasta, nuvem) in [
+        ("\\Users\\Ana\\OneDrive - Empresa\\notas", Some("OneDrive")),
+        ("/home/ana/Dropbox/notas", Some("Dropbox")),
+        ("\\Meu Drive\\notas", Some("Google Drive")),
+        ("\\rustnf\\notas", None),
+        ("\\\\servidor\\notas", None),
+    ] {
+        assert_eq!(nuvem_da_pasta(pasta), nuvem, "{pasta}");
+    }
+}
+
+/// A pasta gravada por uma versao mais nova e' recusada: regravada aqui, os campos que esta nao conhece sumiriam.
+#[test]
+fn a_pasta_de_versao_mais_nova_e_recusada() {
+    let p = PastaTemporaria::nova("notas-mais-novo");
+    let notas = Notas::abrir(p.caminho()).unwrap();
+    std::fs::write(
+        p.caminho().join("indice.json"),
+        r#"{"versao": 99, "notas": []}"#,
+    )
+    .unwrap();
+    assert_eq!(notas.listar().unwrap_err(), ErroNotas::MaisNovo);
+}
+
+/// A lista sumida nao se refaz sozinha so' com a nota do momento: o numero nao sai, e o XML que ja' voltou se guarda.
+#[test]
+fn com_a_lista_sumida_nao_se_numera_e_o_xml_nao_se_perde() {
+    let p = PastaTemporaria::nova("notas-lista-sumida");
+    let notas = Notas::abrir(p.caminho()).unwrap();
+    notas.guardar(&registro(42), "<NFSe>42</NFSe>").unwrap();
+    std::fs::remove_file(p.caminho().join("indice.json")).unwrap();
+    assert_eq!(
+        notas.proximo_numero("1").unwrap_err(),
+        ErroNotas::IndiceSumiu
+    );
+    let nova = registro(43);
+    assert_eq!(
+        notas.guardar(&nova, "<NFSe>43</NFSe>").unwrap_err(),
+        ErroNotas::IndiceSumiu
+    );
+    assert!(notas
+        .caminho_do_xml(&nova.chave, &nova.emissao)
+        .unwrap()
+        .is_file());
+    assert!(!p.caminho().join("indice.json").exists());
 }

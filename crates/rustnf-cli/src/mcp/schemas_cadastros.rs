@@ -254,7 +254,7 @@ pub fn importacao(o_que: &str) -> Value {
         vec![
             ("dados", texto(&format!("O conteudo do arquivo: CSV (primeira linha com os nomes dos campos, separador ; ou ,; campos de grupo com ponto, como endereco.cmun ou icms.codigo) ou uma lista JSON de {o_que}."))),
             ("formato", json!({"type": "string", "enum": ["csv", "json"], "description": "csv ou json; sem ele, o programa ve pelo comeco do texto."})),
-            ("substituir", json!({"type": "boolean", "description": "true troca o cadastro inteiro de quem ja existe; sem ele, o que ja existe recusa a importacao."})),
+            ("substituir", json!({"type": "boolean", "description": "true troca quem ja existe (no JSON, o cadastro inteiro; no CSV, so' as colunas que a planilha tem); sem ele, o que ja existe recusa a importacao."})),
         ],
     );
     s["required"] = json!(["dados"]);

@@ -159,8 +159,8 @@ fn editar_na_janela_nao_perde_o_que_ela_nao_mostra() {
         .produtos
         .remove(0);
     assert_eq!(
-        na_tela.valor, "",
-        "o preco com centavo quebrado nao se arredonda calado"
+        na_tela.valor, "15,1234",
+        "o preco com centavo quebrado aparece como esta', sem arredondar"
     );
     assert_eq!(na_tela.fixado.icms_codigo.as_deref(), Some("20"));
     assert_eq!(na_tela.fixado.aliquota_icms, "18");
@@ -444,7 +444,7 @@ fn guardar_ou_trocar_o_codigo_nao_esconde_o_aviso_da_migracao() {
             if pela_nota {
                 e.servicos.guardar_produtos(&e.config, vec![p]).map(|_| ())
             } else {
-                e.servicos.salvar_produto(&e.config, &p, None)
+                e.servicos.salvar_produto(&e.config, &p, None).map(|_| ())
             }
         };
         if !pela_nota {
@@ -479,4 +479,48 @@ fn trocar_o_codigo_na_migracao_se_avisa_mesmo_sem_renomear_o_arquivo() {
     let aviso = e.servicos.ler_produtos(&e.config).aviso.unwrap();
     assert_eq!(aviso.matches("CX/12 → CX-12").count(), 1, "{aviso}");
     assert!(aviso.contains("Não foi possível renomear"), "{aviso}");
+}
+
+/// Com a pasta ocupada por outro programa, o arquivo antigo fica para a proxima leitura, e a tela
+/// espera a pasta uma vez so', nao uma por produto.
+#[test]
+fn a_pasta_ocupada_nao_aposenta_o_arquivo_antigo() {
+    let e = ensaio(1);
+    let mut antigo = nfe_produtos::Cadastro::default();
+    for c in ["A", "B", "C", "D"] {
+        antigo.guardar(da_janela(c, c));
+    }
+    let arquivo = e.notas().join(nfe_produtos::ARQUIVO);
+    std::fs::write(&arquivo, antigo.codificar()).unwrap();
+    let trava = std::fs::File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(e.notas().join(".trava"))
+        .unwrap();
+    trava.lock().unwrap();
+    let t0 = std::time::Instant::now();
+    let lido = e.servicos.ler_produtos(&e.config);
+    assert!(
+        t0.elapsed() < std::time::Duration::from_secs(10),
+        "{:?}",
+        t0.elapsed()
+    );
+    let aviso = lido.aviso.unwrap();
+    assert!(aviso.contains("tenta de novo"), "{aviso}");
+    assert!(arquivo.exists());
+    drop(trava);
+    let lido = e.servicos.ler_produtos(&e.config);
+    assert_eq!(lido.cadastro.produtos.len(), 4, "{:?}", lido.aviso);
+    assert!(!arquivo.exists());
+}
+
+/// A passagem que parou no meio diz tambem os codigos que ja' mudaram: na vez seguinte eles nao entram de novo.
+#[test]
+fn o_aviso_da_passagem_interrompida_diz_os_codigos_trocados() {
+    let a = super::produtos::aviso_da_parada(&["X: falhou".into()], &["CX/12 → CX-12".into()]);
+    assert!(
+        a.contains("CX/12 → CX-12") && a.contains("tenta de novo"),
+        "{a}"
+    );
 }

@@ -27,6 +27,7 @@ use crate::modelo::conferencia::{self, Conferencia, Pendencia};
 use crate::modelo::emissao::MensagemSefin;
 use crate::modelo::nota::{CampoNota, DadosNota, SecaoNota};
 use crate::modelo::pedido::{Contexto, PedidoCongelado};
+use crate::modelo::preenchido::Preenchido;
 use crate::modelo::previa::{self, PreviaIbsCbs};
 use crate::modelo::sugestao::{self, Servico, Sugestao};
 use crate::modelo::tomador;
@@ -108,6 +109,8 @@ pub(super) enum EstadoDoRascunho {
     Nenhum,
     /// Mudou, ainda nao foi gravado.
     Alterado,
+    /// A pasta nao gravou: fechar agora perde o que foi digitado.
+    Falhou,
     /// Gravado.
     Salvo,
 }
@@ -139,10 +142,20 @@ pub(super) struct NovaNota {
     pub(super) rejeicao: Option<Vec<MensagemSefin>>,
     pub(super) recusa: Option<Pendencia>,
     pub(super) desistencia: Option<String>,
+    /// A resposta que esta' no topo e' da nota da empresa de antes (trocaram de empresa com o envio no ar).
+    pub(super) resposta_da_outra: bool,
     pub(super) rascunho: EstadoDoRascunho,
     pub(super) recuperado: bool,
+    /// O formulario veio de "Usar como modelo": a retencao, os descontos e os federais da original nao vem junto.
+    pub(super) do_modelo: bool,
+    /// A versao do rascunho gravada (ou apagada) por ultimo: a tarefa atrasada nao passa por cima.
+    pub(super) rascunho_gravado: Arc<std::sync::Mutex<u64>>,
     versao: u64,
     pub(super) valor_fiscal_entendido: bool,
+    /// Ja' ha uma nota igual a esta na pasta: a confirmacao avisa. `None` = ainda se procura.
+    pub(super) nota_igual: Option<Option<String>>,
+    /// A configuracao de outra empresa, pasta ou ambiente que chegou com uma tentativa em aberto: vale quando ela terminar.
+    pub(super) config_que_espera: Option<(Config, bool)>,
     /// O dialogo da senha em uso e a tentativa que espera por ela.
     pub(super) senha_pedida: Option<(Entity<DialogoSenha>, PedidoCongelado)>,
     pub(super) sub_senha: Option<Subscription>,
@@ -158,6 +171,8 @@ pub(super) struct NovaNota {
     tomador_buscado: Option<String>,
     /// Os dados do tomador vieram de uma nota anterior: a frase diz de qual.
     pub(super) tomador_preenchido: Option<String>,
+    /// O que a tela pos nos campos do tomador, e de quem: sai quando o CPF/CNPJ passa a ser outro.
+    pub(super) do_tomador: Option<Preenchido<CampoNota>>,
     /// O dialogo "Escolher cliente" e "Escolher servico".
     pub(super) escolher: Entity<EscolherCadastro>,
     /// "Do cadastro: padaria": o tomador foi escolhido do cadastro (some quando o documento muda).
@@ -226,6 +241,9 @@ fn dica(campo: CampoNota) -> &'static str {
     }
 }
 
+const FALTA_CONFIGURAR: &str =
+    "Complete a configuração (emitente, certificado e pasta das notas) para emitir uma nota.";
+
 impl NovaNota {
     /// Cria a tela (ainda sem configuracao: `definir_config` a poe para funcionar).
     pub(super) fn new(
@@ -277,10 +295,15 @@ impl NovaNota {
             rejeicao: None,
             recusa: None,
             desistencia: None,
+            resposta_da_outra: false,
             rascunho: EstadoDoRascunho::Nenhum,
             recuperado: false,
+            do_modelo: false,
+            rascunho_gravado: Arc::default(),
             versao: 0,
             valor_fiscal_entendido: false,
+            nota_igual: None,
+            config_que_espera: None,
             senha_pedida: None,
             sub_senha: None,
             rolagem: ScrollHandle::new(),
@@ -290,6 +313,7 @@ impl NovaNota {
             aviso_cep: None,
             tomador_buscado: None,
             tomador_preenchido: None,
+            do_tomador: None,
             escolher,
             origem_do_tomador: None,
             origem_do_servico: None,
@@ -315,7 +339,17 @@ impl NovaNota {
                         let texto = entrada.read(cx).value().to_string();
                         this.ao_digitar(campo, &texto, window, cx);
                     }
-                    InputEvent::Blur => this.ao_sair(campo, cx),
+                    InputEvent::Focus if DadosNota::e_dinheiro(campo) => {
+                        crate::telas::digitacao::entrar_no_dinheiro(entrada, window, cx);
+                    }
+                    InputEvent::Blur => {
+                        if DadosNota::e_dinheiro(campo) && !this.travado() {
+                            let texto =
+                                crate::telas::digitacao::sair_do_dinheiro(entrada, window, cx);
+                            this.dados.definir(campo, &texto);
+                        }
+                        this.ao_sair(campo, cx);
+                    }
                     _ => {}
                 },
             );
@@ -360,9 +394,7 @@ impl NovaNota {
         cx: &mut Context<Self>,
     ) -> Modelo {
         if !self.pronta {
-            return Modelo::Recusado(
-                "Complete a configuração (emitente, certificado e pasta das notas) para emitir uma nota.".into(),
-            );
+            return Modelo::Recusado(FALTA_CONFIGURAR.into());
         }
         match &self.fase {
             Fase::Enviando { .. } => {
@@ -385,6 +417,13 @@ impl NovaNota {
             }
             Fase::Editando => {}
         }
+        // o modelo e' da empresa escolhida agora: aplicada depois dele, a troca o levava para o rascunho da de antes
+        if let Some((config, completa)) = self.config_que_espera.take() {
+            self.definir_config(config, completa, window, cx);
+            if !self.pronta {
+                return Modelo::Recusado(FALTA_CONFIGURAR.into());
+            }
+        }
         if self.dados.vazio(&self.ctx.hoje()) {
             self.usar_modelo(dados, window, cx);
             Modelo::Aplicado
@@ -403,6 +442,7 @@ impl NovaNota {
         if !matches!(self.fase, Fase::Editando) {
             return;
         }
+        self.do_modelo = true;
         self.aplicar_dados(dados, window, cx);
         self.tocados.clear();
         self.marcas.clear();
@@ -419,6 +459,21 @@ impl NovaNota {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // a tentativa em aberto e' da empresa, da pasta e do ambiente em que ela nasceu: "Tentar de novo" vai para la'
+        // com a senha pedida, o envio ja' comecou: digitada, ela enviaria pela empresa nova
+        if (self.travado() || self.senha_pedida.is_some())
+            && crate::servicos::outro_emissor(&self.config, &config)
+        {
+            self.config_que_espera = Some((config, completa));
+            cx.notify();
+            return;
+        }
+        self.config_que_espera = None;
+        let trocou_de_pasta = self.carregada && crate::servicos::outra_pasta(&self.config, &config);
+        // o que estava digitado e' da empresa de antes: fica no rascunho dela. Se a pasta dela nao grava, fica na tela
+        let esvazia = trocou_de_pasta
+            && crate::servicos::outra_empresa(&self.config, &config)
+            && self.guardar_o_rascunho_agora();
         let primeira = !self.carregada && completa;
         self.ctx = self.servicos.contexto_da_nota(&config);
         // a aliquota padrao do emitente aparece como dica no campo (vale quando ele fica vazio)
@@ -436,7 +491,10 @@ impl NovaNota {
         }
         self.config = config;
         self.pronta = completa;
-        if primeira {
+        if esvazia {
+            self.esvaziar(window, cx);
+        }
+        if primeira || trocou_de_pasta {
             self.carregada = true;
             self.carregar_rascunho(window, cx);
             self.atualizar_numero(cx);
@@ -445,15 +503,40 @@ impl NovaNota {
         cx.notify();
     }
 
+    /// A troca que esperava o envio terminar. A resposta dele (recusa, desistencia) fica na tela: a pessoa ainda nao a viu.
+    pub(super) fn aplicar_a_config_que_espera(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((config, completa)) = self.config_que_espera.take() else {
+            return;
+        };
+        let outra = crate::servicos::outra_empresa(&self.config, &config);
+        let resposta = (
+            self.rejeicao.take(),
+            self.recusa.take(),
+            self.desistencia.take(),
+        );
+        self.definir_config(config, completa, window, cx);
+        self.resposta_da_outra =
+            outra && (resposta.0.is_some() || resposta.1.is_some() || resposta.2.is_some());
+        (self.rejeicao, self.recusa, self.desistencia) = resposta;
+    }
+
     /// Le o rascunho fora da tela e o poe nos campos; sem rascunho, formulario novo.
     fn carregar_rascunho(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         cx.spawn_in(window, async move |this, cx| {
-            let lido = cx
-                .background_spawn(async move { servicos.ler_rascunho(&config) })
+            let (lido, config) = cx
+                .background_spawn(async move { (servicos.ler_rascunho(&config), config) })
                 .await;
             this.update_in(cx, |this, window, cx| {
+                // a empresa mudou de novo enquanto se lia: este rascunho e' de outra
+                if crate::servicos::outra_pasta(&this.config, &config) {
+                    return;
+                }
                 if let Some(dados) = lido {
                     if matches!(this.fase, Fase::Editando) && this.dados.vazio(&this.ctx.hoje()) {
                         this.aplicar_dados(dados, window, cx);
@@ -525,8 +608,40 @@ impl NovaNota {
         if campo == CampoNota::TomadorDocumento {
             // outro documento: o tomador ja nao e' o do cadastro
             self.origem_do_tomador = None;
+            self.largar_o_tomador_de_antes(window, cx);
             self.procurar_tomador(window, cx);
         }
+    }
+
+    /// Anota que os campos do tomador, como estao, sao de quem tem o documento que esta na tela.
+    pub(super) fn anotar_o_tomador(&mut self) {
+        self.do_tomador = Preenchido::novo(
+            tomador::documento_completo(&self.dados),
+            tomador::CAMPOS_DO_TOMADOR
+                .into_iter()
+                .map(|c| (c, self.dados.texto(c)))
+                .collect(),
+        );
+    }
+
+    /// O documento completo passou a ser de outra pessoa: o nome, o contato e o endereco que a tela tinha posto saem.
+    fn largar_o_tomador_de_antes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(documento) = tomador::documento_completo(&self.dados) else {
+            return;
+        };
+        let sair = match &self.do_tomador {
+            Some(p) => p.a_largar(&documento, |c| self.dados.texto(c)),
+            None => return,
+        };
+        if sair.is_empty() {
+            return;
+        }
+        for campo in sair {
+            self.dados.definir(campo, "");
+            self.por_no_campo(campo, "", window, cx);
+        }
+        self.do_tomador = None;
+        self.mudou(cx);
     }
 
     /// Com o CPF/CNPJ completo e valido, procura na pasta de notas (fora da tela) a nota mais recente desse tomador e
@@ -564,6 +679,10 @@ impl NovaNota {
                 if feitos.is_empty() {
                     return;
                 }
+                // so' o que a pasta trouxe: o que a pessoa digitou nao sai com a troca do documento
+                let postos = feitos.iter().map(|c| (*c, this.dados.texto(*c))).collect();
+                this.do_tomador =
+                    Preenchido::com_mais(this.do_tomador.take(), documento.clone(), postos);
                 for campo in feitos {
                     let texto = this.dados.texto(campo);
                     this.por_no_campo(campo, &texto, window, cx);
@@ -603,7 +722,7 @@ impl NovaNota {
         self.aviso_cep = None;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
-            let r = match crate::fora::rede(busca.buscar(cep)) {
+            let r = match crate::fora::rede(busca.buscar(cep.clone())) {
                 Some(tarefa) => tarefa
                     .await
                     .unwrap_or(Err(rustnf_app::cep::ErroCep::Indisponivel)),
@@ -611,6 +730,13 @@ impl NovaNota {
             };
             this.update_in(cx, |this, window, cx| {
                 this.buscando_cep = false;
+                // a pessoa trocou o CEP (outro cliente, nota nova) enquanto a busca voltava: a resposta nao e' mais desta tela
+                if this.travado()
+                    || rustnf_app::cep::cep_limpo(&this.dados.end_cep).ok() != Some(cep)
+                {
+                    cx.notify();
+                    return;
+                }
                 match r {
                     Ok(e) => {
                         for (campo, valor) in [
@@ -652,12 +778,12 @@ impl NovaNota {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let texto = texto.to_string();
         if campo == CampoNota::Descricao {
+            let texto = texto.to_string();
             self.descricao
                 .update(cx, |e, cx| e.set_value(texto, window, cx));
         } else if let Some(e) = self.entradas.get(&campo) {
-            e.update(cx, |e, cx| e.set_value(texto, window, cx));
+            crate::telas::digitacao::reescrever(e, texto, window, cx);
         }
     }
 
@@ -667,6 +793,7 @@ impl NovaNota {
         self.rejeicao = None;
         self.recusa = None;
         self.desistencia = None;
+        self.resposta_da_outra = false;
         self.recuperado = false;
         self.agendar_rascunho(cx);
         cx.notify();
@@ -689,6 +816,7 @@ impl NovaNota {
             && self.dados.previdencia.is_empty()
             && self.dados.pis_cst.is_empty()
             && self.dados.pis_base.is_empty());
+        self.anotar_o_tomador();
         self.recalcular();
     }
 
@@ -814,6 +942,32 @@ impl NovaNota {
 
     // ---------------------------------------------------------------- rascunho
 
+    /// Grava agora, sem esperar a pausa da digitacao, o que esta' no formulario (a janela vai fechar, ou a pasta mudou).
+    /// `false` = o que esta' digitado nao foi gravado em lugar nenhum.
+    pub(super) fn guardar_o_rascunho_agora(&mut self) -> bool {
+        let vazio = self.dados.vazio(&self.ctx.hoje());
+        if !self.pronta || !matches!(self.fase, Fase::Editando) || vazio {
+            return vazio;
+        }
+        self.versao += 1;
+        let mut ultima = self
+            .rascunho_gravado
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *ultima = self.versao;
+        self.servicos
+            .gravar_rascunho(&self.config, &self.dados)
+            .is_ok()
+    }
+
+    /// O rascunho da pasta ainda nao tem o que esta' na tela.
+    pub(super) fn rascunho_por_gravar(&self) -> bool {
+        matches!(
+            self.rascunho,
+            EstadoDoRascunho::Alterado | EstadoDoRascunho::Falhou
+        )
+    }
+
     fn agendar_rascunho(&mut self, cx: &mut Context<Self>) {
         self.versao += 1;
         self.rascunho = if self.dados.vazio(&self.ctx.hoje()) {
@@ -844,9 +998,19 @@ impl NovaNota {
         let config = self.config.clone();
         let dados = self.dados.clone();
         let versao = self.versao;
+        let gravado = Arc::clone(&self.rascunho_gravado);
         cx.spawn(async move |this, cx| {
             let ok = cx
                 .background_spawn(async move {
+                    // uma gravacao por vez, e so' se esta for a mais nova: a atrasada (pasta de rede) trazia de volta o rascunho
+                    // de uma nota que ja' saiu
+                    let mut ultima = gravado
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    if versao < *ultima {
+                        return true;
+                    }
+                    *ultima = versao;
                     if vazio {
                         servicos.apagar_rascunho(&config);
                         true
@@ -860,7 +1024,7 @@ impl NovaNota {
                     this.rascunho = match (vazio, ok) {
                         (true, _) => EstadoDoRascunho::Nenhum,
                         (false, true) => EstadoDoRascunho::Salvo,
-                        (false, false) => EstadoDoRascunho::Alterado,
+                        (false, false) => EstadoDoRascunho::Falhou,
                     };
                     cx.notify();
                 }
@@ -877,12 +1041,11 @@ impl NovaNota {
         self.ctx.nota_nova()
     }
 
-    /// Esvazia o formulario (e apaga o rascunho).
-    pub(super) fn limpar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.travado() {
-            return;
-        }
+    /// Esvazia o formulario, sem tocar no rascunho da pasta.
+    fn esvaziar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.dados = self.nota_nova_de_hoje();
+        self.do_modelo = false;
+        self.do_tomador = None;
         self.tomador_buscado = None;
         self.tomador_preenchido = None;
         self.esquecer_o_cadastro();
@@ -892,13 +1055,32 @@ impl NovaNota {
         self.mostrar_tudo = false;
         self.federais_abertas = false;
         self.mudou(cx);
+        // o rascunho que `mudou` agendou nao grava
         self.versao += 1;
+        self.rascunho = EstadoDoRascunho::Nenhum;
+    }
+
+    /// Esvazia o formulario (e apaga o rascunho).
+    pub(super) fn limpar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.travado() {
+            return;
+        }
+        self.esvaziar(window, cx);
+        let (versao, gravado) = (self.versao, Arc::clone(&self.rascunho_gravado));
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         cx.background_executor()
-            .spawn(async move { servicos.apagar_rascunho(&config) })
+            .spawn(async move {
+                // na mesma trava da gravacao: uma que ainda estava em andamento traria o rascunho de volta
+                let mut ultima = gravado
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if versao >= *ultima {
+                    *ultima = versao;
+                    servicos.apagar_rascunho(&config);
+                }
+            })
             .detach();
-        self.rascunho = EstadoDoRascunho::Nenhum;
     }
 
     // ---------------------------------------------------------------- navegacao

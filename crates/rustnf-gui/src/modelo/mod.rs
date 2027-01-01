@@ -70,6 +70,7 @@ pub mod nota;
 pub mod pacote;
 pub mod passos;
 pub mod pedido;
+pub mod preenchido;
 pub mod previa;
 pub mod previa_avulsa;
 pub mod rascunho;

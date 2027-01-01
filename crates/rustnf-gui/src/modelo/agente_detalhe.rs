@@ -231,6 +231,8 @@ fn do_pedido_simples(previa: &Value) -> Vec<(String, String)> {
         let t = como_texto(&previa[chave]);
         let t = if chave == "chave" {
             super::chave::em_grupos(&t)
+        } else if chave == "tipo" && !t.is_empty() {
+            tipo_em_palavras(&t)
         } else {
             t
         };
@@ -399,9 +401,40 @@ pub fn frase_da_confirmacao(a: &Aguardando) -> String {
     let sobre = if chave.is_empty() {
         String::new()
     } else {
-        format!(" (chave {})", super::agente_pedidos::encurtar_chave(chave))
+        // inteira: cortada, sumiam o CNPJ e o numero, justamente o que diz de qual nota se trata
+        format!(" (chave {})", super::chave::em_grupos(chave))
     };
-    format!("{}{sobre} {onde}.", o_que_faz(&a.acao))
+    let como = match texto(p, &["tipo"]) {
+        "" => String::new(),
+        t => format!(": {}", tipo_em_palavras(t)),
+    };
+    let faixa = if a.acao == "inutilizar_nfe" {
+        let (serie, inicio, fim) = (
+            como_texto(&p["serie"]),
+            como_texto(&p["inicio"]),
+            como_texto(&p["fim"]),
+        );
+        let ate = if fim.is_empty() || fim == inicio {
+            format!(", número {inicio}")
+        } else {
+            format!(", números {inicio} a {fim}")
+        };
+        format!(", série {serie}{ate}")
+    } else {
+        String::new()
+    };
+    format!("{}{como}{faixa}{sobre} {onde}.", o_que_faz(&a.acao))
+}
+
+/// O tipo do evento (`nao_realizada`) nas palavras de quem confirma.
+fn tipo_em_palavras(tipo: &str) -> String {
+    match tipo {
+        "ciencia" => "ciência da operação".into(),
+        "confirmacao" => "CONFIRMAÇÃO da operação".into(),
+        "desconhecimento" => "DESCONHECIMENTO da operação".into(),
+        "nao_realizada" => "OPERAÇÃO NÃO REALIZADA".into(),
+        outro => outro.replace('_', " "),
+    }
 }
 
 /// O texto do dialogo da segunda confirmacao, quando o pedido passa do limite configurado.

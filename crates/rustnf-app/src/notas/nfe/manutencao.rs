@@ -23,6 +23,8 @@ use crate::atomico;
 
 /// O nome da copia do indice que [`NotasNfe::reindexar`] deixa na pasta antes de gravar o novo.
 pub const INDICE_ANTERIOR: &str = "indice.anterior.json";
+/// Quem substituiu quem (o EPEC no lugar da nota sem resposta), fora do indice.
+const SUBSTITUICOES: &str = "substituicoes.json";
 /// O nome da copia do indice ilegivel que [`NotasNfe::reindexar`] substituiu (a [`INDICE_ANTERIOR`] fica como estava).
 pub const INDICE_ILEGIVEL: &str = "indice.ilegivel.json";
 /// O nome da lista que [`NotasNfe::exportar`] grava junto dos XML.
@@ -260,6 +262,33 @@ impl NotasNfe {
         (r.chave == chave && self.caminho_da_assinada(&r).ok()? == caminho).then_some(r)
     }
 
+    /// O par (nota, a que tomou o lugar dela) tambem num arquivo ao lado: nenhum XML o diz, e com o indice sumido ou estragado a
+    /// retomada reenviaria a nota ja' substituida, e a venda teria duas. So' grava quando ha' par novo.
+    pub(super) fn gravar_as_substituicoes(&self, indice: &Indice) -> Result<(), ErroNotas> {
+        let caminho = self.pasta.join(SUBSTITUICOES);
+        let mut pares: BTreeMap<String, (String, String)> = match super::super::ler_json(&caminho) {
+            Err(ErroNotas::Leitura) => return Err(ErroNotas::Leitura),
+            // CALADO-OK: estragado, refaz-se do indice, que e' quem vale
+            lido => lido.unwrap_or_default(),
+        };
+        let antes = pares.clone();
+        // o par da nota que nao esta no indice fica: com o indice sumido, so' este arquivo o sabe
+        for r in &indice.notas {
+            if r.substituida_por.is_empty() && r.substitui.is_empty() {
+                pares.remove(&r.chave);
+            } else {
+                pares.insert(
+                    r.chave.clone(),
+                    (r.substituida_por.clone(), r.substitui.clone()),
+                );
+            }
+        }
+        if pares == antes {
+            return Ok(());
+        }
+        gravar_json(&caminho, &pares)
+    }
+
     /// Refaz o `indice.json` a partir dos arquivos guardados: serve quando o indice se perdeu ou ficou ilegivel. O indice
     /// que havia fica copiado ao lado ([`INDICE_ANTERIOR`]). A situacao sai dos arquivos (o `nfeProc` autoriza ou denega, o
     /// evento 110111 cancela, o 110140 sem `nfeProc` e' EPEC, a NF-e assinada so' e' pendente); o que nao esta nos arquivos
@@ -272,10 +301,10 @@ impl NotasNfe {
     pub fn reindexar(&self) -> Result<Reindexado, ErroNotas> {
         // sem separar o `estado.json` de antes: isso olha o indice, e aqui ele pode ser o ilegivel
         let _trava = super::super::trava::Trava::obter(&self.pasta)?;
-        let anterior = self.indice();
+        let anterior = self.indice_do_arquivo();
         // o que nao se le' agora pode estar bom: refazer sem ele perderia o que so' ele sabe
-        if matches!(anterior, Err(ErroNotas::Leitura)) {
-            return Err(ErroNotas::Leitura);
+        if let Err(e @ (ErroNotas::Leitura | ErroNotas::MaisNovo)) = anterior {
+            return Err(e);
         }
         let mut feito = Reindexado {
             indice_ilegivel: anterior.is_err(),
@@ -291,6 +320,12 @@ impl NotasNfe {
                 copia => copia.unwrap_or_default(),
             },
         };
+        let substituicoes: BTreeMap<String, (String, String)> =
+            match super::super::ler_json(&self.pasta.join(SUBSTITUICOES)) {
+                Err(ErroNotas::Leitura) => return Err(ErroNotas::Leitura),
+                // CALADO-OK: estragado, vale o que o indice anterior disser
+                lido => lido.unwrap_or_default(),
+            };
         let mut notas: BTreeMap<String, Registro> = BTreeMap::new();
         let mut assinadas: Vec<(String, PathBuf)> = Vec::new();
         let mut eventos: Vec<(String, EventoGuardado, String)> = Vec::new();
@@ -358,6 +393,7 @@ impl NotasNfe {
                 _ => {}
             }
         }
+        let com_xml: std::collections::BTreeSet<String> = notas.keys().cloned().collect();
         for r in notas.values_mut() {
             r.eventos
                 .sort_by(|a, b| (&a.tipo, a.sequencia).cmp(&(&b.tipo, b.sequencia)));
@@ -390,6 +426,15 @@ impl NotasNfe {
                 if matches!(r.situacao, Situacao::Pendente | Situacao::Epec) {
                     r.recusa.clone_from(&a.recusa);
                     r.ja_recusada = a.ja_recusada;
+                }
+            }
+            if let Some((por, de)) = substituicoes.get(&r.chave) {
+                // o EPEC que nao chegou a ser guardado nao substitui nada
+                if r.substituida_por.is_empty() && com_xml.contains(por) {
+                    r.substituida_por.clone_from(por);
+                }
+                if r.substitui.is_empty() {
+                    r.substitui.clone_from(de);
                 }
             }
             if r.situacao == Situacao::Cancelada {

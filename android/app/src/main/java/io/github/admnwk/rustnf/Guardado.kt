@@ -25,6 +25,9 @@ internal fun <T : Any> guardaTextos(
     restore = { l -> if (l.isEmpty()) null else deTextos(l) },
 )
 
+/** Desiste da pendente que a pessoa viu, ou da que segue sem se ler; a que agora se le, ela ainda nao viu. */
+internal fun podeDesistir(lida: Boolean, reler: () -> Any?): Boolean = lida || runCatching(reler).getOrNull() == null
+
 /** A nota emitida que outra tela usa (repetir, substituir, cancelar): so' o que a identifica. */
 internal data class NotaBase(val chave: String, val numero: String) {
     constructor(n: NotaEmitida) : this(n.chave, n.numero)
@@ -60,6 +63,13 @@ internal fun mensalDoPedido(mensais: List<NotaMensal>, p: PedidoServico, emissao
     }
     return iguais.singleOrNull()?.takeIf { !it.feita }
 }
+
+/**
+ * O que se emite ainda e' a nota de todo mes `m`: o mesmo cliente. Trocado o cliente na tela, a nota e' outra, e marcar a mensal
+ * como feita esconderia a que falta.
+ */
+internal fun eDaMensal(m: NotaMensal, documento: String, nome: String): Boolean =
+    m.tomadorDocumento == documento && (documento.isNotEmpty() || m.tomadorNome.trim() == nome.trim())
 
 /**
  * A nota de todo mes, relida em `mensais` na volta: a que ficou feita (ou foi apagada) enquanto o app estava fechado nao

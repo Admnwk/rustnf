@@ -75,6 +75,22 @@ fn codigo_livre(descricao: &str, existentes: &[ProdutoDoCadastro]) -> String {
         .unwrap_or(base)
 }
 
+/// O aviso da passagem que parou no meio. O produto que ja' entrou com outro codigo nao entra de novo: ou se avisa agora, ou nunca.
+pub(super) fn aviso_da_parada(recusados: &[String], trocados: &[String]) -> String {
+    let trocou = if trocados.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " O cadastro não aceita barra no código; já entraram com outro código: {}.",
+            trocados.join("; ")
+        )
+    };
+    format!(
+        "Os produtos do programa para Windows ainda não passaram todos para o cadastro: a pasta de notas não gravou ({}). Nada se perdeu: o programa tenta de novo na próxima vez que abrir os produtos.{trocou}",
+        recusados.join("; ")
+    )
+}
+
 /// Le o arquivo antigo da pasta ate o limite; `None` se nao le ou passa do limite.
 fn ler_antigo(caminho: &Path) -> Option<Vec<u8>> {
     let arquivo = std::fs::File::open(caminho).ok()?;
@@ -113,6 +129,7 @@ fn migrar(pasta: &str, conj: &Conjunto<ProdutoDoCadastro>, crt: u8) -> Option<St
         Err(e) => return Some(erro_geral(&e.mensagem())),
     };
     let (mut trocados, mut recusados) = (Vec::new(), Vec::new());
+    let mut nao_gravou = false;
     for p in &lido.cadastro.produtos {
         let original = p.codigo.trim();
         let codigo = if original.is_empty() {
@@ -134,8 +151,21 @@ fn migrar(pasta: &str, conj: &Conjunto<ProdutoDoCadastro>, crt: u8) -> Option<St
                 }
                 existentes.push(g);
             }
-            Err(e) => recusados.push(format!("{}: {}", p.descricao, erro_geral(&e.mensagem()))),
+            Err(e) => {
+                // a recusa do produto e' definitiva; a pasta ocupada ou o disco cheio, nao
+                let m = e.mensagem();
+                nao_gravou = !m.contains("nao gravado") && !m.contains("ja existe");
+                recusados.push(format!("{}: {}", p.descricao, erro_geral(&m)));
+                if nao_gravou {
+                    // cada produto esperaria a trava da pasta de novo: com muitos, a tela ficaria minutos parada
+                    break;
+                }
+            }
         }
+    }
+    if nao_gravou {
+        // o arquivo antigo fica: a proxima leitura passa o que faltou (o que ja' entrou nao entra de novo)
+        return Some(aviso_da_parada(&recusados, &trocados));
     }
     // renomeia sempre (o arquivo fica guardado): se ficasse, um produto apagado do cadastro voltaria na leitura seguinte
     let renomeou = std::fs::rename(&antigo, Path::new(pasta).join(ARQUIVO_MIGRADO)).is_ok();
@@ -366,7 +396,7 @@ impl Servicos {
     /// Grava o produto editado na tela Produtos, numa trava so' da pasta. `anterior` e' ele como estava ao abrir a edicao
     /// (`None` = produto novo): trocado o codigo, o que a tela nao mostra (GTIN, beneficio, IBS/CBS) vai junto. Nada muda
     /// calado: recusa o codigo de outro produto e o produto que outro programa mudou ou apagou durante a edicao. O codigo
-    /// apagado na edicao continua o de antes.
+    /// apagado na edicao continua o de antes. Devolve o codigo com que o produto ficou.
     ///
     /// # Errors
     ///
@@ -376,7 +406,7 @@ impl Servicos {
         config: &Config,
         novo: &Produto,
         anterior: Option<&Produto>,
-    ) -> Result<(), ErroTela> {
+    ) -> Result<String, ErroTela> {
         let conj = conjunto(config)
             .ok_or(ErroTela::Pasta)?
             .map_err(ErroTela::Valor)?;
@@ -393,7 +423,7 @@ impl Servicos {
         match (gravado, recusa) {
             (_, Some(frase)) => Err(ErroTela::Valor(frase)),
             (Err(e), None) => Err(ErroTela::Valor(erro_geral(&e.mensagem()))),
-            (Ok(_), None) => Ok(()),
+            (Ok(item), None) => Ok(item.codigo),
         }
     }
 

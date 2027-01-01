@@ -43,7 +43,13 @@ fn interessado(config: &crate::config::Config) -> Result<String, Erro> {
     let doc: String = [&e.cnpj, &e.cpf]
         .into_iter()
         .find(|d| !d.trim().is_empty())
-        .map(|d| d.chars().filter(char::is_ascii_digit).collect())
+        // o CNPJ pode ter letras (IN RFB 2.229/2024)
+        .map(|d| {
+            d.chars()
+                .filter(char::is_ascii_alphanumeric)
+                .map(|c| c.to_ascii_uppercase())
+                .collect()
+        })
         .unwrap_or_default();
     if doc.is_empty() {
         return Err(Erro::Uso(
@@ -441,6 +447,10 @@ async fn reler_ilegiveis<T: Transporte>(
                 .gravar_lote(ambiente, documento, &[], &r.cursor)
                 .map_err(|e| sem_guardar_a_espera(e, Some(ate)))?;
             return Ok((lidos, Some(r)));
+        }
+        if matches!(r.desfecho, DesfechoDfe::NaoLocalizado) {
+            // saiu da distribuicao: nao segura a releitura dos outros, e continua na lista (ninguem o leu)
+            continue;
         }
         if !matches!(r.desfecho, DesfechoDfe::Localizado) {
             // espera ou falha: o resto fica para a proxima vez
@@ -854,16 +864,28 @@ pub struct FiltroRecebidas {
 pub fn listar(notas: &NotasNfe, filtro: &FiltroRecebidas) -> Result<Vec<Recebida>, Erro> {
     let busca = sem_acento(filtro.busca.trim());
     let digitos: String = busca.chars().filter(char::is_ascii_digit).collect();
-    Ok(notas
-        .recebidas()?
-        .listar()?
+    // o CNPJ com letras, digitado com ou sem a pontuacao
+    let documento: String = (busca.chars())
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_uppercase())
+        .collect();
+    let todas = notas.recebidas()?.listar()?;
+    // com o CNPJ de letras achado, os digitos soltos dele trariam nota de outros; sem achar (`CNPJ 11.222...`, `NFe` + a chave), as
+    // letras sao rotulo, e valem os digitos
+    let com_letras = documento.len() >= 8
+        && documento != digitos
+        && !digitos.is_empty()
+        && todas.iter().any(|r| r.emitente.contains(&documento));
+    Ok(todas
         .into_iter()
         .filter(|r| filtro.situacao.is_none_or(|s| r.situacao == s))
         .filter(|r| {
             busca.is_empty()
                 || sem_acento(&r.emitente_nome).contains(&busca)
                 || (!digitos.is_empty()
+                    && !com_letras
                     && (r.emitente.contains(&digitos) || r.chave.contains(&digitos)))
+                || (com_letras && r.emitente.contains(&documento))
         })
         .collect())
 }
@@ -911,7 +933,10 @@ pub fn fila(
     let cursor = pasta.cursor(ambiente, &documento)?;
     Ok(Fila {
         ultima_busca: pasta.cursor_gravado_em(ambiente, &documento)?,
-        espera: cursor.espera.filter(|e| e.ate > agora),
+        // a que passa de duas horas foi gravada com o relogio adiantado (a busca tambem a ignora)
+        espera: cursor
+            .espera
+            .filter(|e| e.ate > agora && e.ate <= agora + chrono::Duration::hours(2)),
         ilegiveis: pasta.ilegiveis()?.len(),
     })
 }

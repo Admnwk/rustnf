@@ -257,7 +257,7 @@ intermediário); procuração e outra raiz de CNPJ não entram.
 * ~~o pacote do mês para o contador~~ **feito**: em Notas emitidas, escolher o mês e enviar o ZIP (XML, eventos e
   lista) pelo app que a pessoa quiser;
 * celular e computador com a mesma pasta de notas, sincronizada por uma pasta do próprio usuário (Drive, OneDrive), sem
-  servidor do projeto;
+  servidor do projeto (antes, a numeração precisa valer entre os dois: hoje só UM aparelho pode emitir numa pasta assim);
 * a nota descrita em texto livre ("corte de cabelo 50 reais para Ana"), interpretada no próprio aparelho, sempre com a
   revisão antes de emitir.
 

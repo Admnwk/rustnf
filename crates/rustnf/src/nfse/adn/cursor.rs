@@ -54,7 +54,9 @@ impl CursorAdn {
     /// A espera que ainda vale em `agora`, se houver.
     #[must_use]
     pub fn aguardar_ate(&self, agora: DateTime<Utc>) -> Option<DateTime<Utc>> {
-        self.espera_ate.filter(|ate| *ate > agora)
+        // a espera e' de uma hora: a que passa de duas foi gravada com o relogio adiantado, e prenderia a busca por dias
+        self.espera_ate
+            .filter(|ate| *ate > agora && *ate <= agora + chrono::Duration::hours(2))
     }
 
     /// O primeiro NSU que falta, se algum.
@@ -186,11 +188,14 @@ mod testes {
     #[test]
     fn a_espera_vencida_nao_conta() {
         let agora = Utc::now();
-        let c = CursorAdn {
+        let mut c = CursorAdn {
             espera_ate: Some(agora + ESPERA),
             ..CursorAdn::novo()
         };
         assert_eq!(c.aguardar_ate(agora), Some(agora + ESPERA));
         assert_eq!(c.aguardar_ate(agora + ESPERA), None);
+        // gravada com o relogio adiantado em um mes: acertado o relogio, ela nao prende a busca
+        c.espera_ate = Some(agora + chrono::Duration::days(31));
+        assert_eq!(c.aguardar_ate(agora), None);
     }
 }

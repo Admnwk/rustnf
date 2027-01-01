@@ -15,7 +15,9 @@ use rustnf_app::notas::NumeroReservado;
 use serde_json::{json, Map, Value};
 
 use super::ambiente::Ambiente;
-use super::mascara::{data_br_para_iso, dinheiro_para_decimal, iso_para_data_br};
+use super::mascara::{
+    data_br_para_iso, dinheiro_para_centavos, dinheiro_para_decimal, iso_para_data_br,
+};
 use super::nota::{DadosNota, Regime};
 
 /// O que a nota precisa saber do mundo: o emitente, as aliquotas publicadas, a folga do relogio, o ambiente e o dia
@@ -104,6 +106,13 @@ fn dinheiro(mapa: &mut Map<String, Value>, chave: &str, valor: &str) {
     }
 }
 
+/// O dinheiro opcional: zero e' o mesmo que nao informar. O MEI que digitou `0` numa retencao tinha a nota recusada (E0676).
+fn dinheiro_se_houver(mapa: &mut Map<String, Value>, chave: &str, valor: &str) {
+    if dinheiro_para_centavos(valor) != Some(0) {
+        dinheiro(mapa, chave, valor);
+    }
+}
+
 /// Percentual digitado (`2,5`) como decimal com ponto no JSON, se houver.
 pub(super) fn percentual(valor: &str) -> Option<String> {
     let t = valor.trim().replace(',', ".");
@@ -167,12 +176,16 @@ fn servico(d: &DadosNota) -> Value {
 
 fn federal(d: &DadosNota) -> Option<Value> {
     let mut f = Map::new();
-    dinheiro(&mut f, "retencao_irrf", &d.irrf);
-    dinheiro(&mut f, "retencao_csll", &d.csll);
-    dinheiro(&mut f, "retencao_cp", &d.previdencia);
+    dinheiro_se_houver(&mut f, "retencao_irrf", &d.irrf);
+    dinheiro_se_houver(&mut f, "retencao_csll", &d.csll);
+    dinheiro_se_houver(&mut f, "retencao_cp", &d.previdencia);
     let mut p = Map::new();
     texto(&mut p, "cst", &d.pis_cst);
-    dinheiro(&mut p, "base", &d.pis_base);
+    if d.pis_cst.trim().is_empty() {
+        dinheiro_se_houver(&mut p, "base", &d.pis_base);
+    } else {
+        dinheiro(&mut p, "base", &d.pis_base);
+    }
     percentual_em(&mut p, "aliquota_pis", &d.pis_aliquota_pis);
     percentual_em(&mut p, "aliquota_cofins", &d.pis_aliquota_cofins);
     if let Ok(tipo) = d.pis_tipo_retencao.trim().parse::<u8>() {
@@ -200,8 +213,8 @@ fn total(d: &DadosNota, regime: Regime) -> Value {
 fn valores(d: &DadosNota, regime: Regime) -> Value {
     let mut v = Map::new();
     dinheiro(&mut v, "servico", &d.valor_servico);
-    dinheiro(&mut v, "desconto_incondicionado", &d.desc_incondicionado);
-    dinheiro(&mut v, "desconto_condicionado", &d.desc_condicionado);
+    dinheiro_se_houver(&mut v, "desconto_incondicionado", &d.desc_incondicionado);
+    dinheiro_se_houver(&mut v, "desconto_condicionado", &d.desc_condicionado);
     let mut m = Map::new();
     m.insert("tributacao".into(), json!(d.tributacao));
     m.insert("retencao".into(), json!(d.retencao));
@@ -374,6 +387,31 @@ pub(crate) mod testes {
         assert!(p.get("competencia").is_none());
         assert!(p.get("tomador").is_none());
         assert!(p["valores"].get("federal").is_none());
+    }
+
+    /// Zero numa retencao ou num desconto e' nao informar, como sempre foi: o MEI que digitou `0` tinha a nota recusada (E0676).
+    #[test]
+    fn zero_no_dinheiro_opcional_nao_entra_no_json() {
+        let com = |v: &str| {
+            let mut d = nota_do_caso();
+            for campo in [
+                &mut d.irrf,
+                &mut d.csll,
+                &mut d.previdencia,
+                &mut d.pis_base,
+                &mut d.desc_incondicionado,
+                &mut d.desc_condicionado,
+            ] {
+                *campo = v.into();
+            }
+            d.pis_cst.clear();
+            montar_pedido(&d, &ctx_do_caso())
+        };
+        assert_eq!(com("0,00"), com(""));
+        assert_eq!(com("0"), com(""));
+        let cheio = com("1,00");
+        assert_eq!(cheio["valores"]["federal"]["retencao_irrf"], "1.00");
+        assert_eq!(cheio["valores"]["desconto_condicionado"], "1.00");
     }
 
     #[test]

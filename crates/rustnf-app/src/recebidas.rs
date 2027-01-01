@@ -279,14 +279,33 @@ impl NumeracaoFora {
 /// # Errors
 ///
 /// [`Erro::Entrada`] se o indice esta ilegivel.
-pub fn numeracao_fora(notas: &Notas, emitente: &Emitente) -> Result<Option<NumeracaoFora>, Erro> {
-    numeracao_da_pasta(&PastaRecebidas::abrir(notas)?, notas, emitente)
+///
+/// `ambiente`: `producao` ou `restrita`; so' as notas dele contam.
+pub fn numeracao_fora(
+    notas: &Notas,
+    emitente: &Emitente,
+    ambiente: &str,
+) -> Result<Option<NumeracaoFora>, Erro> {
+    numeracao_da_pasta(&PastaRecebidas::abrir(notas)?, notas, emitente, ambiente)
+}
+
+/// A nota recebida diz, no XML guardado, que e' do outro ambiente: a nota de teste nao gasta a numeracao da producao.
+fn e_do_outro_ambiente(pasta: &PastaRecebidas, chave: &str, ambiente: &str) -> bool {
+    let outro = if ambiente == "producao" { "2" } else { "1" };
+    // CALADO-OK: sem XML legivel ela conta como valida, e o aviso da numeracao aparece (a pessoa confere antes de aceitar)
+    pasta
+        .caminho_do_xml(chave)
+        .ok()
+        .and_then(|c| std::fs::read_to_string(c).ok())
+        .and_then(|x| rustnf::nfse::leitura::ler_nfse(&x).ok())
+        .is_some_and(|n| n.ambiente.trim() == outro)
 }
 
 fn numeracao_da_pasta(
     pasta: &PastaRecebidas,
     notas: &Notas,
     emitente: &Emitente,
+    ambiente: &str,
 ) -> Result<Option<NumeracaoFora>, Erro> {
     let serie = Some(emitente.serie.trim())
         .filter(|s| !s.is_empty())
@@ -297,6 +316,9 @@ fn numeracao_da_pasta(
     // o indice ilegivel e' erro, como nos outros caminhos (antes a conferencia sumia calada e a numeracao usada fora
     // do programa deixava de ser avisada)
     let proximo = notas.proximo_numero(serie)?;
+    // o indice das emitidas se le' uma vez, e nao uma por nota recebida
+    let emitidas: std::collections::HashSet<String> =
+        notas.listar()?.into_iter().map(|r| r.chave).collect();
     let (mut maior, mut quantas) = (0_u64, 0_usize);
     for r in pasta.listar()? {
         if r.papel != Papel::Emitente || serie_normal(&r.serie_dps) != Some(normal) {
@@ -306,12 +328,10 @@ fn numeracao_da_pasta(
             continue;
         };
         // a nota que o programa emitiu esta na pasta de emitidas e ja conta na numeracao
-        match notas.registro(&r.chave) {
-            Ok(_) => continue,
-            Err(ErroNotas::NaoEncontrada) => {}
-            Err(e) => return Err(e.into()),
+        if emitidas.contains(&r.chave) {
+            continue;
         }
-        if numero >= proximo {
+        if numero >= proximo && !e_do_outro_ambiente(pasta, &r.chave, ambiente) {
             quantas += 1;
             maior = maior.max(numero);
         }
@@ -364,7 +384,7 @@ pub async fn sincronizar(
     }
     .map(em_brasilia);
     Ok(Sincronizada {
-        avisos: numeracao_da_pasta(&pasta, notas, emitente)?
+        avisos: numeracao_da_pasta(&pasta, notas, emitente, ambiente)?
             .map(|n| n.aviso())
             .into_iter()
             .collect(),

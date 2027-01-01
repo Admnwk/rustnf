@@ -59,6 +59,28 @@ class MascarasTest {
         assertEquals("0,50", Mascaras.limparValor("0.500"))
     }
 
+    /** Tecla a tecla, como no aparelho: o que o motor recebe e' o que a pessoa escreveu. */
+    @Test
+    fun valorDigitadoTeclaATeclaNaoPerdeZeroNemViraOutro() {
+        fun teclar(teclas: String): String {
+            var campo = ""
+            for (t in teclas) campo = Mascaras.digitarValor(if (t == '<') campo.dropLast(1) else campo + t)
+            return campo
+        }
+        for ((teclas, vale) in listOf(
+            "1.500" to "1500", "12.50" to "12,50", "1.5" to "1,5", "1234<" to "123", "1.234,56" to "1234,56", "0,50" to "0,50",
+        )) {
+            val campo = teclar(teclas)
+            assertEquals(teclas, true, Mascaras.valorServe(campo))
+            assertEquals(teclas, vale, Mascaras.limparValor(campo))
+        }
+        for (t in listOf("12.3456", "1,2,3", "1,234", ".", "12345678901234", "1.23.456", "1.0000", "1.500.0000", "1,000", "1,500")) {
+            assertEquals(t, false, Mascaras.valorServe(teclar(t)))
+        }
+        assertEquals("1.500", Mascaras.valor("1.500"))
+        assertEquals("1.500", Mascaras.valor("1500"))
+    }
+
     @Test
     fun valorMostraOMilharEOCompletoMostraOsCentavos() {
         assertEquals("", Mascaras.valor(""))
@@ -96,5 +118,27 @@ class MascarasTest {
             val (ida, _) = Mascaras.mapa(limpo, mostrado)
             limpo.forEachIndexed { i, c -> assertEquals(c, mostrado[ida[i]]) }
         }
+    }
+
+    /** Depois da nota autorizada o formulario fica cheio, e a segunda igual saia sem aviso. */
+    @Test
+    fun aNotaIgualDeHojeEReconhecida() {
+        val n = uniffi.rustnf_ffi.NotaEmitida(
+            "c", "7", "1", "3", "2026-12-31", "1.500,00", "autorizada", "52998224725", "Maria",
+        )
+        val valor = Mascaras.valorCompleto(Mascaras.limparValor("1.500,00"))
+        assertEquals(true, notaIgualA(n, "52998224725", valor, "2026-12-31"))
+        assertEquals(false, notaIgualA(n, "52998224725", valor, "2027-01-01"))
+        assertEquals(false, notaIgualA(n, "", valor, "2026-12-31"))
+        assertEquals(true, notaIgualA(n.copy(situacao = "em analise fiscal"), "52998224725", valor, "2026-12-31"))
+        assertEquals(false, notaIgualA(n.copy(situacao = "cancelada"), "52998224725", valor, "2026-12-31"))
+    }
+
+    /** O `message` da ligacao gerada leva o nome do campo (`mensagem=...`): a tela mostra so' a frase. */
+    @Test
+    fun oErroDoMotorChegaSemONomeDoCampo() {
+        val e = uniffi.rustnf_ffi.ErroMotor.Falha("nao foi possivel gravar o mes de abertura")
+        assertEquals("nao foi possivel gravar o mes de abertura", mensagem(e, "generico"))
+        assertEquals("generico", mensagem(IllegalStateException("detalhe interno"), "generico"))
     }
 }

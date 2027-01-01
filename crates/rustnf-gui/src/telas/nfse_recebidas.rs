@@ -25,7 +25,6 @@ use gpui_kit::{
     UniformListScrollHandle, Window,
 };
 use rustnf_app::config::Config;
-use rustnf_app::segredo::Segredo;
 
 use super::lista_recebidas::{
     aviso_com_botao, cabecalho_de_colunas, lendo_a_pasta, linha_da_fila, painel_do_detalhe,
@@ -77,6 +76,7 @@ pub(super) struct TelaNfseRecebidas {
     pub(super) fila: FilaNfse,
     /// A numeracao de DPS usada fora do programa, se ha (vale ate a pessoa ajustar).
     pub(super) aviso: Option<AvisoDeNumeracao>,
+    pub(super) numeracao_nao_lida: bool,
     /// O que a ultima busca respondeu (fica na tela ate a proxima acao).
     pub(super) ultima_resposta: Option<DesfechoBuscaNfse>,
     /// A busca esta rodando.
@@ -97,7 +97,6 @@ pub(super) struct TelaNfseRecebidas {
     danfse: detalhe::EstadoDoDanfse,
     erro: Option<String>,
     chave_copiada: bool,
-    pub(super) senha_da_sessao: Option<Segredo>,
     senha_pedida: Option<Entity<DialogoSenha>>,
     sub_senha: Option<Subscription>,
     _subs: Vec<Subscription>,
@@ -139,6 +138,7 @@ impl TelaNfseRecebidas {
             lista: ListaNfseRecebidas::default(),
             fila: FilaNfse::default(),
             aviso: None,
+            numeracao_nao_lida: false,
             ultima_resposta: None,
             buscando: None,
             trocas: 0,
@@ -155,7 +155,6 @@ impl TelaNfseRecebidas {
             danfse: detalhe::EstadoDoDanfse::Parado,
             erro: None,
             chave_copiada: false,
-            senha_da_sessao: None,
             senha_pedida: None,
             sub_senha: None,
             _subs: vec![s1],
@@ -181,13 +180,15 @@ impl TelaNfseRecebidas {
             self.versao += 1;
             self.versao_do_detalhe += 1;
             self.danfse = detalhe::EstadoDoDanfse::Parado;
-            self.senha_da_sessao = None;
             self.trocas += 1;
             self.carga = Carga::Nova;
+            let busca = self.busca.read(cx).value().to_string();
             self.lista = ListaNfseRecebidas::default();
+            self.lista.definir_busca(&busca);
             // a espera e a numeracao sao da empresa de antes
             self.fila = FilaNfse::default();
             self.aviso = None;
+            self.numeracao_nao_lida = false;
             self.escolhida = None;
             self.detalhe = detalhe::Conteudo::Vazio;
             self.ultima_resposta = None;
@@ -231,9 +232,17 @@ impl TelaNfseRecebidas {
                 }
                 match r {
                     Ok(dados) => {
+                        // o foco e' da nota, nao da posicao: as que chegam empurram as outras
+                        let focada = (this.em_foco)
+                            .and_then(|i| this.lista.linha(i).map(|l| l.chave.clone()));
                         this.lista = this.lista.recarregada(&dados.registros);
+                        this.em_foco = focada.and_then(|c| {
+                            (0..this.lista.quantas())
+                                .find(|i| this.lista.linha(*i).is_some_and(|l| l.chave == c))
+                        });
                         this.fila = dados.fila;
                         this.aviso = dados.numeracao.as_ref().map(AvisoDeNumeracao::de);
+                        this.numeracao_nao_lida = dados.numeracao_nao_lida;
                         this.carga = Carga::Pronta;
                         this.marcar_o_fim_da_espera(cx);
                         this.reler_o_detalhe(cx);
@@ -643,6 +652,14 @@ impl TelaNfseRecebidas {
                 cx,
             ))
             .children(numeracao)
+            .children(self.numeracao_nao_lida.then(|| {
+                faixa(
+                    Gravidade::Aviso,
+                    "Não foi possível ler na pasta de notas se outro sistema já usou a numeração desta empresa. Clique em Atualizar antes de emitir.",
+                    cx,
+                )
+                .id("nfse-recebidas-numeracao-nao-lida")
+            }))
             .child(self.barra(cx))
             .child(fila)
             .children(avisos)

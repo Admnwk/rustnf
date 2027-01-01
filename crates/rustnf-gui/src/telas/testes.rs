@@ -730,3 +730,96 @@ fn o_selo_da_janela_diz_que_o_endereco_nao_e_oficial(cx: &mut TestAppContext) {
         });
     });
 }
+
+/// O arquivo mudou por fora e o Salvar recusa; seguindo a mensagem (descartar e refazer), salva.
+#[gpui_kit::test]
+fn descartar_le_o_arquivo_que_mudou_por_fora_e_o_salvar_volta(cx: &mut TestAppContext) {
+    let pasta = PastaTemporaria::nova("janela-mudou-por-fora");
+    let pfx = pasta.certificado("a.pfx", CNPJ, SENHA, 365);
+    let arquivo = arquivo_completo(&pasta, &pfx);
+    let (janela, raiz) = abrir(
+        cx,
+        servicos(&arquivo, Arc::new(CofreEmMemoria::novo()), sem_rede()),
+    );
+    cx.run_until_parked();
+    cx.update(|cx| {
+        raiz.update(cx, |r, cx| {
+            r.tela = Tela::Configuracoes;
+            cx.notify();
+        });
+    });
+    let mut por_fora = Config::ler(&arquivo).unwrap();
+    por_fora.emitente.inscricao_municipal = "777".into();
+    por_fora.salvar(&arquivo).unwrap();
+    digitar(cx, janela, "nome", "OFICINA NOVA LTDA", true);
+    clicar(cx, janela, "salvar");
+    assert_eq!(
+        Config::ler(&arquivo).unwrap().emitente.nome,
+        "OFICINA TESTE",
+        "o que mudou por fora nao se perde"
+    );
+    cx.update_window(janela.into(), |_, window, cx| {
+        window.press("ctrl-shift-d", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    digitar(cx, janela, "nome", "OFICINA NOVA LTDA", true);
+    clicar(cx, janela, "salvar");
+    let lido = Config::ler(&arquivo).unwrap();
+    assert_eq!(
+        (
+            lido.emitente.nome.as_str(),
+            lido.emitente.inscricao_municipal.as_str()
+        ),
+        ("OFICINA NOVA LTDA", "777")
+    );
+}
+
+/// Os botoes de guardar e de apagar a senha, e os da tabela de aliquotas, fazem o que dizem.
+#[gpui_kit::test]
+fn os_botoes_da_senha_e_das_aliquotas_fazem_o_que_dizem(cx: &mut TestAppContext) {
+    let pasta = PastaTemporaria::nova("janela-senha-aliquotas");
+    let pfx = pasta.certificado("a.pfx", CNPJ, SENHA, 365);
+    let arquivo = arquivo_completo(&pasta, &pfx);
+    let cofre = Arc::new(CofreEmMemoria::novo());
+    let (janela, raiz) = abrir(cx, servicos(&arquivo, Arc::clone(&cofre), sem_rede()));
+    cx.run_until_parked();
+    let na_secao = |cx: &mut TestAppContext, s: super::raiz::Secao| {
+        cx.update(|cx| {
+            raiz.update(cx, |r, cx| {
+                r.tela = Tela::Configuracoes;
+                r.secao = s;
+                cx.notify();
+            });
+        });
+    };
+    let ate = |cx: &mut TestAppContext, o_que: &str, guardada: bool| {
+        let cofre = Arc::clone(&cofre);
+        super::testes_notas::esperar_ate(cx, o_que, move |_| {
+            cofre.ler(CNPJ).unwrap().is_some() == guardada
+        });
+        cx.run_until_parked();
+    };
+    na_secao(cx, super::raiz::Secao::Sefin);
+    digitar(cx, janela, "senha", SENHA, false);
+    clicar(cx, janela, "guardar-senha");
+    ate(cx, "a senha no cofre", true);
+    let r = raiz.clone();
+    super::testes_notas::esperar_ate(cx, "a tela saber da senha", move |cx| {
+        cx.update(|cx| r.read(cx).senha_guardada == Some(true))
+    });
+    clicar(cx, janela, "apagar-senha");
+    clicar(cx, janela, "cancel");
+    assert!(cofre.ler(CNPJ).unwrap().is_some(), "cancelar nao apaga");
+    clicar(cx, janela, "apagar-senha");
+    clicar(cx, janela, "ok");
+    ate(cx, "a senha apagada", false);
+
+    na_secao(cx, super::raiz::Secao::Aliquotas);
+    let linhas = |cx: &mut TestAppContext| cx.update(|cx| raiz.read(cx).entradas.aliquotas.len());
+    let antes = linhas(cx);
+    clicar(cx, janela, "adicionar-aliquota");
+    assert_eq!(linhas(cx), antes + 1);
+    clicar(cx, janela, "remover-aliquota-0");
+    assert_eq!(linhas(cx), antes);
+}

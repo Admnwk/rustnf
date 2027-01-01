@@ -219,8 +219,20 @@ impl NotasNfe {
         NotasRecebidas::abrir(&self.pasta)
     }
 
+    /// O indice, com a conferencia do arquivo sumido: emitir com a lista sumida criava outra so' com a nota do momento, e as
+    /// antigas (e os numeros delas) deixavam de aparecer.
     fn indice(&self) -> Result<Indice, ErroNotas> {
+        let indice = self.indice_do_arquivo()?;
+        if indice.notas.is_empty() {
+            super::manutencao::conferir_se_o_indice_sumiu(&self.pasta, INDICE)?;
+        }
+        Ok(indice)
+    }
+
+    /// O indice como esta no arquivo; sem o arquivo, vazio.
+    fn indice_do_arquivo(&self) -> Result<Indice, ErroNotas> {
         let mut indice: Indice = ler_json(&self.pasta.join(INDICE))?;
+        super::versao_conhecida(indice.versao)?;
         for f in indice
             .inutilizacoes
             .iter_mut()
@@ -241,6 +253,7 @@ impl NotasNfe {
         indice
             .inutilizacoes
             .sort_by(|a, b| (&a.serie, a.inicio).cmp(&(&b.serie, b.inicio)));
+        self.gravar_as_substituicoes(&indice)?;
         gravar_json(&self.pasta.join(INDICE), &indice)
     }
 
@@ -514,6 +527,7 @@ impl NotasNfe {
             pendente.nao_consta_desde = None;
         }
         let nova = !crate::disco::ha(&caminho).map_err(|_| ErroNotas::Leitura)?;
+        super::manutencao::a_lista_nasce_antes(&self.pasta.join(INDICE), &Indice::default())?;
         atomico::gravar(&caminho, nfe_assinada.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
         indice.notas.retain(|r| r.chave != registro.chave);
         indice.notas.push(Registro {
@@ -920,7 +934,15 @@ impl NotasNfe {
         let ambiente = ambiente_de(&faixa.ambiente);
         let caminho = self.caminho_da_faixa(ano, &serie, faixa.inicio, faixa.fim, ambiente);
         let _trava = self.travar()?;
-        let mut indice = self.indice()?;
+        let mut indice = match self.indice() {
+            // a lista sumiu com o pedido no ar: a faixa que a SEFAZ registrou fica guardada, e o `reindexar` a acha
+            Err(ErroNotas::IndiceSumiu) => {
+                self.abrir_lugar_para_a_faixa(&caminho, ano, &serie, faixa)?;
+                atomico::gravar(&caminho, proc_inut.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
+                return Err(ErroNotas::IndiceSumiu);
+            }
+            lido => lido?,
+        };
         let na_faixa = |r: &Registro| {
             ambiente_de(&r.ambiente) == ambiente
                 && numero_da_serie(r, &serie)

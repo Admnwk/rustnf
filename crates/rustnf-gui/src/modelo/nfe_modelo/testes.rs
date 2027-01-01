@@ -272,7 +272,9 @@ fn a_correcao_sem_editar_e_a_mesma_nota() {
         let mut d = dados_basicos();
         d.pagamento = Pagamento::APrazo;
         d.parcelas = "3".into();
-        d.primeiro_vencimento = Utc::now().format("%d/%m/%Y").to_string();
+        d.primeiro_vencimento = rustnf_app::nfe::hoje_em_brasilia()
+            .format("%d/%m/%Y")
+            .to_string();
         d
     };
     let com_st = com(|d| {
@@ -403,16 +405,16 @@ fn a_correcao_que_nao_monta_diz_por_que() {
 fn a_correcao_aceita_o_vencimento_que_passou() {
     let mut d = dados_basicos();
     d.pagamento = Pagamento::APrazo;
-    let ontem = Utc::now() - Duration::days(1);
+    let hoje = rustnf_app::nfe::hoje_em_brasilia();
+    let ontem = hoje - Duration::days(1);
     d.primeiro_vencimento = ontem.format("%d/%m/%Y").to_string();
     let c = contexto(1, None);
     let vencida = |d: &DadosNfe| {
         (pendencias(d, &c).iter()).any(|p| p.mensagem.contains("parcela vence antes d"))
     };
     assert!(vencida(&d));
-    let dia = |dias| (Utc::now() - Duration::days(dias)).to_rfc3339();
     d.corrige = CorrecaoNfe::da_linha(&Registro {
-        emissao: dia(2),
+        emissao: (Utc::now() - Duration::days(2)).to_rfc3339(),
         chave: "k".into(),
         serie: "1".into(),
         numero: "3".into(),
@@ -420,6 +422,6 @@ fn a_correcao_aceita_o_vencimento_que_passou() {
     });
     assert!(d.corrige.is_some() && !vencida(&d));
     // mas nao antes da emissao dela
-    d.corrige.as_mut().unwrap().emissao = dia(0)[..10].to_string();
+    d.corrige.as_mut().unwrap().emissao = hoje.to_string();
     assert!(vencida(&d));
 }

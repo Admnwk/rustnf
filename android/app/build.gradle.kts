@@ -49,6 +49,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // convive com a versao publicada no mesmo aparelho, sem tocar no que ela guardou
+            applicationIdSuffix = ".teste"
+            versionNameSuffix = "-teste"
+        }
         release {
             if (chave != null) signingConfig = signingConfigs.getByName("publicada")
         }

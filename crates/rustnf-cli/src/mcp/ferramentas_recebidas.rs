@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use super::ferramentas::{argumentos, resultado_estruturado, Ferramenta, Uso};
 use super::schemas_recebidas as schemas;
-use crate::acesso::Classe;
+use crate::acesso::{Classe, Contexto};
 use crate::erro::Erro;
 use crate::http::recebidas::{PedidoChave, PedidoLista, PedidoSincronizar};
 use crate::http::Estado;
@@ -42,12 +42,19 @@ pub(super) const FERRAMENTAS: [Ferramenta; 3] = [
 ];
 
 /// Executa a ferramenta das NFS-e recebidas `nome`. O pedido com campo desconhecido e' recusado (estrito).
-pub(super) async fn rodar(nome: &str, estado: &Estado, args: Value) -> Result<Value, Erro> {
+pub(super) async fn rodar(
+    nome: &str,
+    estado: &Estado,
+    ctx: &Contexto,
+    args: Value,
+) -> Result<Value, Erro> {
     match nome {
         "sincronizar_nfse_recebidas" => {
             let em = estado.emissao.as_ref().ok_or(Erro::Interno)?;
             let p: PedidoSincronizar = argumentos(args)?;
-            let s = estado.sincronizar_nfse_recebidas(em, &p).await?;
+            let s = estado
+                .sincronizar_nfse_recebidas(em, &p, ctx.perfil)
+                .await?;
             Ok(resultado_estruturado(s.corpo_com_erro(), s.erro.is_some()))
         }
         "listar_nfse_recebidas" => {

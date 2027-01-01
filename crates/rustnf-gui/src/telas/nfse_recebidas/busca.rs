@@ -61,13 +61,8 @@ impl TelaNfseRecebidas {
         let fabrica = servicos.fabrica();
         let config = self.config.clone();
         let trocas = self.trocas;
-        let usada = digitada.or_else(|| {
-            self.senha_da_sessao
-                .as_ref()
-                .map(|s| Segredo::novo(s.expor().to_string()))
-        });
+        let usada = digitada;
         let digitou = usada.is_some();
-        let para_guardar = usada.as_ref().map(|s| Segredo::novo(s.expor().to_string()));
         cx.spawn_in(window, async move |this, cx| {
             let (s2, c2) = (Arc::clone(&servicos), config.clone());
             let preparo = cx
@@ -96,9 +91,6 @@ impl TelaNfseRecebidas {
                 }
             };
             this.update(cx, |this, cx| {
-                if para_guardar.is_some() && this.trocas == trocas {
-                    this.senha_da_sessao = para_guardar;
-                }
                 this.buscando = Some(Etapa::Enviando);
                 cx.notify();
             })

@@ -45,6 +45,12 @@ impl TelaCadastros {
 
     /// "Cliente novo": formulario vazio.
     pub(in crate::telas) fn novo_cliente(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tem_o_que_perder() {
+            self.perguntar_antes_de_sair(window, cx, move |t, window, cx| {
+                t.novo_cliente(window, cx);
+            });
+            return;
+        }
         self.abrir_cliente(Edicao::NovoCliente, FormCliente::novo(), window, cx);
     }
 
@@ -56,6 +62,12 @@ impl TelaCadastros {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.tem_o_que_perder() {
+            self.perguntar_antes_de_sair(window, cx, move |t, window, cx| {
+                t.novo_cliente_com(form.clone(), window, cx);
+            });
+            return;
+        }
         if self.aba != Aba::Clientes {
             self.escolher_aba(Aba::Clientes, window, cx);
         }
@@ -70,6 +82,13 @@ impl TelaCadastros {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let pedido = apelido.to_owned();
+        if self.tem_o_que_perder() {
+            self.perguntar_antes_de_sair(window, cx, move |t, window, cx| {
+                t.editar_cliente(&pedido, window, cx);
+            });
+            return;
+        }
         let Some(c) = self.clientes.iter().find(|c| c.apelido == apelido).cloned() else {
             return;
         };
@@ -79,6 +98,7 @@ impl TelaCadastros {
             window,
             cx,
         );
+        self.cliente_aberto = Some(c);
     }
 
     fn abrir_cliente(
@@ -89,7 +109,9 @@ impl TelaCadastros {
         cx: &mut Context<Self>,
     ) {
         self.edicao = edicao;
+        self.abertura += 1;
         self.form_cliente = form;
+        self.cliente_aberto = None;
         self.erros_cliente.clear();
         self.erro_geral = None;
         self.aviso_cep = None;
@@ -122,9 +144,8 @@ impl TelaCadastros {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let texto = texto.to_string();
         if let Some(e) = self.entradas_cliente.get(&c) {
-            e.update(cx, |e, cx| e.set_value(texto, window, cx));
+            crate::telas::digitacao::reescrever(e, texto, window, cx);
         }
     }
 
@@ -210,11 +231,12 @@ impl TelaCadastros {
             }
         };
         let busca = self.servicos.busca_cep();
+        let abertura = self.abertura;
         self.buscando_cep = true;
         self.aviso_cep = None;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
-            let r = match crate::fora::rede(busca.buscar(cep)) {
+            let r = match crate::fora::rede(busca.buscar(cep.clone())) {
                 Some(tarefa) => tarefa
                     .await
                     .unwrap_or(Err(rustnf_app::cep::ErroCep::Indisponivel)),
@@ -222,6 +244,15 @@ impl TelaCadastros {
             };
             this.update_in(cx, |this, window, cx| {
                 this.buscando_cep = false;
+                // a pessoa trocou o CEP (outro cliente, nota nova) enquanto a busca voltava: a resposta nao e' mais desta tela
+                let agora = this.form_cliente.texto(CampoCliente::Cep);
+                if this.abertura != abertura
+                    || !this.edicao.e_de_cliente()
+                    || rustnf_app::cep::cep_limpo(&agora).ok() != Some(cep)
+                {
+                    cx.notify();
+                    return;
+                }
                 match r {
                     Ok(e) => {
                         for (c, valor) in [
@@ -272,20 +303,42 @@ impl TelaCadastros {
             Modo::Trocar
         };
         let cliente = self.form_cliente.para_cliente();
+        let enviado = (self.edicao.clone(), self.form_cliente.clone());
+        let abertura = self.abertura;
         self.salvando = true;
         self.erros_cliente.clear();
         self.erro_geral = None;
+        let aberto = self.cliente_aberto.clone();
         let (servicos, config) = (std::sync::Arc::clone(&self.servicos), self.config.clone());
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let r = cx
-                .background_spawn(async move { servicos.gravar_cadastro(&config, cliente, modo) })
+                .background_spawn(async move {
+                    match (modo, aberto) {
+                        (Modo::Trocar, Some(antes)) => {
+                            servicos.trocar_cadastro(&config, cliente, &antes)
+                        }
+                        _ => servicos.gravar_cadastro(&config, cliente, modo),
+                    }
+                })
                 .await;
             this.update_in(cx, |this, window, cx| {
                 this.salvando = false;
+                // a pessoa abriu outro (ou seguiu digitando) enquanto este gravava: o formulario de agora fica
+                let o_mesmo = enviado == (this.edicao.clone(), this.form_cliente.clone());
                 match r {
+                    Err(e) if !o_mesmo => window.push_notification(
+                        Notification::warning(e.texto()).title("Não foi guardado"),
+                        cx,
+                    ),
                     Ok(c) => {
-                        this.edicao = Edicao::Nenhuma;
+                        if o_mesmo {
+                            this.edicao = Edicao::Nenhuma;
+                        } else if this.abertura == abertura && this.edicao != Edicao::Nenhuma {
+                            // a pessoa seguiu digitando no mesmo: o proximo Guardar troca o que acabou de ser gravado
+                            this.edicao = Edicao::EditarCliente(c.apelido.clone());
+                            this.cliente_aberto = Some(c.clone());
+                        }
                         this.aviso = None;
                         window.push_notification(
                             Notification::success(format!(
@@ -310,7 +363,11 @@ impl TelaCadastros {
                             }
                         }
                     }
-                    Err(outro) => this.erro_geral = Some(outro.texto()),
+                    Err(outro) => {
+                        this.erro_geral = Some(outro.texto());
+                        // mudado ou apagado por outro programa: a lista le de novo
+                        this.recarregar(cx);
+                    }
                 }
                 cx.notify();
             })

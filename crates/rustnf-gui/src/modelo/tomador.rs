@@ -12,6 +12,20 @@ use rustnf::nfse::leitura::Nfse;
 use super::mascara::iso_para_data_br;
 use super::nota::{CampoNota, DadosNota};
 
+/// Os campos que sao do tomador, menos o documento.
+pub const CAMPOS_DO_TOMADOR: [CampoNota; 10] = [
+    CampoNota::TomadorNome,
+    CampoNota::TomadorIm,
+    CampoNota::TomadorEmail,
+    CampoNota::TomadorFone,
+    CampoNota::EnderecoCep,
+    CampoNota::EnderecoLogradouro,
+    CampoNota::EnderecoNumero,
+    CampoNota::EnderecoComplemento,
+    CampoNota::EnderecoBairro,
+    CampoNota::EnderecoMunicipio,
+];
+
 /// O que se sabe do tomador pela nota mais recente dele.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TomadorConhecido {

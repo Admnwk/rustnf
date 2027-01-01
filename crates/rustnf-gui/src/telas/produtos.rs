@@ -34,14 +34,16 @@ use super::pecas::{cabecalho, campo, cartao, estado_vazio, faixa, Negrito as _, 
 use super::seletivo::Bloco;
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::class_trib_busca::ajuda_do_class_trib;
+use crate::modelo::mascara::dinheiro_para_decimal;
 use crate::modelo::ncm_busca::ajuda_do_ncm;
 use crate::modelo::nfe_campos::{formatar_ncm, CampoItem};
 use crate::modelo::nfe_fiscal::Origem;
 use crate::modelo::nfe_ibscbs::leva_o_grupo;
 use crate::modelo::nfe_nova::{ContextoNfe, ItemNfe};
-use crate::modelo::nfe_produtos::{Cadastro, Produto};
+use crate::modelo::nfe_produtos::{Cadastro, Lido, Produto};
 use crate::modelo::nfe_seletivo::dia_do_cadastro;
 use crate::servicos::Servicos;
+use crate::telas::digitacao::{entrar_no_dinheiro, reescrever, sair_do_dinheiro};
 
 /// O que o preco do cadastro quer dizer para quem leva o IBS e a CBS na nota.
 fn preco_com_ibs_cbs() -> SharedString {
@@ -84,11 +86,15 @@ pub(super) struct TelaProdutos {
     pronta: bool,
     cadastro: Cadastro,
     aviso: Option<String>,
+    /// O aviso da troca de empresa, ate' a leitura do cadastro da nova o por na tela.
+    aviso_da_troca: Option<String>,
     carregado: bool,
     busca: Entity<InputState>,
     edicao: Edicao,
     /// O produto como estava ao abrir a edicao: a lista pode mudar por baixo (uma nota autorizada, a linha de comando).
     original: Option<Produto>,
+    /// Quantos formularios ja' se abriram: diz se o de agora ainda e' o que um Guardar em andamento enviou.
+    abertura: u64,
     /// O produto em edicao, como item (os campos de texto o preenchem).
     buffer: ItemNfe,
     entradas: BTreeMap<CampoItem, Entity<InputState>>,
@@ -124,16 +130,24 @@ impl TelaProdutos {
             subs.push(cx.subscribe_in(
                 &e,
                 window,
-                move |this, entrada, ev: &InputEvent, window, cx| {
-                    if matches!(ev, InputEvent::Change) {
+                move |this, entrada, ev: &InputEvent, window, cx| match ev {
+                    InputEvent::Change => {
                         let texto = entrada.read(cx).value().to_string();
                         let normal = c.definir(&mut this.buffer, &texto);
                         if normal != texto {
-                            entrada.update(cx, |e, cx| e.set_value(normal, window, cx));
+                            reescrever(entrada, &normal, window, cx);
                         }
                         this.erro = None;
                         cx.notify();
                     }
+                    InputEvent::Focus if c.e_dinheiro() => {
+                        entrar_no_dinheiro(entrada, window, cx);
+                    }
+                    InputEvent::Blur if c.e_dinheiro() => {
+                        let texto = sair_do_dinheiro(entrada, window, cx);
+                        c.definir(&mut this.buffer, &texto);
+                    }
+                    _ => {}
                 },
             ));
             entradas.insert(c, e);
@@ -160,10 +174,12 @@ impl TelaProdutos {
             pronta: false,
             cadastro: Cadastro::default(),
             aviso: None,
+            aviso_da_troca: None,
             carregado: false,
             busca,
             edicao: Edicao::Nenhuma,
             original: None,
+            abertura: 0,
             buffer: ItemNfe::default(),
             entradas,
             erro: None,
@@ -181,6 +197,12 @@ impl TelaProdutos {
         self.erro.as_deref()
     }
 
+    /// O aviso do topo da tela.
+    #[cfg(test)]
+    pub(super) fn aviso_atual(&self) -> Option<&str> {
+        self.aviso.as_deref()
+    }
+
     /// A lista em outra ordem, como depois de uma nota autorizada incluir um produto com a edicao aberta.
     #[cfg(test)]
     pub(super) fn inverter_a_lista(&mut self) {
@@ -193,19 +215,64 @@ impl TelaProdutos {
         self.cadastro.produtos.len()
     }
 
+    #[cfg(test)]
+    pub(super) fn aviso_na_tela(&self) -> Option<String> {
+        self.aviso.clone()
+    }
+
     /// A janela entrega a configuracao (a efetiva).
     pub(super) fn definir_config(&mut self, config: Config, pronta: bool, cx: &mut Context<Self>) {
-        let mudou = self.config.notas.pasta != config.notas.pasta;
+        let mudou = crate::servicos::outra_pasta(&self.config, &config);
+        // o produto aberto e' do cadastro da outra empresa: guardado agora, entraria no desta
+        let fechou = crate::servicos::outra_empresa(&self.config, &config)
+            && self.carregado
+            && self.edicao != Edicao::Nenhuma;
+        if fechou {
+            self.edicao = Edicao::Nenhuma;
+            self.original = None;
+            self.erro = None;
+            self.aviso_da_troca = Some("A pasta de notas mudou: o produto que estava aberto era do cadastro da outra pasta e não foi guardado.".into());
+        }
         self.config = config;
         self.pronta = pronta;
-        if pronta && (!self.carregado || mudou) {
-            self.recarregar(cx);
+        self.carregado &= !mudou;
+        if mudou {
+            // a lista era da outra pasta: se a leitura desta falhar, nao fica a de la'
+            self.cadastro = Cadastro::default();
+        }
+        if pronta && !self.carregado {
+            let aviso = self.aviso_da_troca.take();
+            self.recarregar_com(aviso, cx);
         }
         cx.notify();
     }
 
+    /// Ha' um produto aberto com o que a pessoa digitou e ainda nao guardou.
+    pub(super) fn tem_o_que_perder(&self) -> bool {
+        self.edicao != Edicao::Nenhuma
+            && self.buffer
+                != (self.original.as_ref()).map_or_else(ItemNfe::default, Produto::para_item)
+    }
+
     /// Le o cadastro de novo, fora da tela (a Nova NF-e pode ter guardado produtos).
     pub(super) fn recarregar(&mut self, cx: &mut Context<Self>) {
+        self.recarregar_com(None, cx);
+    }
+
+    /// Fica com o que foi lido de `pasta`. A leitura que falhou nao esvazia a lista (o aviso diz o que houve), e a que comecou
+    /// antes de a pasta mudar nao entra na lista da outra.
+    fn receber(&mut self, lido: Lido, pasta: &Config, aviso: Option<String>) {
+        if crate::servicos::outra_pasta(&self.config, pasta) {
+            return;
+        }
+        self.aviso = lido.aviso.or(aviso);
+        if lido.lida {
+            self.cadastro = lido.cadastro;
+        }
+    }
+
+    /// Como [`Self::recarregar`], com o aviso da tela quando a leitura nao traz outro.
+    fn recarregar_com(&mut self, aviso: Option<String>, cx: &mut Context<Self>) {
         if !self.pronta {
             return;
         }
@@ -213,17 +280,41 @@ impl TelaProdutos {
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         cx.spawn(async move |this, cx| {
-            let lido = cx
-                .background_spawn(async move { servicos.ler_produtos(&config) })
+            let (lido, config) = cx
+                .background_spawn(async move { (servicos.ler_produtos(&config), config) })
                 .await;
             this.update(cx, |this, cx| {
-                this.cadastro = lido.cadastro;
-                this.aviso = lido.aviso;
+                this.receber(lido, &config, aviso);
                 cx.notify();
             })
             .ok();
         })
         .detach();
+    }
+
+    /// Abre outro produto (ou um novo). Com um aberto e mexido, pergunta antes: o que foi digitado nele se perderia.
+    fn pedir_edicao(&mut self, edicao: Edicao, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.tem_o_que_perder() {
+            self.abrir_edicao(edicao, window, cx);
+            return;
+        }
+        let tela = cx.entity();
+        window.open_alert_dialog(cx, move |alerta, _, _| {
+            let (tela, edicao) = (tela.clone(), edicao.clone());
+            alerta
+                .title("Trocar de produto sem guardar?")
+                .description(
+                    "O que você digitou no produto aberto ainda não foi guardado e será perdido.",
+                )
+                .confirm()
+                .ok_text("Trocar sem guardar")
+                .cancel_text("Voltar ao produto")
+                .on_ok(move |_, window, cx| {
+                    let edicao = edicao.clone();
+                    tela.update(cx, |t, cx| t.abrir_edicao(edicao, window, cx));
+                    true
+                })
+        });
     }
 
     fn abrir_edicao(&mut self, edicao: Edicao, window: &mut Window, cx: &mut Context<Self>) {
@@ -233,6 +324,7 @@ impl TelaProdutos {
         };
         self.buffer = (self.original.as_ref()).map_or_else(ItemNfe::default, Produto::para_item);
         self.edicao = edicao;
+        self.abertura += 1;
         self.situacoes = false;
         self.erro = None;
         for c in CAMPOS {
@@ -261,25 +353,60 @@ impl TelaProdutos {
             cx.notify();
             return;
         }
+        // o preco que nao se le ia para o cadastro em branco; o de mais de 2 casas, que a tela nao edita, fica como estava
+        let mexeu = self.original.as_ref().map(|o| &o.valor) != Some(&produto.valor);
+        if mexeu
+            && !produto.valor.trim().is_empty()
+            && dinheiro_para_decimal(&produto.valor).is_none()
+        {
+            self.erro = Some("O valor não serve. Digite em reais e centavos (ex.: 12,50).".into());
+            cx.notify();
+            return;
+        }
         let anterior = self.original.clone();
+        let enviado = (self.edicao.clone(), self.buffer.clone());
+        let abertura = self.abertura;
+        let descricao = produto.descricao.clone();
         self.salvando = true;
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         cx.spawn(async move |this, cx| {
-            let (r, lido) = cx
+            let (r, lido, config) = cx
                 .background_spawn(async move {
                     let r = servicos.salvar_produto(&config, &produto, anterior.as_ref());
                     // a lista se rele tambem na recusa: quem cancela e abre de novo ve o que mudou
-                    (r, servicos.ler_produtos(&config))
+                    (r, servicos.ler_produtos(&config), config)
                 })
                 .await;
             this.update(cx, |this, cx| {
                 this.salvando = false;
-                this.cadastro = lido.cadastro;
-                this.aviso = lido.aviso;
+                this.receber(lido, &config, None);
+                // a pessoa abriu outro (ou seguiu digitando) enquanto este gravava: o formulario de agora fica
+                let o_mesmo = enviado == (this.edicao.clone(), this.buffer.clone());
+                let o_aberto = this.abertura == abertura && this.edicao != Edicao::Nenhuma;
                 match r {
-                    Ok(()) => this.edicao = Edicao::Nenhuma,
-                    Err(e) => this.erro = Some(e.texto()),
+                    Ok(_) if o_mesmo => this.edicao = Edicao::Nenhuma,
+                    Ok(codigo) if o_aberto => {
+                        // seguiu digitando no mesmo: o proximo Guardar troca o que acabou de ser gravado, achado pelo codigo (outro
+                        // produto pode ter a mesma descricao)
+                        let i = (this.cadastro.produtos.iter()).position(|p| p.codigo == codigo);
+                        if let Some(i) = i {
+                            this.original = Some(this.cadastro.produtos[i].clone());
+                            this.edicao = Edicao::Existente(i);
+                        } else {
+                            this.edicao = Edicao::Nenhuma;
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(e) if o_mesmo || o_aberto => this.erro = Some(e.texto()),
+                    // o erro e' do produto de antes, e nao do que esta' na tela
+                    Err(e) => {
+                        this.aviso = Some(format!(
+                            "O produto \"{}\" não foi guardado. {}",
+                            descricao,
+                            e.texto()
+                        ));
+                    }
                 }
                 cx.notify();
             })
@@ -312,19 +439,24 @@ impl TelaProdutos {
     pub(super) fn apagar(&mut self, p: Produto, window: &mut Window, cx: &mut Context<Self>) {
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
+        let codigo = p.codigo.clone();
         cx.spawn_in(window, async move |this, cx| {
             let r = cx
                 .background_spawn(async move {
                     servicos.apagar_produto(&config, &p)?;
-                    Ok::<_, crate::servicos::ErroTela>(servicos.ler_produtos(&config))
+                    let lido = servicos.ler_produtos(&config);
+                    Ok::<_, crate::servicos::ErroTela>((lido, config))
                 })
                 .await;
             this.update_in(cx, |this, window, cx| {
                 match r {
-                    Ok(lido) => {
-                        this.cadastro = lido.cadastro;
-                        this.aviso = lido.aviso;
-                        this.edicao = Edicao::Nenhuma;
+                    Ok((lido, config)) => {
+                        this.receber(lido, &config, None);
+                        // so' fecha o formulario do produto que saiu: o de outro (ou um novo) segue com o que foi digitado
+                        if (this.original.as_ref()).is_some_and(|o| o.codigo == codigo) {
+                            this.edicao = Edicao::Nenhuma;
+                            this.original = None;
+                        }
                     }
                     Err(e) => window.push_notification(
                         Notification::warning(e.texto()).title("Não foi possível apagar"),
@@ -412,6 +544,16 @@ impl TelaProdutos {
         // a classificacao que o cadastro ja' tem aparece em qualquer regime: escondida, ninguem a corrigiria
         let ibscbs = leva_o_grupo(&ContextoNfe::de_config(&self.config, hoje, 0));
         let com_class_trib = ibscbs || !self.buffer.class_trib.is_empty();
+        // o preco de combustivel (5,899): a tela o mostra e o guarda como esta', mas so' edita reais e centavos
+        let preco = self.buffer.valor.trim();
+        let mais_casas = !preco.is_empty()
+            && self.original.as_ref().is_some_and(|o| o.valor == preco)
+            && dinheiro_para_decimal(preco).is_none();
+        let ajuda_do_preco: Option<SharedString> = if mais_casas {
+            Some("Este preço tem mais de 2 casas e fica como está. Se você o mudar aqui, digite em reais e centavos.".into())
+        } else {
+            ibscbs.then(preco_com_ibs_cbs)
+        };
         let titulo = if self.edicao == Edicao::Novo {
             "Produto novo"
         } else {
@@ -457,7 +599,7 @@ impl TelaProdutos {
                         campo(
                             "Valor de cada (R$)",
                             false,
-                            ibscbs.then(preco_com_ibs_cbs),
+                            ajuda_do_preco,
                             None,
                             campo_de(CampoItem::Valor, self),
                         )
@@ -648,7 +790,7 @@ impl Render for TelaProdutos {
                         .icon(IconName::Plus)
                         .primary()
                         .on_click(cx.listener(|this, _, window, cx| {
-                            this.abrir_edicao(Edicao::Novo, window, cx);
+                            this.pedir_edicao(Edicao::Novo, window, cx);
                         })),
                 ),
         );
@@ -725,7 +867,7 @@ impl Render for TelaProdutos {
                                         .outline()
                                         .small()
                                         .on_click(cx.listener(move |this, _, window, cx| {
-                                            this.abrir_edicao(Edicao::Existente(i), window, cx);
+                                            this.pedir_edicao(Edicao::Existente(i), window, cx);
                                         })),
                                 )
                                 .child(

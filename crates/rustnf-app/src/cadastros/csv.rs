@@ -100,6 +100,44 @@ fn poe(raiz: &mut Map<String, Value>, caminho: &str, valor: Value) {
     }
 }
 
+/// Tira de `raiz` o que esta no caminho `a.b`.
+fn tira(raiz: &mut Map<String, Value>, caminho: &str) {
+    match caminho.split_once('.') {
+        None => {
+            raiz.remove(caminho);
+        }
+        Some((grupo, resto)) => {
+            if let Some(Value::Object(m)) = raiz.get_mut(grupo) {
+                tira(m, resto);
+            }
+        }
+    }
+}
+
+/// Passa de `de` para `para` so' o que esta nas `colunas` (celula vazia apaga); o resto de `para` fica como estava.
+pub(super) fn passar_as_colunas(para: &mut Map<String, Value>, de: &Value, colunas: &[&str]) {
+    for coluna in colunas {
+        let achado = coluna.split('.').try_fold(de, |v, parte| v.get(parte));
+        match achado {
+            Some(v) => poe(para, coluna, v.clone()),
+            None => tira(para, coluna),
+        }
+    }
+}
+
+/// As colunas do cadastro que o cabecalho da planilha tem: quem troca um cadastro por ela nao disse nada sobre as outras.
+pub(super) fn colunas_da_planilha<T: Item>(texto: &str) -> Result<Vec<&'static str>, String> {
+    let cabecalho = separar(texto)?
+        .into_iter()
+        .next()
+        .ok_or("o arquivo esta vazio: falta a linha de titulos")?;
+    Ok(T::COLUNAS
+        .iter()
+        .copied()
+        .filter(|c| cabecalho.celulas.iter().any(|t| t.trim() == *c))
+        .collect())
+}
+
 /// Uma linha de dados lida: o numero dela no arquivo e o JSON do cadastro, ou o motivo de nao servir.
 pub(super) type LinhaLida = Result<(usize, Value), String>;
 

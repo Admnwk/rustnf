@@ -435,8 +435,8 @@ fn tomador_ja_usado_completa_os_campos_vazios(cx: &mut TestAppContext) {
     cx.update(|cx| {
         let n = c.nova.read(cx);
         assert!(n.tomador_preenchido.is_none());
-        // o que ja estava no formulario fica: so' o documento mudou
-        assert_eq!(n.dados.end_cep, "05422-030");
+        // o que veio do cadastro do anterior sai com ele: nome de um com endereco de outro seria nota errada
+        assert_eq!(n.dados.end_cep, "");
     });
 
     // "Limpar" e documento pela metade: nada e' procurado
@@ -587,7 +587,7 @@ fn rejeicao_mantem_os_dados_digitados_e_marca_o_campo(cx: &mut TestAppContext) {
         assert!(matches!(n.fase, Fase::Editando));
         // os dados continuam la
         assert_eq!(n.dados.tomador_nome, "Maria de Teste");
-        assert_eq!(n.dados.valor_servico, "1.234,56");
+        assert_eq!(n.dados.valor_servico, "1234,56");
         assert_eq!(n.dados.ctribnac, "14.01.01");
         // a Sefin apontou o codigo de tributacao (E0312): o campo fica marcado
         assert!(n.erro_do(CampoNota::Ctribnac).is_some());
@@ -617,6 +617,103 @@ fn ha_dialogo(cx: &mut TestAppContext, c: &Cenario) -> bool {
         window.has_active_dialog(cx)
     })
     .unwrap()
+}
+
+/// Tecla a tecla, como a pessoa (`<` e' o Backspace): a janela redesenha entre uma e outra.
+pub(super) fn teclar(cx: &mut TestAppContext, c: &Cenario, id: &'static str, texto: &str) {
+    for t in ["ctrl-a", "backspace"] {
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            window.render_frame(cx);
+            if t == "ctrl-a" {
+                window.click(id, cx);
+            }
+            window.press(t, cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    }
+    for t in texto.chars() {
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            window.render_frame(cx);
+            if t == '<' {
+                window.press("backspace", cx);
+            } else {
+                window.input(&t.to_string(), cx);
+            }
+        })
+        .unwrap();
+        cx.run_until_parked();
+    }
+}
+
+/// O que o campo mostra, em toda etapa: digitando (livre), fora dele (arrumado) e de volta nele (sem o milhar).
+#[gpui_kit::test]
+fn o_valor_digitado_tecla_a_tecla_vale_o_que_a_pessoa_escreveu(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    // a janela inativa nao avisa a saida do campo
+    cx.update_window(c.janela.into(), |_, window, _| window.activate_window())
+        .unwrap();
+    cx.run_until_parked();
+    let na_tela = |cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            let n = c.nova.read(cx);
+            let tela = n.entradas[&CampoNota::ValorServico].read(cx).value();
+            (tela.to_string(), n.dados.valor_servico.clone())
+        })
+    };
+    for (teclas, digitando, fora) in [
+        ("12.50", "12.50", "12,50"),
+        ("1234<", "123", "123,00"),
+        ("1.500", "1.500", "1.500,00"),
+    ] {
+        teclar(cx, &c, "nota-valor-servico", teclas);
+        assert_eq!(na_tela(cx).0, digitando);
+        clicar(cx, &c, "nota-tomador-nome");
+        // a janela avisa a saida do campo no quadro seguinte
+        assert!(existe(cx, &c, "nota-tomador-nome"));
+        cx.run_until_parked();
+        assert_eq!(na_tela(cx), (fora.to_string(), fora.to_string()));
+    }
+    // de volta ao campo: sem o ponto do milhar, o Backspace tira um digito e mais nada
+    clicar(cx, &c, "nota-valor-servico");
+    assert!(existe(cx, &c, "nota-valor-servico"));
+    cx.run_until_parked();
+    assert_eq!(na_tela(cx).0, "1500,00");
+    for _ in 0..4 {
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window.press("end", cx);
+            window.press("backspace", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    }
+    clicar(cx, &c, "nota-tomador-nome");
+    cx.run_until_parked();
+    assert_eq!(na_tela(cx).1, "150,00");
+}
+
+#[gpui_kit::test]
+fn corrigir_no_meio_do_documento_nao_manda_o_cursor_para_o_fim(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    teclar(cx, &c, "nota-tomador-documento", "529725");
+    for t in ["home", "right", "right", "right", "right"] {
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window.press(t, cx);
+        })
+        .unwrap();
+    }
+    for t in ["9", "8", "2", "2", "4"] {
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window.input(t, cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    }
+    let doc = cx.update(|cx| c.nova.read(cx).dados.tomador_documento.clone());
+    assert_eq!(doc, "529.982.247-25");
 }
 
 #[gpui_kit::test]
@@ -718,6 +815,29 @@ fn desistir_volta_a_editar_com_o_aviso_de_que_a_nota_pode_ter_sido_autorizada(
         assert_eq!(n.dados.tomador_nome, "Maria de Teste");
     });
     assert!(!existe(cx, &c, "tentar-de-novo-emissao"));
+}
+
+/// A venda que ja' virou nota (achada na conferencia, ou emitida ha pouco) e' avisada antes de sair a segunda;
+/// com outro valor nao ha' aviso. E fechar a janela com o envio no ar pergunta antes (T5-3).
+#[gpui_kit::test]
+fn a_segunda_nota_igual_e_avisada_na_confirmacao(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    preencher(cx, &c);
+    clicar(cx, &c, "emitir");
+    assert!(!existe(cx, &c, "nota-igual"));
+    clicar(cx, &c, "confirmar-emissao");
+    esperar(cx, &c, "autorizada", |n| {
+        matches!(n.fase, Fase::Concluida(_))
+    });
+    clicar(cx, &c, "nova-nota-limpa");
+    preencher(cx, &c);
+    clicar(cx, &c, "emitir");
+    assert!(existe(cx, &c, "nota-igual"));
+    clicar(cx, &c, "cancelar-emissao");
+    digitar(cx, &c, "nota-valor-servico", "999,00");
+    clicar(cx, &c, "emitir");
+    assert!(!existe(cx, &c, "nota-igual"));
+    assert_eq!(c.emissor.total_de_chamadas(), 1);
 }
 
 #[gpui_kit::test]
@@ -1168,3 +1288,5 @@ fn buscar_o_cep_preenche_o_endereco_so_no_clique(cx: &mut TestAppContext) {
             .contains("à mão"));
     });
 }
+
+mod usuario_desastrado;

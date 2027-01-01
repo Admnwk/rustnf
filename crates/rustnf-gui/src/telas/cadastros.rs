@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
-use gpui_kit::component::{h_flex, v_flex, IconName};
+use gpui_kit::component::{h_flex, v_flex, IconName, WindowExt as _};
 use gpui_kit::{
     div, px, AnyElement, AppContext as _, Context, Entity, EventEmitter, InteractiveElement as _,
     IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _,
@@ -113,6 +113,9 @@ pub(super) struct TelaCadastros {
     pub(super) total_de_servicos: usize,
     versao_da_leitura: u64,
     pub(super) edicao: Edicao,
+    /// O cliente (ou o servico) como estava no arquivo quando a edicao abriu: guardar confere que ele ainda e' esse.
+    cliente_aberto: Option<Cliente>,
+    servico_aberto: Option<Servico>,
     pub(super) form_cliente: FormCliente,
     entradas_cliente: BTreeMap<CampoCliente, Entity<InputState>>,
     pub(super) erros_cliente: BTreeMap<CampoCliente, String>,
@@ -128,6 +131,8 @@ pub(super) struct TelaCadastros {
     pub(super) erro_geral: Option<String>,
     /// A pessoa mexeu no apelido: o nome deixa de sugeri-lo.
     apelido_manual: bool,
+    /// Quantos formularios ja' se abriram: diz se o de agora ainda e' o que um Guardar em andamento enviou.
+    abertura: u64,
     pub(super) salvando: bool,
     buscando_cep: bool,
     aviso_cep: Option<String>,
@@ -183,7 +188,16 @@ impl TelaCadastros {
                         let texto = entrada.read(cx).value().to_string();
                         this.ao_digitar_servico(campo, &texto, window, cx);
                     }
-                    InputEvent::Blur => this.ao_sair_do_servico(campo, cx),
+                    InputEvent::Focus if campo == CampoServico::Valor => {
+                        super::digitacao::entrar_no_dinheiro(entrada, window, cx);
+                    }
+                    InputEvent::Blur => {
+                        if campo == CampoServico::Valor {
+                            let texto = super::digitacao::sair_do_dinheiro(entrada, window, cx);
+                            this.form_servico.definir(campo, &texto);
+                        }
+                        this.ao_sair_do_servico(campo, cx);
+                    }
                     _ => {}
                 },
             ));
@@ -235,6 +249,8 @@ impl TelaCadastros {
             total_de_servicos: 0,
             versao_da_leitura: 0,
             edicao: Edicao::Nenhuma,
+            cliente_aberto: None,
+            servico_aberto: None,
             form_cliente: FormCliente::novo(),
             entradas_cliente,
             erros_cliente: BTreeMap::new(),
@@ -247,6 +263,7 @@ impl TelaCadastros {
             sugestao: SugestaoDoServico::default(),
             erro_geral: None,
             apelido_manual: false,
+            abertura: 0,
             salvando: false,
             buscando_cep: false,
             aviso_cep: None,
@@ -258,10 +275,22 @@ impl TelaCadastros {
 
     /// A janela entrega a configuracao (a efetiva).
     pub(super) fn definir_config(&mut self, config: Config, pronta: bool, cx: &mut Context<Self>) {
-        let mudou = self.config.notas.pasta != config.notas.pasta;
+        let mudou = crate::servicos::outra_pasta(&self.config, &config);
+        // o formulario aberto e' do cadastro da outra empresa: guardado agora, trocaria o de mesmo apelido desta
+        if crate::servicos::outra_empresa(&self.config, &config)
+            && self.carregado
+            && self.edicao != Edicao::Nenhuma
+        {
+            self.edicao = Edicao::Nenhuma;
+            self.erros_cliente.clear();
+            self.erros_servico.clear();
+            self.erro_geral = None;
+            self.aviso = Some((Gravidade::Aviso, "A pasta de notas mudou: o que estava aberto era do cadastro da outra pasta e não foi guardado.".into()));
+        }
         self.config = config;
         self.pronta = pronta;
-        if pronta && (!self.carregado || mudou) {
+        self.carregado &= !mudou;
+        if pronta && !self.carregado {
             self.recarregar(cx);
         }
         cx.notify();
@@ -325,8 +354,56 @@ impl TelaCadastros {
     }
 
     /// Troca de aba: a busca volta a ficar vazia (cada aba procura no que e' dela).
+    /// Ha' um formulario aberto com o que a pessoa digitou e ainda nao guardou.
+    pub(super) fn tem_o_que_perder(&self) -> bool {
+        match &self.edicao {
+            Edicao::Nenhuma => false,
+            Edicao::NovoCliente => self.form_cliente != FormCliente::novo(),
+            Edicao::EditarCliente(_) => (self.cliente_aberto.as_ref())
+                .is_none_or(|c| self.form_cliente != FormCliente::do_cliente(c)),
+            Edicao::NovoServico => self.form_servico != FormServico::novo(),
+            Edicao::EditarServico(_) => (self.servico_aberto.as_ref())
+                .is_none_or(|s| self.form_servico != FormServico::do_servico(s)),
+        }
+    }
+
+    /// Pergunta antes de largar o formulario aberto; com o sim, fecha-o e segue com `depois`.
+    fn perguntar_antes_de_sair(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        depois: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let tela = cx.entity();
+        let depois = std::rc::Rc::new(depois);
+        window.open_alert_dialog(cx, move |alerta, _, _| {
+            let (tela, depois) = (tela.clone(), std::rc::Rc::clone(&depois));
+            alerta
+                .title("Sair sem guardar?")
+                .description(
+                    "O que você digitou neste cadastro ainda não foi guardado e será perdido.",
+                )
+                .confirm()
+                .ok_text("Sair sem guardar")
+                .cancel_text("Voltar ao cadastro")
+                .on_ok(move |_, window, cx| {
+                    tela.update(cx, |t, cx| {
+                        t.edicao = Edicao::Nenhuma;
+                        depois(t, window, cx);
+                    });
+                    true
+                })
+        });
+    }
+
     pub(super) fn escolher_aba(&mut self, aba: Aba, window: &mut Window, cx: &mut Context<Self>) {
         if self.aba == aba {
+            return;
+        }
+        if self.tem_o_que_perder() {
+            self.perguntar_antes_de_sair(window, cx, move |t, window, cx| {
+                t.escolher_aba(aba, window, cx);
+            });
             return;
         }
         self.aba = aba;

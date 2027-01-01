@@ -19,6 +19,7 @@ mod configuracoes_stripe;
 mod consultar;
 mod detalhe;
 mod detalhe_blocos;
+mod digitacao;
 mod escolher_cadastro;
 mod historico;
 mod inicio;

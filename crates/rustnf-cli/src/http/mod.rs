@@ -123,6 +123,8 @@ pub struct Estado {
     /// Uma emissao por vez: o numero da DPS so' avanca quando a nota e' autorizada, entao duas emissoes
     /// simultaneas pegariam o mesmo numero.
     fila: tokio::sync::Mutex<()>,
+    /// A vez de quem atualiza situacoes: sao consultas (podem levar horas), e na fila de cima seguravam as emissoes.
+    fila_das_situacoes: tokio::sync::Mutex<()>,
     /// Uma vaga por requisicao que ainda corre (inclusive depois do tempo limite, ver [`limite_de_tempo`]): o servidor
     /// so' para quando elas terminam ([`Estado::fim_das_requisicoes`]).
     em_voo: Arc<tokio::sync::Semaphore>,
@@ -183,6 +185,7 @@ impl Estado {
             em_teste: EmTeste::da_config(&rustnf_app::config::Config::default()),
             apelido: None,
             fila: tokio::sync::Mutex::new(()),
+            fila_das_situacoes: tokio::sync::Mutex::new(()),
             em_voo: Arc::new(tokio::sync::Semaphore::new(EM_VOO_MAXIMO as usize)),
         }
     }
@@ -453,7 +456,7 @@ impl Estado {
                     .into(),
             )
         })?;
-        let _vez = vez(&self.fila).await?;
+        let _vez = vez(&self.fila_das_situacoes).await?;
         let relatorio = atualizacao::atualizar_pedido(em.emissor.as_ref(), notas, p).await?;
         Ok(relatorio.para_json())
     }
@@ -724,6 +727,12 @@ fn rota_para_log(caminho: &str) -> &str {
 async fn registrar(State(e): State<Arc<Estado>>, req: Request, next: Next) -> Response {
     let metodo = req.method().clone();
     let rota = rota_para_log(req.uri().path());
+    // a rota digitada errada pode levar um CPF, um apelido ou uma chave no caminho
+    let rota = if rota == req.uri().path() && !classes::conhecida(rota) {
+        "(rota desconhecida)"
+    } else {
+        rota
+    };
     let caminho = match &e.apelido {
         Some(a) => format!("/emissores/{a}{rota}"),
         None => rota.to_string(),

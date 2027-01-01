@@ -30,8 +30,30 @@ object Mascaras {
     fun codigoServico(limpo: String): String = comSeparadores(limpo, mapOf(2 to '.', 4 to '.'))
 
     /**
+     * O valor ENQUANTO se digita: fica como a pessoa escreveu. Trocar o ponto por virgula na hora perdia a diferenca entre
+     * `1.5` e o comeco de `1.500`: o campo mostrava `1,50` e o ultimo zero sumia sem aviso. Quem le o numero e' [limparValor],
+     * com o texto inteiro.
+     */
+    fun digitarValor(texto: String): String = texto.filter { it in '0'..'9' || it == ',' || it == '.' }.take(24)
+
+    /**
+     * O texto digitado e' um valor certo: nada se perde em [limparValor] (`12.3456` e `1,2,3` nao servem). O ponto so' e' dos
+     * centavos com ate' 2 digitos depois: `1.0000` (um zero a mais no 1.000) e `1,000` (o milhar com virgula) saiam como 1,00.
+     */
+    fun valorServe(texto: String): Boolean {
+        if (texto.none { it in '0'..'9' }) return false
+        val d = separadorDecimal(texto)
+        val inteira = if (d < 0) texto else texto.take(d)
+        val centavos = if (d < 0) "" else texto.drop(d + 1)
+        val grupos = inteira.split('.', ',')
+        val milhar = grupos.size == 1 || (grupos[0].length in 1..3 && grupos.drop(1).all { it.length == 3 })
+        return milhar && inteira.count { it in '0'..'9' } <= 13 &&
+            centavos.all { it in '0'..'9' } && centavos.length <= 2
+    }
+
+    /**
      * O valor em reais como o motor o recebe: digitos e uma virgula, ate 2 centavos e 13 digitos inteiros, sem zero a
-     * esquerda. O ponto digitado vira a virgula (o teclado numerico de muitos aparelhos so' tem o ponto).
+     * esquerda. O ponto com 1 ou 2 digitos depois e' a virgula (o teclado numerico de muitos aparelhos so' tem o ponto).
      */
     fun limparValor(texto: String): String {
         val decimal = separadorDecimal(texto)
@@ -78,8 +100,9 @@ object Mascaras {
         return if (milhar) -1 else pontos.last()
     }
 
-    /** O valor limpo com o ponto de milhar: `1234567,8` -> `1.234.567,8`. */
+    /** O valor com o ponto de milhar: `1234567,8` -> `1.234.567,8`. Se a pessoa digitou ponto, fica o texto dela. */
     fun valor(limpo: String): String {
+        if ('.' in limpo) return limpo
         val inteira = limpo.substringBefore(',')
         val resto = limpo.substring(inteira.length)
         val agrupada = StringBuilder()
@@ -152,3 +175,7 @@ class Mascara(private val formatar: (String) -> String) : VisualTransformation {
         val VALOR = Mascara(Mascaras::valor)
     }
 }
+
+/** A nota que vale, do mesmo cliente, com o mesmo valor e do mesmo dia: a segunda igual costuma ser engano. */
+internal fun notaIgualA(n: uniffi.rustnf_ffi.NotaEmitida, documento: String, valor: String, dia: String): Boolean =
+    n.situacao in listOf("autorizada", "em analise fiscal") && n.tomadorDocumento == documento && n.valor == valor && n.data == dia

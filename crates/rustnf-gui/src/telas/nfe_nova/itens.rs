@@ -133,6 +133,9 @@ impl NovaNfe {
             .clone()
             .filter(|p| !p.is_empty())
             .unwrap_or_else(|| cst_pis_cofins(crt).to_string());
+        if self.ctx.da_emissao(&self.dados).sem_pis_cofins() {
+            return format!("{cfop} · {icms} · sem PIS e COFINS");
+        }
         format!("{cfop} · {icms} · PIS/COFINS CST {pis}")
     }
 
@@ -348,9 +351,15 @@ impl NovaNfe {
                         .outline()
                         .small()
                         .disabled(travado)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.adicionar_do_cadastro(&p, window, cx);
-                        })),
+                        .on_click(cx.listener(
+                            move |this, ev: &gpui_kit::ClickEvent, window, cx| {
+                                // o segundo clique do duplo cairia no produto que subiu para este lugar
+                                if ev.click_count() > 1 {
+                                    return;
+                                }
+                                this.adicionar_do_cadastro(&p, window, cx);
+                            },
+                        )),
                 );
             }
             coluna = coluna.child(lista);
@@ -368,7 +377,7 @@ impl NovaNfe {
                 .id("nfe-sem-produtos"),
             );
         }
-        if self.ctx.pergunta_o_regime_pis() {
+        if self.ctx.pergunta_o_regime_pis_de(&self.dados.itens) {
             let escolha = self.escolhas(
                 "nfe-regime-pis",
                 RegimePisCofins::TODOS
@@ -433,6 +442,9 @@ impl NovaNfe {
         let tema_muted = cx.theme().muted_foreground;
         let travado = self.travado();
         let detalhes = self.linhas.get(i).is_some_and(|l| l.detalhes);
+        let ja_usa = (self.dados.itens.get(i))
+            .and_then(|it| self.cadastro.dono_do_codigo(it))
+            .map(|p| p.descricao.clone());
         let liquido = item.liquido_centavos();
         let origem = self.escolhas_do_item(
             format!("nfe-origem-{i}"),
@@ -465,7 +477,14 @@ impl NovaNfe {
                             .ghost()
                             .small()
                             .disabled(travado)
-                            .on_click(cx.listener(move |this, _, _, cx| this.remover_item(i, cx))),
+                            .on_click(cx.listener(
+                                move |this, ev: &gpui_kit::ClickEvent, _, cx| {
+                                    // o segundo clique do duplo tiraria o produto que subiu para este lugar
+                                    if ev.click_count() < 2 {
+                                        this.remover_item(i, cx);
+                                    }
+                                },
+                            )),
                     ),
             )
             .child(
@@ -574,13 +593,21 @@ impl NovaNfe {
             .children(self.bloco_do_seletivo(i, &item, detalhes, cx))
             .child(
                 Checkbox::new(SharedString::from(format!("nfe-guardar-{i}")))
-                    .label(if item.do_cadastro {
-                        "Atualizar o cadastro com o que mudou aqui"
-                    } else {
-                        "Guardar este produto no cadastro quando a nota for autorizada"
+                    .label(match (&ja_usa, item.do_cadastro) {
+                        (Some(nome), _) if item.codigo.trim().is_empty() => format!(
+                            "\"{nome}\" já está no cadastro com outro NCM: este produto não será guardado. Para guardar, dê um código a ele."
+                        ),
+                        (Some(nome), _) => format!(
+                            "O código {} já é de \"{nome}\" no cadastro: este produto não será guardado. Para guardar, use outro código.",
+                            item.codigo.trim()
+                        ),
+                        (None, true) => "Atualizar o cadastro com o que mudou aqui".to_string(),
+                        (None, false) => {
+                            "Guardar este produto no cadastro quando a nota for autorizada".to_string()
+                        }
                     })
-                    .checked(item.guardar)
-                    .disabled(travado)
+                    .checked(item.guardar && ja_usa.is_none())
+                    .disabled(travado || ja_usa.is_some())
                     .on_click(cx.listener(move |this, marcou: &bool, _, cx| {
                         let m = *marcou;
                         this.escolher(

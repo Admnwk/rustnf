@@ -33,7 +33,7 @@ use super::nfe_nova::{
     centesimos_de_percentual, decimal, decimal_de_milesimos, milesimos, ContextoNfe, DadosNfe,
     ItemNfe, NATUREZA,
 };
-use super::nfe_pedido::{cst_do_pis, item_json};
+use super::nfe_pedido::{destaca_pis_cofins, item_json};
 use super::nfe_produtos::Produto;
 use super::nfe_seletivo::{self, Documento};
 
@@ -150,11 +150,11 @@ impl Cupom {
                 .find(|i| i.codigo == item.codigo && i.valor == item.valor)
             {
                 let nova = i.quantidade_milesimos().unwrap_or(0) + q;
-                i.quantidade = decimal_de_milesimos(nova.min(QUANTIDADE_MAXIMA));
+                i.quantidade = quantidade_de_milesimos(nova.min(QUANTIDADE_MAXIMA));
                 return;
             }
         }
-        item.quantidade = decimal_de_milesimos(q);
+        item.quantidade = quantidade_de_milesimos(q);
         item.guardar = false;
         self.itens.push(item);
     }
@@ -164,7 +164,7 @@ impl Cupom {
         if let Some(l) = self.itens.get_mut(i) {
             let nova = l.quantidade_milesimos().unwrap_or(1000) + delta;
             if nova >= 1 {
-                l.quantidade = decimal_de_milesimos(nova.min(QUANTIDADE_MAXIMA));
+                l.quantidade = quantidade_de_milesimos(nova.min(QUANTIDADE_MAXIMA));
             }
         }
     }
@@ -176,7 +176,7 @@ impl Cupom {
         }
     }
 
-    /// O desconto do cupom em centavos (vazio ou ilegivel = 0).
+    /// O desconto do cupom em centavos (vazio ou ilegivel = 0; o ilegivel vira pendencia e o cupom nao sai).
     #[must_use]
     pub fn desconto_centavos(&self) -> i64 {
         dinheiro_para_centavos(&self.desconto).unwrap_or(0).max(0)
@@ -326,8 +326,9 @@ impl Cupom {
             pendencias_do_item(k + 1, i, c, &mut p);
         }
         // sem o regime, a nota sairia com o PIS e a COFINS zerados
-        let destaca = |i: &ItemNfe| matches!(cst_do_pis(i, c).as_str(), "01" | "02");
-        if c.pergunta_o_regime_pis() && self.itens.iter().any(destaca) {
+        if c.pergunta_o_regime_pis_de(&self.itens)
+            && self.itens.iter().any(|i| destaca_pis_cofins(i, c))
+        {
             p.push(PendenciaCaixa::nova(
                 "Falta dizer o regime do PIS e da COFINS.",
                 "Escolha cumulativo ou não cumulativo em Configurações, seção NF-e.",
@@ -344,6 +345,12 @@ impl Cupom {
             p.push(PendenciaCaixa::nova(
                 "O CPF não confere.",
                 "Confira os números (o dígito final não bate) ou apague o CPF: ele é opcional.",
+            ));
+        }
+        if !self.desconto.trim().is_empty() && dinheiro_para_centavos(&self.desconto).is_none() {
+            p.push(PendenciaCaixa::nova(
+                "O desconto não é um valor em reais.",
+                "Escreva como 5 ou 5,50, ou apague o desconto.",
             ));
         }
         let t = self.totais();
@@ -534,6 +541,11 @@ fn pendencias_do_item(n: usize, i: &ItemNfe, c: &ContextoNfe, p: &mut Vec<Penden
 #[must_use]
 pub fn item_do_produto(p: &Produto) -> ItemNfe {
     p.para_item()
+}
+
+/// A quantidade no cupom, com virgula: `1.125` com ponto nao diria se e' mil ou um (ver [`milesimos`]).
+fn quantidade_de_milesimos(m: i64) -> String {
+    decimal_de_milesimos(m).replace('.', ",")
 }
 
 /// O que a pessoa digitou como quantidade, em milesimos; vazio = 1.

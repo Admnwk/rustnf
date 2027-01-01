@@ -346,13 +346,37 @@ impl Cadastro {
         !codigo.is_empty() && self.produtos.iter().any(|p| p.codigo == codigo)
     }
 
+    /// O produto do cadastro que ja' usa o codigo DIGITADO na nota para outra coisa (outro NCM ou outro nome): guardar trocaria um
+    /// pelo outro. O escolhido do cadastro nao passa por aqui.
+    #[must_use]
+    pub fn dono_do_codigo(&self, i: &ItemNfe) -> Option<&Produto> {
+        let p = Produto::do_item(i);
+        if i.do_cadastro {
+            return None;
+        }
+        // a mesma comparacao de quem grava: sem diferenca de maiusculas e de acentos, e o sem codigo se acha pela descricao
+        let codigo = sem_acento(&codigo_para_o_cadastro(&p.codigo, &p.descricao));
+        let nome = |t: &str| sem_acento(t.trim());
+        self.produtos.iter().find(|q| {
+            let outro_nome = nome(&q.descricao) != nome(&p.descricao);
+            !codigo.is_empty()
+                && sem_acento(q.codigo.trim()) == codigo
+                && if p.codigo.is_empty() {
+                    // com outro nome, quem grava da' outro codigo
+                    q.ncm != p.ncm && !outro_nome
+                } else {
+                    q.ncm != p.ncm || outro_nome
+                }
+        })
+    }
+
     /// Os produtos desta nota que entram no cadastro ao autorizar: os que a pessoa deixou marcados e que ainda nao
     /// estao nele (o que ja esta, so' se atualiza se a pessoa o editou na nota) e que estao completos.
     #[must_use]
     pub fn novos_da_nota(&self, itens: &[ItemNfe]) -> Vec<Produto> {
         itens
             .iter()
-            .filter(|i| i.guardar)
+            .filter(|i| i.guardar && self.dono_do_codigo(i).is_none())
             .map(|i| self.com_o_que_ja_respondeu(i))
             .filter(Produto::completo)
             .filter(|p| !self.tem(&p.codigo) || !self.iguais(p))
@@ -448,6 +472,10 @@ impl Cadastro {
         let (antes, do_cadastro) = (qual(i), self.class_trib_de(i));
         let class_antes = i.class_trib.clone();
         let normal = campo.definir(i, texto);
+        // com outro codigo ja' nao e' o produto escolhido: guardar trocaria o que usa esse codigo
+        if campo == CampoItem::Codigo && qual(i).0 != antes.0 {
+            i.do_cadastro = false;
+        }
         // o campo da tela tambem avisa quando o programa o preenche: so' o texto novo e' da pessoa
         if i.class_trib != class_antes {
             i.class_trib_digitada = !i.class_trib.is_empty();
@@ -679,7 +707,8 @@ impl Produto {
                         let (i, f) = v.split_once(',').unwrap_or((&v, ""));
                         formatar_dinheiro(&format!("{i},{f:0<2}"))
                     })
-                    .unwrap_or_default()
+                    // com mais de 2 casas (combustivel, `5.899`) o valor aparece inteiro; a tela nao o arredonda
+                    .unwrap_or_else(|| p.valor_unitario.trim().replace('.', ","))
             },
             ncm: p.ncm.clone(),
             cest: p.cest.clone(),
@@ -970,7 +999,7 @@ mod testes {
             ("15", "15,00"),
             ("1234.5", "1.234,50"),
             ("15.9000", "15,90"),
-            ("15.9001", ""),
+            ("15.9001", "15,9001"),
             ("", ""),
         ] {
             let p = ProdutoDoCadastro {

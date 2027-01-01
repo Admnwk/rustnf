@@ -30,6 +30,7 @@ object Lembrete {
     const val EXTRA_MENSAL = "io.github.admnwk.rustnf.MENSAL"
     private const val ACAO = "io.github.admnwk.rustnf.LEMBRETE"
     private const val HORA = 9
+    private const val ID_NAO_LEU = 1
 
     /**
      * Agenda (ou reagenda) o alarme do proximo dia: entre 9h e 12h, quando o sistema achar melhor (o alarme diario
@@ -101,12 +102,40 @@ object Lembrete {
         contexto.getSystemService(NotificationManager::class.java)?.createNotificationChannel(canal)
     }
 
+    /** As notas mensais nao abriram: o dia sem aviso pareceria "nada a fazer". O toque abre o app, que mostra o erro. */
+    private fun avisarQueNaoLeu(contexto: Context) {
+        criarCanal(contexto)
+        val abrir = PendingIntent.getActivity(
+            contexto,
+            ID_NAO_LEU,
+            Intent(contexto, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val aviso = NotificationCompat.Builder(contexto, CANAL)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle(contexto.getString(R.string.lembrete_nao_leu_titulo))
+            .setContentText(contexto.getString(R.string.lembrete_nao_leu_texto))
+            .setContentIntent(abrir)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(contexto).notify(ID_NAO_LEU, aviso)
+        } catch (_: SecurityException) {
+            return // a permissao foi tirada entre a conferencia e o aviso
+        }
+    }
+
     /** Olha as notas mensais e avisa as devidas: um aviso por nota, trocado a cada dia (o mesmo id). */
     fun conferir(contexto: Context) {
         if (!podeAvisar(contexto)) return
-        val devidas = runCatching { Motor.novo(contexto.filesDir.absolutePath).mensais() }
-            .getOrDefault(emptyList())
-            .filter { it.devida }
+        val lidas = runCatching { Motor.novo(contexto.filesDir.absolutePath).mensais() }
+        if (lidas.isFailure) {
+            avisarQueNaoLeu(contexto)
+            return
+        }
+        // CALADO-OK: a falha ja' saiu acima, com o aviso de que nao leu
+        val devidas = lidas.getOrDefault(emptyList()).filter { it.devida }
         if (devidas.isEmpty()) return
         criarCanal(contexto)
         val gestor = NotificationManagerCompat.from(contexto)

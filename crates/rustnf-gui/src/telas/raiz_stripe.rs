@@ -133,7 +133,7 @@ impl Raiz {
                         let texto = entrada.read(cx).value().to_string();
                         let normal = this.form_stripe.definir(campo, &texto);
                         if normal != texto {
-                            entrada.update(cx, |estado, cx| estado.set_value(normal, window, cx));
+                            super::digitacao::reescrever(entrada, &normal, window, cx);
                         }
                         cx.notify();
                     }

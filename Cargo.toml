@@ -19,8 +19,12 @@ dbg_macro = "deny"
 todo = "deny"
 unimplemented = "deny"
 
-# As dependencias compilam sem informacao de depuracao: a arvore e' grande (GPUI) e, com ela, a pasta de
-# build passa de 15 GB e a ligacao dos binarios fica lenta. O codigo do proprio workspace continua depuravel.
+# As dependencias compilam sem informacao de depuracao, e o codigo do proprio workspace so' com arquivo e linha (o que o
+# panic mostra): a arvore e' grande (GPUI), sao mais de cem binarios de teste, e com a informacao completa a pasta de build
+# passa de 15 GB e a ligacao fica lenta. Para inspecionar variaveis num depurador: CARGO_PROFILE_DEV_DEBUG=2.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.dev.package."*"]
 debug = false
 

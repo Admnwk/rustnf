@@ -116,6 +116,11 @@ pub(super) fn classe_da_rota(metodo: &Method, caminho: &str) -> Option<Classe> {
         .map(|(_, c)| c)
 }
 
+/// O caminho e' de alguma rota, em qualquer metodo.
+pub(super) fn conhecida(caminho: &str) -> bool {
+    ROTAS.iter().any(|(_, p, _)| casa(p, caminho).is_some())
+}
+
 /// O padrao de caminho da rota (para o registro, sem a chave ou o apelido).
 pub(super) fn padrao_da_rota(metodo: &Method, caminho: &str) -> Option<&'static str> {
     ROTAS
@@ -154,6 +159,17 @@ mod testes {
             classe_da_rota(&Method::GET, "/clientes/Maria"),
             Some(Leitura)
         );
+    }
+
+    /// A rota errada (que pode levar um CPF) nao vai para o log, com ou sem token.
+    #[test]
+    fn a_rota_errada_nao_e_conhecida() {
+        for certa in ["/emitir", "/nfe/status", "/aguardando/ID/confirmar"] {
+            assert!(conhecida(certa), "{certa}");
+        }
+        for errada in ["/cliente/12345678909", "/", "/emitir/12345678909"] {
+            assert!(!conhecida(errada), "{errada}");
+        }
     }
 
     #[test]

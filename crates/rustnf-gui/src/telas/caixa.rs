@@ -24,12 +24,13 @@ use gpui_kit::{
 use rustnf_app::config::Config;
 use rustnf_app::nfce::Pendente;
 
+use super::digitacao::{entrar_no_dinheiro, reescrever, sair_do_dinheiro};
 use super::nfe_dialogo::{DialogoNfe, EventoDialogoNfe, Operacao};
 use super::nfe_nova::ESPERA_DO_RASCUNHO;
 use super::senha::DialogoSenha;
 use crate::modelo::ambiente::Ambiente;
 use crate::modelo::mascara::{
-    centavos_para_dinheiro, dinheiro_para_centavos, formatar_dinheiro, formatar_documento,
+    centavos_para_dinheiro, dinheiro_para_centavos, filtrar_dinheiro, formatar_documento,
     so_digitos,
 };
 use crate::modelo::nfce_caixa::{item_do_produto, quantidade_digitada, Cupom};
@@ -37,12 +38,26 @@ use crate::modelo::nfce_config::{ambiente_da_nfce, por_que_o_csc_trava_o_caixa, 
 use crate::modelo::nfce_desfecho::DesfechoCaixa;
 use crate::modelo::nfe_fiscal::Pagamento;
 use crate::modelo::nfe_lista::ARetomar;
-use crate::modelo::nfe_nova::ContextoNfe;
+use crate::modelo::nfe_nova::{como_escrever_a_quantidade, ContextoNfe};
 use crate::modelo::nfe_produtos::{Cadastro, Produto};
 use crate::servicos::Servicos;
 
 mod desenho;
 mod envio;
+
+/// Tira do campo de dinheiro o que nao e' numero e devolve o texto que ficou.
+fn filtrar_o_dinheiro(
+    entrada: &Entity<InputState>,
+    window: &mut Window,
+    cx: &mut gpui_kit::App,
+) -> String {
+    let t = entrada.read(cx).value().to_string();
+    let normal = filtrar_dinheiro(&t);
+    if normal != t {
+        reescrever(entrada, &normal, window, cx);
+    }
+    normal
+}
 
 /// O que a tela pede a janela.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,10 +135,16 @@ pub(super) struct TelaCaixa {
     pub(super) contexto: ContextoNfe,
     pub(super) e: Entradas,
     pub(super) novo_aberto: bool,
+    /// O produto novo esta' sendo gravado: o segundo clique criaria outro, com o codigo seguinte.
+    pub(super) gravando_o_novo: bool,
+    /// Abriram outro produto novo enquanto este gravava: o fim da gravacao nao fecha o formulario dele.
+    outro_formulario: bool,
     pub(super) erro_do_novo: Option<String>,
     pub(super) fase: Fase,
     pub(super) vista: Vista,
     pub(super) desfecho: Option<DesfechoCaixa>,
+    /// A configuracao de outra empresa, pasta ou ambiente que chegou com uma venda a caminho.
+    pub(super) config_que_espera: Option<(Config, bool)>,
     pub(super) cupom_do_desfecho: EstadoDoCupom,
     /// O que a pessoa precisa saber do cupom gerado, com a chave da nota dele: o de outra venda nao aparece nesta.
     pub(super) aviso_do_cupom: Option<(String, &'static str)>,
@@ -185,16 +206,17 @@ impl TelaCaixa {
         subs.push(cx.subscribe_in(
             &e.desconto,
             window,
-            |this, entrada, ev: &InputEvent, window, cx| {
-                if matches!(ev, InputEvent::Change) {
-                    let t = entrada.read(cx).value().to_string();
-                    let normal = formatar_dinheiro(&t);
-                    if normal != t {
-                        entrada.update(cx, |s, cx| s.set_value(normal.clone(), window, cx));
-                    }
-                    this.cupom.desconto = normal;
+            |this, entrada, ev: &InputEvent, window, cx| match ev {
+                InputEvent::Change => {
+                    this.cupom.desconto = filtrar_o_dinheiro(entrada, window, cx);
                     this.mudou(cx);
                 }
+                InputEvent::Focus => entrar_no_dinheiro(entrada, window, cx),
+                // no envio o cupom e' o que esta' indo para a SEFAZ: so' muda vendendo
+                InputEvent::Blur if this.vendendo() => {
+                    this.cupom.desconto = sair_do_dinheiro(entrada, window, cx);
+                }
+                _ => {}
             },
         ));
         subs.push(cx.subscribe_in(
@@ -206,7 +228,7 @@ impl TelaCaixa {
                     let digitos = so_digitos(&t, 11);
                     let normal = formatar_documento(&digitos);
                     if normal != t {
-                        entrada.update(cx, |s, cx| s.set_value(normal, window, cx));
+                        reescrever(entrada, &normal, window, cx);
                     }
                     this.cupom.cpf = digitos;
                     this.mudou(cx);
@@ -218,28 +240,28 @@ impl TelaCaixa {
             window,
             |this, entrada, ev: &InputEvent, window, cx| match ev {
                 InputEvent::Change => {
-                    let t = entrada.read(cx).value().to_string();
-                    let normal = formatar_dinheiro(&t);
-                    if normal != t {
-                        entrada.update(cx, |s, cx| s.set_value(normal, window, cx));
-                    }
+                    filtrar_o_dinheiro(entrada, window, cx);
                     cx.notify();
                 }
-                InputEvent::PressEnter { .. } => this.pagar(Pagamento::Dinheiro, window, cx),
-                _ => {}
+                InputEvent::PressEnter { .. } => this.enter_no_recebido(window, cx),
+                InputEvent::Focus => entrar_no_dinheiro(entrada, window, cx),
+                InputEvent::Blur => {
+                    sair_do_dinheiro(entrada, window, cx);
+                }
             },
         ));
         subs.push(cx.subscribe_in(
             &e.np_valor,
             window,
-            |_, entrada, ev: &InputEvent, window, cx| {
-                if matches!(ev, InputEvent::Change) {
-                    let t = entrada.read(cx).value().to_string();
-                    let normal = formatar_dinheiro(&t);
-                    if normal != t {
-                        entrada.update(cx, |s, cx| s.set_value(normal, window, cx));
-                    }
+            |_, entrada, ev: &InputEvent, window, cx| match ev {
+                InputEvent::Change => {
+                    filtrar_o_dinheiro(entrada, window, cx);
                 }
+                InputEvent::Focus => entrar_no_dinheiro(entrada, window, cx),
+                InputEvent::Blur => {
+                    sair_do_dinheiro(entrada, window, cx);
+                }
+                InputEvent::PressEnter { .. } => {}
             },
         ));
         subs.push(cx.subscribe_in(
@@ -250,7 +272,7 @@ impl TelaCaixa {
                     let t = entrada.read(cx).value().to_string();
                     let digitos = so_digitos(&t, 8);
                     if digitos != t {
-                        entrada.update(cx, |s, cx| s.set_value(digitos, window, cx));
+                        reescrever(entrada, &digitos, window, cx);
                     }
                 }
                 InputEvent::PressEnter { .. } => this.guardar_o_produto_novo(window, cx),
@@ -261,6 +283,7 @@ impl TelaCaixa {
         subs.push(
             cx.subscribe_in(&dialogo, window, |this, _, _: &EventoDialogoNfe, _, cx| {
                 this.recarregar_pendentes(cx);
+                this.reler_o_desfecho(cx);
                 cx.emit(EventoCaixa::NotaMudou);
             }),
         );
@@ -277,10 +300,13 @@ impl TelaCaixa {
             contexto: ContextoNfe::de_config(&Config::default(), chrono::NaiveDate::default(), 1),
             e,
             novo_aberto: false,
+            gravando_o_novo: false,
+            outro_formulario: false,
             erro_do_novo: None,
             fase: Fase::Vendendo,
             vista: Vista::Venda,
             desfecho: None,
+            config_que_espera: None,
             cupom_do_desfecho: EstadoDoCupom::Parado,
             aviso_do_cupom: None,
             erro: None,
@@ -320,13 +346,45 @@ impl TelaCaixa {
         cx: &mut Context<Self>,
     ) {
         let mudou_o_ambiente = self.config.nfce.ambiente != config.nfce.ambiente;
-        let mudou_a_pasta = self.config.notas.pasta != config.notas.pasta;
+        // a venda a caminho e' da empresa e da pasta em que nasceu: a configuracao nova vale quando ela terminar
+        // com a senha pedida, o envio ja' comecou: digitada, ela enviaria pela empresa nova
+        if (!self.vendendo() || self.senha_pedida.is_some())
+            && crate::servicos::outro_emissor(&self.config, &config)
+        {
+            self.config_que_espera = Some((config, pronta));
+            cx.notify();
+            return;
+        }
+        self.config_que_espera = None;
+        let mudou_a_pasta = crate::servicos::outra_pasta(&self.config, &config);
+        if self.carregado && mudou_a_pasta {
+            // o cupom aberto e' da empresa de antes: fica no rascunho dela, e o caixa abre o da pasta nova. Se a pasta dela nao
+            // grava, ele fica na tela. A mesma empresa que so' mudou a pasta segue com tudo o que estava aberto
+            if crate::servicos::outra_empresa(&self.config, &config) {
+                let vazio = self.cupom.vazio();
+                if !vazio {
+                    self.cupom.venda();
+                }
+                if vazio || self.gravar_rascunho_agora() {
+                    self.versao += 1;
+                    self.cupom = Cupom::default();
+                    self.aviso_do_cupom = None;
+                    self.sincronizar_os_campos(window, cx);
+                }
+                // o desfecho da ultima venda fica na tela: quem trocou de empresa com ela a caminho ainda nao o viu
+                self.entendo = false;
+            }
+            self.pendentes.clear();
+            self.pendentes_lidos = false;
+        }
         self.config = config;
         self.pronta = pronta;
+        // a pasta nova pode chegar antes de a configuracao dela ficar pronta: le quando ficar
+        self.carregado &= !mudou_a_pasta;
         if mudou_o_ambiente {
             self.entendo = false;
         }
-        if pronta && (!self.carregado || mudou_a_pasta) {
+        if pronta && !self.carregado {
             self.carregar(window, cx);
         } else if pronta {
             self.atualizar_o_contexto(cx);
@@ -365,6 +423,11 @@ impl TelaCaixa {
                 }
                 if let Some(r) = rascunho.filter(|_| this.cupom.vazio()) {
                     this.cupom = r;
+                    // o que veio da pasta ja' esta' nela: fechar a janela nao o grava por cima do de outra janela
+                    *this
+                        .rascunho_gravado
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = this.versao;
                     this.sincronizar_os_campos(window, cx);
                 }
                 this.seguir_a_classificacao(cx);
@@ -465,6 +528,36 @@ impl TelaCaixa {
         .detach();
     }
 
+    /// O aviso da venda que esperava a SEFAZ, depois de a pessoa retomar: autorizada, ele diz isso (e nao mais "transmita ate'").
+    fn reler_o_desfecho(&mut self, cx: &mut Context<Self>) {
+        let Some(chave) = self
+            .desfecho
+            .as_ref()
+            .filter(|d| d.deixa_pendente())
+            .and_then(|d| d.chave().map(str::to_owned))
+        else {
+            return;
+        };
+        let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
+        cx.spawn(async move |this, cx| {
+            let c = chave.clone();
+            let novo = cx
+                .background_spawn(async move { servicos.desfecho_da_nfce(&config, &c) })
+                .await;
+            this.update(cx, |this, cx| {
+                // outra venda pode ter tomado o aviso enquanto se lia
+                let a_mesma = this.desfecho.as_ref().and_then(|d| d.chave()) == Some(&chave);
+                if let (Some(d), true) = (novo, a_mesma) {
+                    this.desfecho = Some(d);
+                    cx.notify();
+                }
+            })
+            // CALADO-OK: a janela fechou no meio; nao ha tela para atualizar
+            .ok();
+        })
+        .detach();
+    }
+
     // ---------------------------------------------------------------- o cupom
 
     /// O cupom mudou: o rascunho e' agendado.
@@ -505,6 +598,17 @@ impl TelaCaixa {
         self.servicos
             .gravar_rascunho_caixa(&self.config, &self.cupom)
             .is_ok()
+    }
+
+    /// O rascunho da pasta ainda nao tem o cupom que esta' na tela.
+    pub(super) fn rascunho_por_gravar(&self) -> bool {
+        let gravado = *self
+            .rascunho_gravado
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.vendendo()
+            && !self.cupom.vazio()
+            && (gravado < self.versao || self.aviso_rascunho.is_some())
     }
 
     /// Grava (ou apaga, se o cupom voltou a ficar vazio) o rascunho, fora da tela.
@@ -601,8 +705,10 @@ impl TelaCaixa {
         };
         let q = self.e.quantidade.read(cx).value().to_string();
         let Some(q) = quantidade_digitada(&q) else {
-            self.erro =
-                Some("A quantidade tem de ser um número maior que zero (ex.: 1 ou 0,5).".into());
+            self.erro = Some(format!(
+                "A quantidade não serve. {}",
+                como_escrever_a_quantidade(&q)
+            ));
             cx.notify();
             return;
         };
@@ -642,6 +748,17 @@ impl TelaCaixa {
         }
         self.cupom.tirar(i);
         self.mudou(cx);
+    }
+
+    /// Enter no valor recebido lanca o dinheiro; com o campo vazio, o que falta. Logo depois de um dinheiro ele nao lanca nada: o
+    /// segundo Enter de quem digitou 20 num cupom de 50 punha 30 que o cliente nao deu, e a tela dizia "sem troco".
+    fn enter_no_recebido(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let vazio = self.e.recebido.read(cx).value().trim().is_empty();
+        let ultimo = self.cupom.pagamentos.last().map(|p| p.forma);
+        if vazio && ultimo == Some(Pagamento::Dinheiro) {
+            return;
+        }
+        self.pagar(Pagamento::Dinheiro, window, cx);
     }
 
     /// Lanca um pagamento: o valor do campo "recebido" ou, vazio, o que falta.
@@ -750,6 +867,7 @@ impl TelaCaixa {
         cx: &mut Context<Self>,
     ) {
         self.novo_aberto = true;
+        self.outro_formulario = self.gravando_o_novo;
         self.erro_do_novo = None;
         self.e
             .np_descricao
@@ -766,6 +884,10 @@ impl TelaCaixa {
     }
 
     pub(super) fn fechar_o_cadastro(&mut self, cx: &mut Context<Self>) {
+        // o fim da gravacao fecha o formulario (ou mostra o erro nele): tem de ser o mesmo que a comecou
+        if self.gravando_o_novo {
+            return;
+        }
         self.novo_aberto = false;
         self.erro_do_novo = None;
         cx.notify();
@@ -773,8 +895,7 @@ impl TelaCaixa {
 
     /// Guarda o produto novo no cadastro (o mesmo arquivo da NF-e) e o poe no cupom. O NCM de 8 digitos e' obrigatorio.
     pub(super) fn guardar_o_produto_novo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // o segundo clique antes de a tela se redesenhar criaria outro produto, com o codigo seguinte
-        if !self.novo_aberto {
+        if !self.novo_aberto || self.gravando_o_novo {
             return;
         }
         let descricao = self.e.np_descricao.read(cx).value().trim().to_string();
@@ -802,7 +923,8 @@ impl TelaCaixa {
             ..Produto::default()
         };
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
-        self.novo_aberto = false;
+        self.gravando_o_novo = true;
+        self.erro_do_novo = None;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let (s, c) = (Arc::clone(&servicos), config.clone());
@@ -814,8 +936,11 @@ impl TelaCaixa {
                 .await;
             this.update_in(cx, |this, window, cx| {
                 (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
+                this.gravando_o_novo = false;
+                let outro = std::mem::take(&mut this.outro_formulario);
                 match r {
                     Ok(codigo) => {
+                        this.novo_aberto &= outro;
                         if let Some(i) = this
                             .cadastro
                             .produtos
@@ -825,7 +950,10 @@ impl TelaCaixa {
                             this.adicionar_do_cadastro(i, window, cx);
                         }
                     }
-                    Err(e) => this.erro = Some(e.texto()),
+                    // o erro e' do produto de antes, e nao do que esta' no formulario
+                    Err(e) if outro => this.erro = Some(e.texto()),
+                    // o formulario fica aberto, com o que foi digitado
+                    Err(e) => this.erro_do_novo = Some(e.texto()),
                 }
                 cx.notify();
             })
@@ -843,6 +971,10 @@ impl TelaCaixa {
         }
         if !matches!(self.fase, Fase::Vendendo) {
             return Some("Enviando a venda...".into());
+        }
+        if self.gravando_o_novo {
+            // o produto novo entra no cupom quando termina de gravar: emitido antes, a venda sairia sem ele
+            return Some("Espere o produto novo terminar de gravar.".into());
         }
         if let Some(t) = por_que_o_csc_trava_o_caixa(self.config.nfce.qr_versao, self.csc) {
             return Some(t);

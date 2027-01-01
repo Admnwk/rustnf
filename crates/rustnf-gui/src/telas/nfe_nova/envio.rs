@@ -641,6 +641,7 @@ impl NovaNfe {
                 self.ja_enviada = false;
                 self.passo = *passo;
                 self.rejeicao = Some(d);
+                self.resposta_da_outra = false;
                 self.fase = Fase::Editando;
                 self.conferencia = Default::default();
                 // nada saiu: o rascunho perde a marca que o envio pos
@@ -652,6 +653,7 @@ impl NovaNfe {
                     self.passo = p.passo;
                 }
                 self.rejeicao = Some(d);
+                self.resposta_da_outra = false;
                 self.fase = Fase::Editando;
                 self.conferencia = Default::default();
                 self.gravar_rascunho(cx);
@@ -659,6 +661,7 @@ impl NovaNfe {
             DesfechoNfeEmissao::EpecRecusado { .. } => {
                 self.ja_enviada = false;
                 self.rejeicao = Some(d);
+                self.resposta_da_outra = false;
                 self.fase = Fase::Editando;
                 self.gravar_rascunho(cx);
             }
@@ -716,6 +719,8 @@ impl NovaNfe {
                     let senha = dialogo.update(cx, |d, _| d.tomar());
                     this.executar(acao, senha, window, cx);
                 }
+                // fechada sem a senha: a troca de empresa que esperava vale agora
+                cx.notify();
             },
         ));
         self.senha_pedida = Some((dialogo.clone(), acao));
@@ -726,10 +731,47 @@ impl NovaNfe {
 
     /// Depois de uma nota autorizada ou em contingencia: o assistente limpo para a proxima.
     pub(super) fn nova_nfe(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let pode = matches!(&self.fase, Fase::Desfecho(d) if !d.deixa_pendente());
-        if pode {
-            self.limpar(window, cx);
+        let Fase::Desfecho(d) = &self.fase else {
+            return;
+        };
+        if d.deixa_pendente() {
+            return;
         }
+        if d.a_venda_tem_nota() {
+            self.limpar(window, cx);
+            return;
+        }
+        // a venda digitada ainda nao tem nota: "Nova NF-e" a apagava, com o rascunho, sem perguntar
+        let tela = cx.entity();
+        window.open_alert_dialog(cx, move |alerta, _, _| {
+            let tela = tela.clone();
+            alerta
+                .title("Apagar esta venda?")
+                .description("Ela ainda não tem nota. Começar outra NF-e apaga o que você digitou nesta e o rascunho dela.")
+                .confirm()
+                .ok_text("Apagar e começar outra")
+                .cancel_text("Manter")
+                .on_ok(move |_, window, cx| {
+                    tela.update(cx, |t, cx| t.limpar(window, cx));
+                    true
+                })
+        });
+    }
+
+    /// Volta a venda da nota denegada (ou do numero ja usado) ao assistente, com tudo o que foi digitado.
+    pub(super) fn voltar_a_venda(&mut self, cx: &mut Context<Self>) {
+        if self.pode_voltar_a_venda() {
+            self.fase = Fase::Editando;
+            self.passo = PassoNfe::ParaQuem;
+            self.entendo = false;
+            cx.notify();
+        }
+    }
+
+    /// A SEFAZ respondeu que esta venda nao tem nota: ela pode voltar ao assistente.
+    pub(super) fn pode_voltar_a_venda(&self) -> bool {
+        matches!(&self.fase, Fase::Desfecho(d) if !d.a_venda_tem_nota()
+            && matches!(**d, DesfechoNfeEmissao::Denegada { .. } | DesfechoNfeEmissao::NumeroJaUsado { .. }))
     }
 
     /// Copia a chave de acesso da nota do desfecho.
@@ -764,6 +806,7 @@ impl NovaNfe {
             self.gravar_rascunho(cx);
         }
         self.rejeicao = self.aviso_de_enviada();
+        self.resposta_da_outra = false;
         cx.notify();
     }
 }

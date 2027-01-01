@@ -29,7 +29,8 @@ const SEM_RASCUNHO: &str = "Não foi possível guardar o cupom na pasta de notas
 impl TelaCaixa {
     /// Emitir (o botao e o Ctrl+Enter): confere de novo que pode, abre o certificado e envia.
     pub(super) fn emitir(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.pode_emitir() {
+        // em "Fechar o caixa" o cupom esta' escondido: o atalho emitiria sem ninguem ver
+        if self.vista == super::Vista::Venda && self.pode_emitir() {
             self.executar(None, window, cx);
         }
     }
@@ -230,6 +231,8 @@ impl TelaCaixa {
                     let senha = dialogo.update(cx, |d, _| d.tomar());
                     this.executar(senha, window, cx);
                 }
+                // fechada sem a senha: a troca de empresa que esperava vale agora
+                cx.notify();
             },
         ));
         self.senha_pedida = Some(dialogo.clone());

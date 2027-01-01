@@ -534,10 +534,27 @@ impl ContextoNfe {
         self.regime_pis.or(d.regime_pis)
     }
 
-    /// Precisa perguntar o regime do PIS e da COFINS: regime normal sem a informacao na configuracao.
+    /// Precisa perguntar o regime do PIS e da COFINS: regime normal sem a informacao na configuracao, enquanto os dois existem.
     #[must_use]
     pub fn pergunta_o_regime_pis(&self) -> bool {
-        !matches!(self.crt, 1 | 4) && self.regime_pis.is_none()
+        !matches!(self.crt, 1 | 2 | 4) && self.regime_pis.is_none() && !self.sem_pis_cofins()
+    }
+
+    /// [`Self::pergunta_o_regime_pis`] para estes produtos: no CRT 2 os dois vao no DAS, mas o produto que os destaca (o CST 01 ou 02
+    /// guardado no cadastro) sairia zerado sem o regime.
+    #[must_use]
+    pub fn pergunta_o_regime_pis_de(&self, itens: &[ItemNfe]) -> bool {
+        self.pergunta_o_regime_pis()
+            || (self.crt == 2
+                && self.regime_pis.is_none()
+                && (itens.iter()).any(|i| super::nfe_pedido::destaca_pis_cofins(i, self)))
+    }
+
+    /// O PIS e a COFINS ja acabaram no dia da nota: eles valem ate a vespera do inicio da cobranca da CBS (LC 214/2025, arts.
+    /// 542 e 544), e a nota deixa de levar os grupos (NT 2025.002, Q01-20 e S01-20, excecao 2).
+    #[must_use]
+    pub fn sem_pis_cofins(&self) -> bool {
+        rustnf::reforma::calendario::ano_da_reforma_em(self.hoje) >= 2027
     }
 }
 
@@ -589,9 +606,58 @@ pub struct Totais {
     pub total: i64,
 }
 
-/// Milesimos de um numero digitado (`2`, `1,5`, `0.250`): ate 3 casas, um so' separador.
+/// `1.500` como quantidade: mil e quinhentas pecas ou uma e meia? Um ponto so', 3 digitos depois dele e de 1 a 3 antes, sem
+/// zero na frente (`0.250` so' pode ser um quarto).
+fn quantidade_ambigua(t: &str) -> bool {
+    let so_digitos = |p: &str| p.bytes().all(|b| b.is_ascii_digit());
+    t.split_once('.').is_some_and(|(i, f)| {
+        (1..=3).contains(&i.len())
+            && !i.starts_with('0')
+            && f.len() == 3
+            && so_digitos(i)
+            && so_digitos(f)
+    })
+}
+
+/// O que dizer da quantidade digitada que [`milesimos`] nao aceitou.
+#[must_use]
+pub fn como_escrever_a_quantidade(texto: &str) -> String {
+    let t = texto.trim();
+    if !quantidade_ambigua(t) {
+        return "Digite um número maior que zero, com até 3 casas (ex.: 2 ou 0,5).".into();
+    }
+    let decimal = t.replace('.', ",");
+    let decimal = decimal.trim_end_matches('0').trim_end_matches(',');
+    format!(
+        "{t} pode ser {} ou {decimal}. Escreva de um desses dois jeitos.",
+        t.replace('.', "")
+    )
+}
+
+/// Milesimos de uma quantidade digitada (`2`, `1,5`, `0.250`, `1.200,5`), ate 3 casas. A virgula e' decimal; o ponto e' milhar em
+/// grupos de 3 (`1.234.567`) ou decimal. O ambiguo (`1.500`) nao se le: ver [`como_escrever_a_quantidade`].
 #[must_use]
 pub fn milesimos(texto: &str) -> Option<i64> {
+    let t = texto.trim();
+    if quantidade_ambigua(t) {
+        return None;
+    }
+    let (inteira, fracao) = t.split_once(',').unwrap_or((t, ""));
+    if !inteira.contains('.') || (!t.contains(',') && inteira.matches('.').count() == 1) {
+        return milesimos_do_decimal(t);
+    }
+    let grupos: Vec<&str> = inteira.split('.').collect();
+    let milhar = (1..=3).contains(&grupos[0].len())
+        && !grupos[0].starts_with('0')
+        && grupos[1..].iter().all(|g| g.len() == 3);
+    milhar
+        .then(|| milesimos_do_decimal(&format!("{},{fracao}", grupos.concat())))
+        .flatten()
+}
+
+/// Milesimos de um decimal do programa ou do XML (`1.500` e' um e meio): ate 3 casas, um so' separador.
+#[must_use]
+pub(super) fn milesimos_do_decimal(texto: &str) -> Option<i64> {
     let t = texto.trim();
     if t.is_empty() {
         return None;

@@ -42,6 +42,9 @@ impl<T: Styled> Negrito for T {}
 /// Largura maxima dos formularios.
 pub(super) const LARGURA_FORM: f32 = 760.0;
 
+/// Em cima da recusa que chegou depois de a pessoa trocar de empresa.
+pub(super) const RESPOSTA_DA_OUTRA: &str = "A resposta abaixo é da nota da empresa de antes. Para corrigir, volte para aquela empresa em Configurações.";
+
 /// Um campo de formulario: rotulo, controle e, embaixo, o erro (em vermelho) ou, se nao houver, a ajuda discreta.
 pub(super) fn campo(
     rotulo: impl Into<SharedString>,

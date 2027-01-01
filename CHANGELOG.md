@@ -1,5 +1,63 @@
 # Changelog
 
+## Não lançado
+
+### Valores digitados
+
+* **O ponto nos valores.** "12.50" virava R$ 1.250,00 em vários campos, e a quantidade "1.500" virava 1,5. Agora vale o que está escrito, e a quantidade que pode ser lida de dois
+  jeitos pede para escrever de outro.
+* **Celular:** "1,000" era lido como 1,00. Agora o aplicativo pede para corrigir.
+* Corrigir um dígito no meio de um campo com máscara não manda mais o cursor para o fim.
+
+### Nota repetida, perdida ou da empresa errada
+
+* **Resposta que não chega.** A nota encontrada depois é comparada com o formulário (descrição, retenção e alíquota também). Se for diferente, a tela diz o que mudou.
+* **Vendas da Stripe.** A venda resolvida à mão não sai de novo quando o aviso se repete, e um aviso estragado não esconde os outros. O pedido à espera que vence ou falha
+  devolve a venda paga à lista.
+* **Duas vendas iguais pela API,** cada uma com a sua chave de idempotência: a segunda não toma mais o número da primeira que ficou sem resposta. Para repetir a mesma venda, mande a mesma chave: outra chave é outra venda.
+* **Nota igual a outra** (mesmo cliente, valor e competência) é avisada na confirmação, no computador e no celular.
+* **A lista de notas (`indice.json`) que sumiu** com notas na pasta para a emissão e diz como refazê-la, em vez de começar uma lista vazia. No celular, o aplicativo a refaz
+  sozinho.
+* **Troca de empresa com algo aberto.** Cupom, rascunho e tentativa sem resposta ficam na empresa em que nasceram, e o cadastro que estava aberto
+  fecha com aviso. No celular, cada CNPJ tem a sua pasta de notas; as empresas que já dividiam a mesma continuam nela, e corrigir um CNPJ sem nota emitida mantém a numeração.
+* **Senha do certificado aberta na troca de empresa** (NFS-e, NF-e e Caixa): a nota sai pela empresa que você conferiu.
+* **Refazer a lista** não esquece mais as notas em contingência que foram substituídas.
+* **Pedidos à espera de confirmação:** a senha confirma o pedido que você abriu, mesmo que a lista ande.
+* **Clique duplo** em tirar ou incluir produto vale por um.
+* **Caixa:** o segundo Enter depois de um valor em dinheiro não lança mais o que falta como se o cliente tivesse dado.
+* **Celular:** a nota é guardada antes do envio, e a que não saiu por falta de internet não fica como pendente.
+
+### O que você preencheu
+
+* Fechar a janela ou trocar de tela com um cadastro ou as Configurações por guardar pergunta antes, e fechar com uma nota em envio também. A nota que você está preenchendo fica no
+  rascunho; se a pasta não grava, a tela avisa. No celular, voltar com uma nota preenchida pergunta antes.
+* Trocar o CPF ou o CNPJ não deixa mais o nome e o endereço do cliente anterior na nota.
+* Importar a planilha com "substituir" mantém os campos que ela não tem. Se ela muda a cidade, a rua e o CEP antigos saem.
+* "Usar como modelo" diz o que não veio da nota original: ISS retido, descontos e tributos federais.
+
+### Datas
+
+* A competência de outro mês é avisada antes de emitir, e a janela aberta na virada do mês ou do ano usa a data de hoje.
+* Relógio do computador adiantado não prende mais a busca de notas recebidas por meses.
+
+### Regra fiscal
+
+* **PIS e COFINS na NF-e e no cupom do regime normal, feitos na janela,** deixam de ser destacados quando começa a cobrança da CBS (hoje, 01/03/2027).
+* **Simples acima do sublimite (CRT 2):** o PIS e a COFINS seguem no DAS (CST 49). A tela os destacava como no regime normal.
+  Se um produto do cadastro tem o CST 01 ou 02, escolha o regime em Configurações, seção NF-e: o campo não aparecia nesse caso, e o Caixa não deixava vender.
+* **CNPJ com letras** busca, baixa e manifesta as NF-e recebidas.
+* **MEI aberto neste ano (celular):** diga o mês, e o limite mostrado é o proporcional.
+
+### Pasta e servidor
+
+* Pasta com muitas notas: o índice não para mais de abrir ao passar de 64 MB, as recebidas abrem mais rápido e o pacote do mês não relê as notas anteriores a ele.
+* A lista de notas emitidas gravada por uma versão mais nova é recusada, em vez de perder campos.
+* A senha do certificado digitada na busca de notas de serviço recebidas vale só para aquela busca, como a tela já dizia. Para não digitar de novo, guarde-a nas Configurações.
+* As Configurações avisam quando a pasta de notas está dentro de uma pasta de nuvem (OneDrive e parecidas).
+* **API e MCP:** `depois_de` na lista de notas começa a página depois da nota dessa chave. Uma emissão entre duas páginas não repete nenhuma.
+* **Servidor:** atualizar a situação das notas não segura mais as emissões. O token de leitura não escolhe mais desde quando as recebidas são buscadas (403).
+* `rustnf nfce emitir --danfce`: se o PDF não grava, a resposta mostra a nota emitida e o comando que refaz o cupom.
+
 ## 0.62.3 - 2026-12-30
 
 * **Pasta de notas em rede, pendrive ou HD externo que some por um instante.** O programa entendia "pasta nova": a lista de NF-e e de NFC-e podia ser regravada só

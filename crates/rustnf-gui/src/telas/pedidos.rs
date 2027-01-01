@@ -138,7 +138,7 @@ pub(super) struct TelaPedidos {
     /// O que o ultimo "Limpar" ou "Recusar" respondeu.
     pub(super) aviso: Option<(Gravidade, String)>,
     senha_da_sessao: Option<Segredo>,
-    senha_pedida: Option<(Entity<DialogoSenha>, bool)>,
+    senha_pedida: Option<(Entity<DialogoSenha>, String, bool)>,
     /// O limite que barra o pedido escolhido (id e texto), conferido ao abrir: Confirmar fica desligado.
     pub(super) limite_do_pedido: Option<(String, String)>,
     sub_senha: Option<Subscription>,
@@ -290,7 +290,14 @@ impl TelaPedidos {
                 match r {
                     Ok(pedidos) => {
                         this.fuso = fuso_local();
+                        // o foco e' do pedido, nao da posicao: um pedido novo empurra os outros
+                        let focado =
+                            (this.em_foco).and_then(|i| this.lista.linha(i).map(|l| l.id.clone()));
                         this.lista = this.lista.recarregada(&pedidos, this.fuso);
+                        this.em_foco = focado.and_then(|id| {
+                            (0..this.lista.quantas())
+                                .find(|i| this.lista.linha(*i).is_some_and(|l| l.id == id))
+                        });
                         this.pedidos = pedidos;
                         this.carga = Carga::Pronta;
                         this.refazer_o_detalhe();
@@ -395,6 +402,29 @@ impl TelaPedidos {
         self.conferir_o_limite(id, cx);
         self.foco.focus(window, cx);
         cx.notify();
+    }
+
+    /// Poe de lado os pedidos que nao se leem e le a pasta de novo: um arquivo estragado escondia todos os outros.
+    pub(super) fn tirar_os_estragados(&mut self, cx: &mut Context<Self>) {
+        let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
+        cx.spawn(async move |this, cx| {
+            let r = cx
+                .background_spawn(async move { servicos.tirar_os_estragados(&config) })
+                .await;
+            this.update(cx, |this, cx| {
+                match r {
+                    Ok(_) => {
+                        this.carga = Carga::Nova;
+                        this.recarregar(cx);
+                    }
+                    Err(e) => this.carga = Carga::Falha(e.texto()),
+                }
+                cx.notify();
+            })
+            // CALADO-OK: a janela fechou no meio; nao ha tela para atualizar
+            .ok();
+        })
+        .detach();
     }
 
     fn mover_foco(&mut self, passo: isize, cx: &mut Context<Self>) {
@@ -553,7 +583,9 @@ impl TelaPedidos {
             Carga::Nova | Carga::Carregando => {
                 super::lista_recebidas::lendo_a_pasta("pedidos-carregando", cx)
             }
-            Carga::Falha(texto) => v_flex()
+            Carga::Falha(texto) => {
+                let estragado = texto == crate::servicos::PEDIDO_ESTRAGADO;
+                v_flex()
                 .id("pedidos-com-erro")
                 .gap_3()
                 .p_4()
@@ -569,7 +601,20 @@ impl TelaPedidos {
                             })),
                     ),
                 )
-                .into_any_element(),
+                .when(estragado, |d| {
+                    d.child(
+                        h_flex().child(
+                            gpui_kit::component::button::Button::new("pedidos-tirar-estragados")
+                                .label("Pôr de lado o pedido estragado")
+                                .outline()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.tirar_os_estragados(cx);
+                                })),
+                        ),
+                    )
+                })
+                .into_any_element()
+            }
             Carga::Pronta if self.lista.vazia() => estado_vazio(
                 IconName::Bot,
                 "Nenhum pedido do assistente",

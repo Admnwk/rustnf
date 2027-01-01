@@ -137,6 +137,10 @@ impl Notas {
             if !matches!(r.situacao, Situacao::Autorizada | Situacao::AnaliseFiscal) {
                 continue;
             }
+            // a competencia nunca passa do dia da emissao: a nota emitida antes do ano nao e' dele, e nem se abre o XML
+            if r.emissao.get(..4).is_some_and(|a| a < &prefixo[..4]) {
+                continue;
+            }
             let (mes, pela_emissao) = match self.competencia(&r)? {
                 Some(c) => (c, false),
                 None => (r.emissao.chars().take(7).collect(), true),

@@ -392,7 +392,7 @@ impl<T: Item> Conjunto<T> {
 
     /// Importa uma lista de cadastros, TUDO OU NADA: se uma linha for recusada, nada e' gravado e o erro lista cada
     /// linha recusada com o motivo. Apelido que ja existe e' recusado, a menos que `substituir` (ai troca o cadastro
-    /// inteiro).
+    /// inteiro; no CSV, o campo sem coluna na planilha fica como estava).
     ///
     /// # Errors
     ///
@@ -404,8 +404,10 @@ impl<T: Item> Conjunto<T> {
         substituir: bool,
     ) -> Result<Importacao, Erro> {
         let (novos, problemas) = Self::conferir_importacao(texto, formato)?;
+        let colunas = colunas::<T>(texto, formato)?;
         self.alterar(|itens| {
-            let (feito, problemas) = aplicar_importacao(itens, novos, substituir, problemas);
+            let (feito, problemas) =
+                aplicar_importacao(itens, novos, substituir, colunas.as_deref(), problemas);
             // com um problema que seja, o `alterar` nao grava nada
             if problemas.is_empty() {
                 Ok(feito)
@@ -429,13 +431,49 @@ impl<T: Item> Conjunto<T> {
         substituir: bool,
     ) -> Result<Previsao, Erro> {
         let (novos, problemas) = Self::conferir_importacao(texto, formato)?;
-        let (importacao, recusadas) =
-            aplicar_importacao(&mut self.ler()?, novos, substituir, problemas);
+        let colunas = colunas::<T>(texto, formato)?;
+        let (importacao, recusadas) = aplicar_importacao(
+            &mut self.ler()?,
+            novos,
+            substituir,
+            colunas.as_deref(),
+            problemas,
+        );
         Ok(Previsao {
             importacao,
             recusadas,
         })
     }
+}
+
+/// As colunas que a planilha tem. No JSON (`None`) o cadastro vem inteiro.
+fn colunas<T: Item>(texto: &str, formato: Formato) -> Result<Option<Vec<&'static str>>, Erro> {
+    match formato {
+        Formato::Csv => csv::colunas_da_planilha::<T>(texto)
+            .map(Some)
+            .map_err(|m| Erro::Entrada(format!("importacao recusada, nada foi gravado: {m}"))),
+        Formato::Json => Ok(None),
+    }
+}
+
+/// O cadastro de antes com o que a planilha traz, coluna por coluna: trocar o nome por uma planilha de tres colunas apagava o
+/// endereco, e trocar o CEP apagava a rua. O resultado e' conferido de novo, porque a mistura dos dois pode nao servir.
+fn com_as_colunas<T: Item>(antes: &T, novo: &T, colunas: &[&str]) -> Result<T, String> {
+    let ilegivel = |_| "nao consegui juntar a planilha com o cadastro que ja existe".to_string();
+    let Value::Object(mut junto) = serde_json::to_value(antes).map_err(ilegivel)? else {
+        return Err("nao consegui juntar a planilha com o cadastro que ja existe".into());
+    };
+    csv::passar_as_colunas(
+        &mut junto,
+        &serde_json::to_value(novo).map_err(ilegivel)?,
+        colunas,
+    );
+    let mut junto: T = serde_json::from_value(Value::Object(junto)).map_err(ilegivel)?;
+    junto.depois_da_planilha(antes, colunas);
+    junto
+        .normalizar()
+        .map_err(|m| format!("{m} (com o que o cadastro ja tinha)"))?;
+    Ok(junto)
 }
 
 /// Poe os cadastros conferidos na lista: troca (com `substituir`) ou cria. Devolve o que fez e os problemas (os de antes
@@ -444,6 +482,7 @@ fn aplicar_importacao<T: Item>(
     itens: &mut Vec<T>,
     novos: Vec<(String, T)>,
     substituir: bool,
+    colunas: Option<&[&str]>,
     mut problemas: Vec<String>,
 ) -> (Importacao, Vec<String>) {
     let mut feito = Importacao::default();
@@ -451,8 +490,17 @@ fn aplicar_importacao<T: Item>(
         let chave = chave_normal(item.chave());
         match itens.iter().position(|i| chave_normal(i.chave()) == chave) {
             Some(i) if substituir => {
-                itens[i] = item;
-                feito.substituidos += 1;
+                let trocado = match colunas {
+                    Some(c) => com_as_colunas(&itens[i], &item, c),
+                    None => Ok(item),
+                };
+                match trocado {
+                    Ok(t) => {
+                        itens[i] = t;
+                        feito.substituidos += 1;
+                    }
+                    Err(m) => problemas.push(format!("{rotulo}: {m}")),
+                }
             }
             Some(_) => problemas.push(format!(
                 "{rotulo}: ja existe um {} com o {} '{}' (use substituir para trocar)",

@@ -475,7 +475,7 @@ async fn rodar(
             .iter()
             .any(|x| x.nome == n) =>
         {
-            ferramentas_recebidas::rodar(n, estado, args).await
+            ferramentas_recebidas::rodar(n, estado, ctx, args).await
         }
         n if ferramentas_emitidas::FERRAMENTAS
             .iter()

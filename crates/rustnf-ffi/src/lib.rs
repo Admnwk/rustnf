@@ -16,6 +16,7 @@
 //! A senha do certificado nao fica aqui: o app a guarda cifrada pelo Android Keystore e a entrega
 //! a cada chamada que precisa dela.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -27,7 +28,7 @@ use rustnf_app::cadastros::{Cadastros, Cliente, Conjunto, Mensal, Servico};
 use rustnf_app::certificado::Enderecos;
 use rustnf_app::config::{Config, Emitente};
 use rustnf_app::emissao::Emissor;
-use rustnf_app::notas::{Notas, Registro, Situacao};
+use rustnf_app::notas::{ErroNotas, Notas, Registro, Situacao};
 use rustnf_app::pedido::Emitida;
 use rustnf_app::segredo::Segredo;
 use serde_json::Value;
@@ -37,8 +38,12 @@ uniffi::setup_scaffolding!();
 const ARQUIVO_CONFIG: &str = "rustnf.toml";
 const ARQUIVO_PFX: &str = "certificado.pfx";
 const PASTA_NOTAS: &str = "notas";
+/// Os CNPJs, um por linha, das empresas que usam `notas/producao` e `notas/restrita`; so' existe depois de uma troca.
+const ARQUIVO_DONO: &str = "empresa.txt";
 /// O pedido congelado da nota que ficou sem confirmacao, dentro da pasta de notas do ambiente.
 const ARQUIVO_PENDENTE: &str = "pendente.json";
+/// A numeracao das DPS, na pasta de notas de cada ambiente (o arquivo e' da camada de aplicacao).
+const ARQUIVO_NUMERACAO: &str = "estado.json";
 /// Os percentuais de tributos que saem nas notas (na raiz do app: valem nos dois ambientes).
 const ARQUIVO_TRIBUTOS: &str = "tributos.json";
 
@@ -202,6 +207,8 @@ pub struct LimiteMei {
     pub fonte: String,
     /// O mensal do ano de abertura, para a tela (`6.750,00`).
     pub mensal_abertura: String,
+    /// O mes (1 a 12) em que o MEI abriu neste ano, dito pela pessoa: o teto e' o proporcional. 0 = o do ano inteiro.
+    pub abriu_em: u32,
     /// Quantas notas entraram na soma.
     pub notas: u32,
     /// Quantas notas do ano ficaram fora da soma por valor ilegivel (a tela avisa: o faturado esta abaixo do real).
@@ -229,16 +236,17 @@ fn centavos_para_tela(c: i64) -> String {
     )
 }
 
-fn limite_mei_de(ano: i32, f: &rustnf_app::mei::Faturamento) -> LimiteMei {
-    use rustnf_app::mei::{faixa, teto, Faixa};
+fn limite_mei_de(ano: i32, f: &rustnf_app::mei::Faturamento, abriu_em: Option<u32>) -> LimiteMei {
+    use rustnf_app::mei::{faixa, teto, teto_do_ano, Faixa};
     let t = teto(ano);
+    let vale = teto_do_ano(ano, abriu_em);
     LimiteMei {
         ano,
         faturado: centavos_para_tela(f.total),
-        teto: centavos_para_tela(t.anual),
-        falta: centavos_para_tela((t.anual - f.total).max(0)),
-        percentual: u32::try_from(f.total.saturating_mul(100) / t.anual).unwrap_or(u32::MAX),
-        faixa: match faixa(f.total, t.anual) {
+        teto: centavos_para_tela(vale),
+        falta: centavos_para_tela((vale - f.total).max(0)),
+        percentual: u32::try_from(f.total.saturating_mul(100) / vale).unwrap_or(u32::MAX),
+        faixa: match faixa(f.total, vale) {
             Faixa::Folga => "folga",
             Faixa::Perto => "perto",
             Faixa::Acima => "acima",
@@ -247,6 +255,8 @@ fn limite_mei_de(ano: i32, f: &rustnf_app::mei::Faturamento) -> LimiteMei {
         .into(),
         fonte: t.fonte.into(),
         mensal_abertura: centavos_para_tela(t.mensal),
+        // CALADO-OK: 0 = o mes de abertura nao foi informado, e a tela o pergunta
+        abriu_em: abriu_em.unwrap_or(0),
         notas: u32::try_from(f.notas).unwrap_or(u32::MAX),
         ilegiveis: u32::try_from(f.ilegiveis).unwrap_or(u32::MAX),
     }
@@ -628,17 +638,142 @@ impl Motor {
     }
 
     /// Uma pasta de notas por ambiente: os numeros gastos em teste nao empurram a numeracao de producao.
-    fn pasta_notas(&self, config: &Config) -> PathBuf {
-        let ambiente = if Self::ambiente(config) == 1 {
-            "producao"
-        } else {
-            "restrita"
-        };
-        self.pasta.join(PASTA_NOTAS).join(ambiente)
+    fn pasta_notas(&self, config: &Config) -> Result<PathBuf, ErroMotor> {
+        Ok(self
+            .raiz_das_notas(&config.emitente.cnpj)?
+            .join(nome_do_ambiente(Self::ambiente(config) == 1)))
+    }
+
+    /// As empresas anotadas em [`ARQUIVO_DONO`]; `None` = o arquivo nao existe (so' houve uma empresa neste aparelho). O que nao se
+    /// le e' erro: sem ele, as notas de uma empresa iriam para a pasta da outra.
+    fn empresas_juntas(&self) -> Result<Option<BTreeSet<String>>, ErroMotor> {
+        match std::fs::read_to_string(self.caminho_do_dono()) {
+            Ok(t) => Ok(Some(t.split_whitespace().map(str::to_owned).collect())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(_) => Err(falha(
+                "nao foi possivel ler de quem sao as notas deste aparelho; tente de novo",
+            )),
+        }
+    }
+
+    /// `notas/` para as empresas anotadas em [`ARQUIVO_DONO`]; `notas/<CNPJ>/` para as outras.
+    fn raiz_das_notas(&self, cnpj: &str) -> Result<PathBuf, ErroMotor> {
+        let pasta = self.pasta.join(PASTA_NOTAS);
+        Ok(match self.empresas_juntas()? {
+            Some(juntas) if !cnpj.is_empty() && !juntas.contains(cnpj) => pasta.join(cnpj),
+            _ => pasta,
+        })
+    }
+
+    /// O arquivo leva o CNPJ no nome: a abertura e' da empresa, e o app pode trocar de empresa.
+    fn caminho_da_abertura(&self, config: &Config) -> PathBuf {
+        let cnpj: String = (config.emitente.cnpj.chars())
+            .filter(char::is_ascii_alphanumeric)
+            .collect();
+        self.pasta.join(format!("mei_abertura-{cnpj}.txt"))
+    }
+
+    fn abertura_do_mei(&self, config: &Config, ano: i32) -> Option<u32> {
+        // CALADO-OK: sem o arquivo (ou com ele estragado) vale o teto do ano, e o cartao segue perguntando
+        let texto = std::fs::read_to_string(self.caminho_da_abertura(config)).ok()?;
+        let (a, m) = texto.trim().split_once('-')?;
+        (a.parse() == Ok(ano))
+            .then(|| m.parse().ok())
+            .flatten()
+            .filter(|m| (1..=12).contains(m))
+    }
+
+    fn caminho_do_dono(&self) -> PathBuf {
+        self.pasta.join(PASTA_NOTAS).join(ARQUIVO_DONO)
+    }
+
+    /// Quem emitiu as notas da pasta de `config`, nos dois ambientes.
+    fn quem_emitiu(&self, config: &Config) -> Result<QuemEmitiu, ErroMotor> {
+        let mut quem = QuemEmitiu::default();
+        for producao in [true, false] {
+            let pasta = self
+                .raiz_das_notas(&config.emitente.cnpj)?
+                .join(nome_do_ambiente(producao));
+            if !existe(&pasta)? {
+                continue;
+            }
+            quem.pendente |= existe(&pasta.join(ARQUIVO_PENDENTE))?;
+            match abrir_notas(pasta).and_then(|n| n.listar().map_err(falha)) {
+                // a chave da NFS-e: municipio (7), ambiente (1), tipo de inscricao (1; 2 = CNPJ), inscricao (14)
+                Ok(notas) => quem.cnpjs.extend(
+                    (notas.iter())
+                        .filter(|r| r.chave.get(8..9) == Some("2"))
+                        .filter_map(|r| r.chave.get(9..23).map(str::to_uppercase)),
+                ),
+                Err(_) => quem.ilegivel = true,
+            }
+        }
+        Ok(quem)
+    }
+
+    /// Onde ficam as notas de `cnpj` quando ele entra no lugar da empresa de `antes`. So' quem entra no lugar de uma empresa que
+    /// ja emitiu ganha a pasta dele: juntas, a lista, o limite do MEI e o pacote do contador de uma levavam as notas da outra.
+    /// Sem nota da de antes, e' o CNPJ que se corrige, e a numeracao informada continua. Quem ja tinha notas de duas empresas
+    /// na mesma pasta (ate' a 0.62.3) segue vendo as duas.
+    fn lugar_das_notas(&self, antes: &Config, cnpj: &str) -> Result<Lugar, ErroMotor> {
+        let de_antes = &antes.emitente.cnpj;
+        let anotados = self.empresas_juntas()?;
+        let quem = self.quem_emitiu(antes)?;
+        let emitiu = quem.pendente || quem.cnpjs.contains(de_antes);
+        let ja_tem = existe(&self.pasta.join(PASTA_NOTAS).join(cnpj))?;
+        let juntas = anotados.as_ref().is_none_or(|d| d.contains(de_antes));
+        let mut donos = anotados.unwrap_or(quem.cnpjs);
+        if juntas {
+            donos.insert(de_antes.clone());
+            // a lista que nao se le nao diz de quem sao as notas: fica como sempre foi, tudo a vista
+            if (!emitiu || quem.ilegivel) && !ja_tem {
+                donos.insert(cnpj.to_owned());
+            }
+        }
+        Ok(Lugar {
+            herda: !juntas && !emitiu && !quem.ilegivel && !ja_tem && !donos.contains(cnpj),
+            donos,
+        })
+    }
+
+    /// Grava o que [`Self::lugar_das_notas`] decidiu, antes de a empresa trocar.
+    fn trocar_de_empresa(&self, antes: &Config, cnpj: &str) -> Result<(), ErroMotor> {
+        let lugar = self.lugar_das_notas(antes, cnpj)?;
+        let pasta = self.pasta.join(PASTA_NOTAS);
+        let nao_criou = |_| falha("nao foi possivel criar a pasta do app");
+        std::fs::create_dir_all(&pasta).map_err(nao_criou)?;
+        if lugar.herda {
+            // a pasta nova so' aparece com a numeracao dos dois ambientes: pela metade, a proxima tentativa a daria por pronta
+            let de = self.raiz_das_notas(&antes.emitente.cnpj)?;
+            let montando = pasta.join(format!("{cnpj}.novo"));
+            if existe(&montando)? {
+                std::fs::remove_dir_all(&montando).map_err(nao_criou)?;
+            }
+            for producao in [true, false] {
+                let numeracao = Path::new(nome_do_ambiente(producao)).join(ARQUIVO_NUMERACAO);
+                let bytes = match std::fs::read(de.join(&numeracao)) {
+                    Ok(b) => b,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                    Err(_) => return Err(falha("nao foi possivel ler a numeracao das notas")),
+                };
+                std::fs::create_dir_all(montando.join(nome_do_ambiente(producao)))
+                    .map_err(nao_criou)?;
+                escrever_atomico(&montando.join(&numeracao), &bytes, "a numeracao das notas")?;
+            }
+            if existe(&montando)? {
+                std::fs::rename(&montando, pasta.join(cnpj)).map_err(nao_criou)?;
+            }
+        }
+        let donos = lugar.donos.into_iter().collect::<Vec<_>>().join("\n");
+        escrever_atomico(
+            &self.caminho_do_dono(),
+            donos.as_bytes(),
+            "a troca de empresa",
+        )
     }
 
     fn notas(&self, config: &Config) -> Result<Notas, ErroMotor> {
-        Notas::abrir(self.pasta_notas(config)).map_err(falha)
+        abrir_notas(self.pasta_notas(config)?)
     }
 
     /// Os cadastros ficam na raiz do app, fora da pasta de notas de cada ambiente: o cliente salvo no teste segue
@@ -675,13 +810,13 @@ impl Motor {
             &config.sefin.leiaute,
             config.sefin.folga_relogio_s,
             &Enderecos::da_config(&config.sefin).map_err(falha)?,
-            Some(&self.pasta_notas(config)),
+            Some(&self.pasta_notas(config)?),
         )
         .map_err(falha)
     }
 
-    fn caminho_pendente(&self, config: &Config) -> PathBuf {
-        self.pasta_notas(config).join(ARQUIVO_PENDENTE)
+    fn caminho_pendente(&self, config: &Config) -> Result<PathBuf, ErroMotor> {
+        Ok(self.pasta_notas(config)?.join(ARQUIVO_PENDENTE))
     }
 
     /// O pedido congelado, o formulario e o motivo; `None` sem nota pendente.
@@ -689,7 +824,7 @@ impl Motor {
         &self,
         config: &Config,
     ) -> Result<Option<(Value, PedidoServico, String)>, ErroMotor> {
-        let texto = match std::fs::read_to_string(self.caminho_pendente(config)) {
+        let texto = match std::fs::read_to_string(self.caminho_pendente(config)?) {
             Ok(t) => t,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(_) => return Err(falha("nao foi possivel ler a nota pendente")),
@@ -741,14 +876,14 @@ impl Motor {
         });
         let texto = serde_json::to_string_pretty(&v).unwrap_or_default();
         escrever_atomico(
-            &self.caminho_pendente(config),
+            &self.caminho_pendente(config)?,
             texto.as_bytes(),
             "a nota pendente",
         )
     }
 
     fn apagar_pendente(&self, config: &Config) -> Result<(), ErroMotor> {
-        match std::fs::remove_file(self.caminho_pendente(config)) {
+        match std::fs::remove_file(self.caminho_pendente(config)?) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(_) => Err(falha("nao foi possivel apagar a nota pendente")),
@@ -1019,8 +1154,14 @@ impl Motor {
     fn mensais_em(&self, hoje: chrono::NaiveDate) -> Result<Vec<NotaMensal>, ErroMotor> {
         let lista = self.cadastros()?.mensais().listar("").map_err(falha)?;
         let config = self.config()?;
-        // pasta de notas que ainda nao existe = nenhuma nota: so' a marca vale
-        let notas = Notas::abrir(self.pasta_notas(&config)).ok();
+        // pasta de notas que ainda nao existe = nenhuma nota: so' a marca vale. A que nao se le e' erro: a nota do mes ja' emitida
+        // apareceria como devida
+        let pasta = self.pasta_notas(&config)?;
+        let notas = if existe(&pasta)? {
+            Some(abrir_notas(pasta)?)
+        } else {
+            None
+        };
         let do_mes =
             rustnf_app::mensal::do_mes(lista, notas.as_ref(), Self::ambiente(&config) != 1, hoje)
                 .map_err(falha)?;
@@ -1064,6 +1205,25 @@ impl Motor {
         congelado: Value,
         pedido: &PedidoServico,
     ) -> Result<Emissao, ErroMotor> {
+        // guardada ANTES do envio: o aparelho pode encerrar o app com a nota no ar (ou ficar sem espaco), e sem isto ninguem
+        // saberia que ela pode ter saido, nem com que numero. Se nao grava, nada se envia
+        let ja_pendente = self.ler_pendente(config)?.is_some();
+        if !ja_pendente {
+            self.gravar_pendente(config, &congelado, pedido, MOTIVO_INTERROMPIDO)
+                .map_err(|e| {
+                    falha(format!(
+                        "Nada foi enviado: {e}. Confira o espaco livre do aparelho."
+                    ))
+                })?;
+        }
+        // o que nem saiu nao fica como pendente (a de um envio anterior fica: ela PODE ter saido)
+        let nada_saiu = || {
+            if ja_pendente {
+                Ok(())
+            } else {
+                self.apagar_pendente(config)
+            }
+        };
         let emitida = Self::runtime()?
             .block_on(rustnf_app::pedido::emitir_pedido_completo(
                 emissor,
@@ -1072,7 +1232,11 @@ impl Motor {
                 config.sefin.folga_relogio_s,
                 Some(notas),
             ))
-            .map_err(falha)?;
+            .map_err(|e| {
+                // CALADO-OK: a pendente que nao se apagou aparece na tela, e "Tentar de novo" nao duplica
+                let _ = nada_saiu();
+                falha(e)
+            })?;
         let r = &emitida.resultado;
         let mut avisos = Vec::new();
         // a substituta autorizada tira a substituida da lista das que valem (a Sefin registra o 105102 sozinha). A que ja
@@ -1099,9 +1263,22 @@ impl Motor {
                     avisos.push("o pedido pendente nao foi apagado deste aparelho: toque em 'Desistir desta nota' no aviso de pendente (a nota ja foi emitida)");
                 }
             }
-            Status::Rejeitada => self.apagar_pendente(config)?,
+            Status::Rejeitada => {
+                // o motivo da rejeicao e' o que a pessoa precisa ler: nao apagar vira aviso
+                if self.apagar_pendente(config).is_err() {
+                    avisos.push("o pedido pendente nao foi apagado deste aparelho: toque em 'Desistir desta nota' no aviso de pendente (a Receita recusou esta nota)");
+                }
+            }
+            // a conexao nem abriu: nada saiu do aparelho, e dizer que a nota PODE ter sido emitida seria mentira. A de um
+            // envio anterior segue pendente
+            _ if !ja_pendente && r.http == 0 && r.detalhe == CONEXAO_NAO_ABRIU => {
+                // CALADO-OK: a pendente que nao se apagou aparece na tela, e tentar de novo nao duplica: nada saiu
+                let _ = self.apagar_pendente(config);
+                return Err(falha(AVISO_NADA_SAIU));
+            }
             _ if sem_resposta(r) => {
-                self.gravar_pendente(config, &congelado, pedido, &r.frase)?;
+                // CALADO-OK: a pendente ja' esta gravada desde antes do envio; aqui so' muda o motivo que ela mostra
+                let _ = self.gravar_pendente(config, &congelado, pedido, &r.frase);
                 if r.http == 0 {
                     // o `FalhaRede::Tls` da biblioteca: a internet esta boa, e quem recusa e' a conexao segura
                     let tls = r.detalhe.starts_with("TLS:");
@@ -1117,7 +1294,10 @@ impl Motor {
                     .unwrap_or_default();
                 return Err(falha(format!("{texto}\n\n{AVISO_PENDENTE}")));
             }
-            _ => {}
+            _ => {
+                // CALADO-OK: a pendente que nao se apagou aparece na tela; o que a pessoa precisa ler e' o motivo da recusa
+                let _ = nada_saiu();
+            }
         }
         let com_avisos = |texto: String| avisos.iter().fold(texto, |t, a| format!("{t}\n{a}"));
         match emissao_de(&emitida) {
@@ -1144,6 +1324,40 @@ fn nome_do_ambiente(producao: bool) -> &'static str {
     } else {
         "restrita"
     }
+}
+
+/// Quem emitiu as notas de uma pasta.
+#[derive(Default)]
+struct QuemEmitiu {
+    cnpjs: BTreeSet<String>,
+    /// Ha uma nota sem confirmacao: ela pode ter saido.
+    pendente: bool,
+    /// Uma das listas nao se le.
+    ilegivel: bool,
+}
+
+/// O que muda nas pastas quando uma empresa entra no lugar de outra.
+struct Lugar {
+    /// As empresas de `notas/`.
+    donos: BTreeSet<String>,
+    /// A pasta nova comeca com a numeracao da empresa de antes, que nada emitiu.
+    herda: bool,
+}
+
+/// Existe? O que nao responde e' erro, e nunca "nao existe".
+fn existe(caminho: &Path) -> Result<bool, ErroMotor> {
+    caminho
+        .try_exists()
+        .map_err(|_| falha("nao foi possivel ler a pasta do app; tente de novo"))
+}
+
+/// No aparelho nao ha linha de comando para refazer a lista que sumiu: ela se refaz aqui, dos XML guardados.
+fn abrir_notas(pasta: PathBuf) -> Result<Notas, ErroMotor> {
+    let notas = Notas::abrir(pasta).map_err(falha)?;
+    if matches!(notas.listar(), Err(ErroNotas::IndiceSumiu)) {
+        notas.reindexar().map_err(falha)?;
+    }
+    Ok(notas)
 }
 
 fn so_alfanumericos(texto: &str) -> String {
@@ -1209,14 +1423,38 @@ impl Motor {
         Ok(falta.err().map(|f| f.to_string()))
     }
 
-    /// O numero da proxima nota da `serie` no ambiente pedido, para a tela ao trocar o ambiente ou a serie: cada ambiente
-    /// tem a sua numeracao, e o numero do teste gravado na producao nao volta.
-    pub fn proximo_numero_em(&self, producao: bool, serie: String) -> Result<u64, ErroMotor> {
+    /// O numero da proxima nota da `serie` no ambiente pedido, para a tela ao trocar a empresa, o ambiente ou a serie: cada um
+    /// tem a sua numeracao, e o numero do teste gravado na producao nao volta. `cnpj` vazio e' a empresa configurada.
+    pub fn proximo_numero_em(
+        &self,
+        cnpj: String,
+        producao: bool,
+        serie: String,
+    ) -> Result<u64, ErroMotor> {
         let mut c = self.config()?;
         c.sefin.ambiente = nome_do_ambiente(producao).into();
-        self.notas(&c)?
-            .proximo_numero(&serie_ou_padrao(&serie))
-            .map_err(falha)
+        let serie = serie_ou_padrao(&serie);
+        let cnpj = cnpj.trim().to_uppercase();
+        let de_antes = &c.emitente.cnpj;
+        let pasta = if cnpj.is_empty() || de_antes.is_empty() || cnpj == *de_antes {
+            self.pasta_notas(&c)?
+        } else {
+            let lugar = self.lugar_das_notas(&c, &cnpj)?;
+            let raiz = if lugar.herda {
+                self.raiz_das_notas(de_antes)?
+            } else if lugar.donos.contains(&cnpj) {
+                self.pasta.join(PASTA_NOTAS)
+            } else {
+                self.pasta.join(PASTA_NOTAS).join(&cnpj)
+            };
+            let pasta = raiz.join(nome_do_ambiente(producao));
+            if !existe(&pasta)? {
+                // nada emitido la' ainda; so' perguntar nao cria a pasta
+                return Ok(1);
+            }
+            pasta
+        };
+        abrir_notas(pasta)?.proximo_numero(&serie).map_err(falha)
     }
 
     /// Grava a empresa, conferindo os campos antes.
@@ -1238,6 +1476,15 @@ impl Motor {
             // CALADO-OK: campo vazio = nao informar a aliquota; o ISS retido que precisa dela para em `montar`
             percentual(&empresa.aliquota_iss, "aliquota do ISS", 500)?.unwrap_or_default()
         };
+        let de_antes = c.clone();
+        let cnpj_de_antes = c.emitente.cnpj.clone();
+        let cnpj_novo = empresa.cnpj.trim().to_uppercase();
+        let trocou = !cnpj_de_antes.is_empty() && cnpj_de_antes != cnpj_novo;
+        if trocou && existe(&self.caminho_pendente(&c)?)? {
+            return Err(falha(
+                "ha uma nota sem confirmacao da Receita na empresa de antes: resolva-a em Emitir (enviar de novo ou desistir) antes de trocar o CNPJ",
+            ));
+        }
         c.emitente = Emitente {
             cnpj: empresa.cnpj.trim().to_uppercase(),
             nome: empresa.nome.trim().to_owned(),
@@ -1251,19 +1498,25 @@ impl Motor {
         };
         c.sefin.ambiente = nome_do_ambiente(empresa.producao).into();
         c.sefin.pfx = self.caminho_pfx().to_string_lossy().into_owned();
-        c.notas.pasta = self.pasta_notas(&c).to_string_lossy().into_owned();
+        c.notas.pasta = self.pasta_notas(&c)?.to_string_lossy().into_owned();
         c.validar().map_err(falha)?;
         std::fs::create_dir_all(&self.pasta)
             .map_err(|_| falha("nao foi possivel criar a pasta do app"))?;
-        // a numeracao: so' anda para a frente (quem ja emitia por outro sistema continua de la)
-        let notas = self.notas(&c)?;
+        // a numeracao: so' anda para a frente (quem ja emitia por outro sistema continua de la). Conferida antes de trocar de
+        // empresa: o que se recusa nao muda pasta nenhuma
         let serie = c.emitente.serie.clone();
-        let atual = notas.proximo_numero(&serie).map_err(falha)?;
+        let atual =
+            self.proximo_numero_em(c.emitente.cnpj.clone(), empresa.producao, serie.clone())?;
         if empresa.proximo_numero < atual {
             return Err(falha(format!(
                 "o proximo numero nao pode voltar: neste aparelho a serie {serie} ja esta no {atual}"
             )));
         }
+        if trocou {
+            self.trocar_de_empresa(&de_antes, &c.emitente.cnpj)?;
+            c.notas.pasta = self.pasta_notas(&c)?.to_string_lossy().into_owned();
+        }
+        let notas = self.notas(&c)?;
         if empresa.proximo_numero > atual {
             notas
                 .definir_proximo(&serie, empresa.proximo_numero)
@@ -1294,6 +1547,13 @@ impl Motor {
         let resumo = ResumoCertificado::de(&certificado, documento_da_empresa(&config));
         std::fs::create_dir_all(&self.pasta)
             .map_err(|_| falha("nao foi possivel criar a pasta do app"))?;
+        // o arquivo errado (vencido, ou de outra empresa) nao toma o lugar do que ja' esta no aparelho
+        if !resumo.ok && self.caminho_pfx().exists() {
+            return Err(falha(format!(
+                "este certificado nao foi importado, e o que ja estava no aparelho continua: {}. Para usar este mesmo assim, apague antes o certificado atual",
+                resumo.frase.trim_end_matches('.')
+            )));
+        }
         escrever_atomico(&self.caminho_pfx(), &pfx, "o certificado")?;
         Ok(resumo)
     }
@@ -1454,7 +1714,26 @@ impl Motor {
             .notas(&config)?
             .faturamento_do_ano(ano)
             .map_err(falha)?;
-        Ok(limite_mei_de(ano, &f))
+        Ok(limite_mei_de(ano, &f, self.abertura_do_mei(&config, ano)))
+    }
+
+    /// Guarda o mes (1 a 12) em que o MEI abriu neste ano, para o teto proporcional; 0 = nao abriu neste ano.
+    pub fn definir_abertura_do_mei(&self, mes: u32) -> Result<(), ErroMotor> {
+        use chrono::Datelike;
+        if mes > 12 {
+            return Err(falha("escolha o mes em que o MEI abriu"));
+        }
+        let config = self.config()?;
+        let ano = chrono::Utc::now()
+            .with_timezone(&rustnf::nfse::base::brasilia())
+            .year();
+        std::fs::create_dir_all(&self.pasta)
+            .map_err(|_| falha("nao foi possivel criar a pasta do app"))?;
+        escrever_atomico(
+            &self.caminho_da_abertura(&config),
+            format!("{ano}-{mes:02}").as_bytes(),
+            "o mes de abertura",
+        )
     }
 
     /// Grava o pacote do mes `mes` (`AAAA-MM`) para o contador: as notas de servico pela competencia, com os XML, os
@@ -1462,7 +1741,7 @@ impl Motor {
     pub fn pacote_do_mes(&self, mes: String) -> Result<PacoteDoMes, ErroMotor> {
         use rustnf_app::notas::{selecionar_mes_em, EmTeste, Por};
         let config = self.config()?;
-        let raiz = self.pasta_notas(&config);
+        let raiz = self.pasta_notas(&config)?;
         self.notas(&config)?;
         let selecao = selecionar_mes_em(
             &raiz,
@@ -1740,9 +2019,14 @@ fn texto_da_falha(r: &Resultado) -> String {
     texto
 }
 
+const MOTIVO_INTERROMPIDO: &str = "o app foi fechado durante o envio, antes da resposta da Receita";
 const AVISO_SEM_CONEXAO: &str =
     "Sem resposta da Receita: confira a internet. O pedido ficou guardado como pendente e a nota PODE ter sido emitida. \
      Quando a conexao voltar, use Tentar de novo (o mesmo pedido, sem duplicar) antes de emitir outra.";
+/// O detalhe da biblioteca quando o TCP com a Receita (ou com o proxy) nem abriu.
+const CONEXAO_NAO_ABRIU: &str = "rede: sem conexao";
+const AVISO_NADA_SAIU: &str =
+    "Sem internet: nada foi enviado e nenhuma nota foi emitida. Quando a conexao voltar, toque em Emitir de novo.";
 const AVISO_CONEXAO_SEGURA: &str =
     "A conexao segura com a Receita falhou: confira a data e a hora do aparelho e a validade do certificado. O pedido ficou \
      guardado como pendente e a nota PODE ter sido emitida: use Tentar de novo (o mesmo pedido, sem duplicar) antes de emitir \
@@ -2221,6 +2505,22 @@ mod testes {
         assert!(!motor.tem_certificado());
         let r = motor.importar_certificado(pfx, "certa".into()).unwrap();
         assert_eq!(r.documento, "11222333000181");
+        // o vencido, escolhido por engano, nao toma o lugar do que ja' funciona
+        let vencido = cert_a1::gerar_teste(
+            "11222333000181",
+            "EMPRESA TESTE",
+            "outra",
+            -1,
+            false,
+            false,
+            chrono::Utc::now(),
+        )
+        .unwrap();
+        let erro = motor
+            .importar_certificado(vencido, "outra".into())
+            .unwrap_err();
+        assert!(erro.to_string().contains("continua"), "{erro}");
+        assert!(motor.certificado("certa".into()).is_ok());
         assert!(motor.tem_certificado());
         assert!(motor.certificado("certa".into()).is_ok());
         motor.remover_certificado().unwrap();
@@ -2385,6 +2685,8 @@ mod testes {
         recuperada: bool,
         /// o XML da nota diz qual ela substituiu
         cita_a_substituida: bool,
+        /// durante o envio, o pendente vira uma pasta: depois ele nao se apaga
+        prende_o_pendente: Option<PathBuf>,
     }
 
     impl Gravador {
@@ -2398,6 +2700,7 @@ mod testes {
                 eventos: std::sync::Mutex::new(Vec::new()),
                 recuperada: false,
                 cita_a_substituida: false,
+                prende_o_pendente: None,
             }
         }
 
@@ -2479,9 +2782,9 @@ mod testes {
         // a proxima sai com o numero seguinte
         assert_eq!(motor.empresa().unwrap().proximo_numero, 2);
         // o pendente que nao se apaga (no lugar dele, uma pasta) nao fica calado
-        std::fs::create_dir_all(motor.caminho_pendente(&config)).unwrap();
         let gravador = Gravador {
             recuperada: true,
+            prende_o_pendente: Some(motor.caminho_pendente(&config).unwrap()),
             ..Gravador::novo(&[(Status::Autorizada, 200, "")])
                 .com_eventos(vec![resposta(Status::Ok, "")])
         };
@@ -2489,6 +2792,13 @@ mod testes {
             .emitir_com(&gravador, &config, &servico())
             .unwrap_err();
         assert!(e.to_string().contains("pendente nao foi apagado"), "{e}");
+        // e com ele sem abrir, nada mais sai: pode haver uma nota sem confirmacao ali
+        let gravador = Gravador::novo(&[(Status::Autorizada, 200, "")]);
+        let e = motor
+            .emitir_com(&gravador, &config, &servico())
+            .unwrap_err();
+        assert!(e.to_string().contains("ler a nota pendente"), "{e}");
+        assert!(gravador.recebidas.lock().unwrap().is_empty());
     }
 
     /// A substituta autorizada sem resposta e cancelada depois ja' tirou a original de valor; a nota antiga que so' tem o
@@ -2545,6 +2855,10 @@ mod testes {
                     .map(|s| s.chave.clone())
                     .unwrap_or_default(),
             );
+            if let Some(p) = &self.prende_o_pendente {
+                std::fs::remove_file(p).unwrap();
+                std::fs::create_dir(p).unwrap();
+            }
             let (status, http, detalhe) = self.fila.lock().unwrap().pop().expect("fila vazia");
             let autorizada = status == Status::Autorizada;
             let n = if autorizada {
@@ -2845,11 +3159,32 @@ mod testes {
                 ..motor.empresa().unwrap()
             })
             .unwrap();
-        assert_eq!(motor.proximo_numero_em(false, "1".into()).unwrap(), 30);
-        assert_eq!(motor.proximo_numero_em(true, "1".into()).unwrap(), 1);
-        assert_eq!(motor.proximo_numero_em(false, "2".into()).unwrap(), 1);
+        let em = |cnpj: &str, producao, serie: &str| {
+            motor
+                .proximo_numero_em(cnpj.into(), producao, serie.into())
+                .unwrap()
+        };
+        assert_eq!(em("", false, "1"), 30);
+        assert_eq!(em("", true, "1"), 1);
+        assert_eq!(em("", false, "2"), 1);
         // serie vazia e' a 1, como na gravacao
-        assert_eq!(motor.proximo_numero_em(false, String::new()).unwrap(), 30);
+        assert_eq!(em("", false, ""), 30);
+        assert_eq!(em("11222333000181", false, "1"), 30);
+        // a outra empresa tem a numeracao dela, antes e depois de haver nota das duas no aparelho
+        let outra = "12ABC34501DE35";
+        let gravador = Gravador::novo(&[(Status::Autorizada, 200, "")]);
+        let config = motor.config().unwrap();
+        motor.emitir_com(&gravador, &config, &servico()).unwrap();
+        assert_eq!(em(outra, false, "1"), 1);
+        motor
+            .salvar_empresa(Empresa {
+                cnpj: outra.into(),
+                proximo_numero: 7,
+                ..motor.empresa().unwrap()
+            })
+            .unwrap();
+        assert_eq!(em(outra, false, "1"), 7);
+        assert_eq!(em("11222333000181", false, "1"), 31);
         // ler nao troca o ambiente configurado
         assert!(!motor.empresa().unwrap().producao);
     }
@@ -2936,7 +3271,9 @@ mod testes {
         assert!(feita());
         let trocar = |producao| {
             let e = motor.empresa().unwrap();
-            let proximo_numero = motor.proximo_numero_em(producao, e.serie.clone()).unwrap();
+            let proximo_numero = motor
+                .proximo_numero_em(String::new(), producao, e.serie.clone())
+                .unwrap();
             motor
                 .salvar_empresa(Empresa {
                     producao,
@@ -3152,7 +3489,7 @@ mod testes {
             notas: 3,
             ..Default::default()
         };
-        let l = limite_mei_de(2026, &f(6_480_000));
+        let l = limite_mei_de(2026, &f(6_480_000), None);
         assert_eq!(
             (
                 l.faturado.as_str(),
@@ -3164,12 +3501,12 @@ mod testes {
             ("64.800,00", "81.000,00", "16.200,00", 80, "perto")
         );
         assert_eq!(l.mensal_abertura, "6.750,00");
-        let l = limite_mei_de(2026, &f(9_720_001));
+        let l = limite_mei_de(2026, &f(9_720_001), None);
         assert_eq!(
             (l.falta.as_str(), l.faixa.as_str()),
             ("0,00", "muito_acima")
         );
-        let l = limite_mei_de(2027, &f(5));
+        let l = limite_mei_de(2027, &f(5), None);
         assert_eq!(
             (l.teto.as_str(), l.faturado.as_str(), l.faixa.as_str()),
             ("110.000,00", "0,05", "folga")
@@ -3178,6 +3515,18 @@ mod testes {
         let (_p, motor, _) = com_empresa("limite");
         let l = motor.limite_mei().unwrap();
         assert_eq!((l.faturado.as_str(), l.notas, l.percentual), ("0,00", 0, 0));
+        // aberto em outubro de 2026: tres meses de teto, e nao o ano inteiro
+        let l = limite_mei_de(2026, &f(2_100_000), Some(10));
+        assert_eq!(
+            (l.teto.as_str(), l.faixa.as_str(), l.abriu_em),
+            ("20.250,00", "acima", 10)
+        );
+        motor.definir_abertura_do_mei(12).unwrap();
+        let l = motor.limite_mei().unwrap();
+        assert_eq!((l.abriu_em, l.teto == l.mensal_abertura), (12, true));
+        motor.definir_abertura_do_mei(0).unwrap();
+        assert_eq!(motor.limite_mei().unwrap().abriu_em, 0);
+        assert!(motor.definir_abertura_do_mei(13).is_err());
     }
 
     #[test]
@@ -3282,6 +3631,339 @@ mod testes {
         assert!(motor.notas_emitidas().unwrap().is_empty());
     }
 
+    /// O app encerrado com a nota no ar. Quem le a pasta DURANTE o envio ja' acha a pendente.
+    #[test]
+    fn a_nota_fica_guardada_antes_de_sair() {
+        struct Espiao<'a>(&'a Motor, Gravador, std::sync::Mutex<Vec<String>>);
+        #[async_trait::async_trait]
+        impl Emissor for Espiao<'_> {
+            fn ambiente(&self) -> u8 {
+                2
+            }
+            async fn emitir(&self, dps: &rustnf::nfse::Dps) -> Resultado {
+                let p = self.0.pendente().unwrap().expect("guardada antes do envio");
+                self.2.lock().unwrap().push(p.motivo);
+                self.1.emitir(dps).await
+            }
+            async fn consultar(&self, _: &str) -> Resultado {
+                unreachable!()
+            }
+            async fn cancelar(&self, _: &str, _: &str, _: &str) -> Resultado {
+                unreachable!()
+            }
+            async fn cancelada(&self, _: &str) -> Resultado {
+                unreachable!()
+            }
+            async fn consultar_dps(&self, _: &str, _: bool) -> Resultado {
+                unreachable!()
+            }
+            async fn consultar_evento(&self, _: &str, _: &str, _: u32) -> Resultado {
+                unreachable!()
+            }
+            async fn registrar_evento(&self, _: &str, _: &str, _: &str, _: &str) -> Resultado {
+                unreachable!()
+            }
+        }
+        let (_p, motor, config) = com_empresa("no-ar");
+        let espiao = Espiao(
+            &motor,
+            Gravador::novo(&[(Status::Autorizada, 200, "")]),
+            std::sync::Mutex::default(),
+        );
+        motor.emitir_com(&espiao, &config, &servico()).unwrap();
+        assert!(espiao.2.lock().unwrap()[0].contains("fechado durante o envio"));
+        assert!(motor.pendente().unwrap().is_none());
+        // sem onde guardar, nada sai
+        std::fs::create_dir_all(motor.caminho_pendente(&config).unwrap().join("x")).unwrap();
+        let espiao = Espiao(&motor, Gravador::novo(&[]), std::sync::Mutex::default());
+        assert!(motor.emitir_com(&espiao, &config, &servico()).is_err());
+        assert!(espiao.2.lock().unwrap().is_empty());
+    }
+
+    /// Cada empresa do aparelho com as notas, o limite do MEI e a numeracao dela.
+    #[test]
+    fn trocar_de_empresa_nao_mistura_as_notas() {
+        let (_p, motor, config) = com_empresa_da_nota("duas-empresas");
+        let gravador = Gravador::novo(&[
+            (Status::Autorizada, 200, ""),
+            (Status::Pendente, 0, "tempo esgotado"),
+        ]);
+        motor.emitir_com(&gravador, &config, &servico()).unwrap();
+        let da_a = motor.empresa().unwrap();
+        assert_eq!(
+            (motor.notas_emitidas().unwrap().len(), da_a.proximo_numero),
+            (1, 2)
+        );
+        // a tela le o numero da outra empresa ao trocar o CNPJ
+        let b = Empresa {
+            cnpj: "11222333000262".into(),
+            proximo_numero: motor
+                .proximo_numero_em("11222333000262".into(), false, "1".into())
+                .unwrap(),
+            ..da_a.clone()
+        };
+        motor.salvar_empresa(b).unwrap();
+        assert!(motor.notas_emitidas().unwrap().is_empty());
+        assert_eq!(motor.empresa().unwrap().proximo_numero, 1);
+        // de volta a A, as notas e o numero dela
+        motor.salvar_empresa(da_a.clone()).unwrap();
+        assert_eq!(motor.notas_emitidas().unwrap().len(), 1);
+        assert_eq!(motor.empresa().unwrap().proximo_numero, 2);
+        // com uma nota sem resposta, a empresa nao troca: ela seria reenviada com o certificado da outra
+        let config = motor.config().unwrap();
+        assert!(motor.emitir_com(&gravador, &config, &servico()).is_err());
+        let e = motor
+            .salvar_empresa(Empresa {
+                cnpj: "11222333000262".into(),
+                ..da_a
+            })
+            .unwrap_err();
+        assert!(e.to_string().contains("sem confirmacao"), "{e}");
+        assert_eq!(motor.empresa().unwrap().cnpj, "11222333000181");
+    }
+
+    /// O CNPJ digitado errado e corrigido antes da primeira nota: o numero que veio do outro sistema continua, nos dois ambientes.
+    #[test]
+    fn corrigir_o_cnpj_antes_da_primeira_nota_nao_perde_o_numero() {
+        let (_p, motor, _) = com_empresa("corrigir-cnpj");
+        let certo = "11222333000262";
+        let em = |cnpj: &str, producao| {
+            motor
+                .proximo_numero_em(cnpj.into(), producao, "1".into())
+                .unwrap()
+        };
+        for (producao, proximo_numero) in [(true, 500), (false, 30)] {
+            motor
+                .salvar_empresa(Empresa {
+                    producao,
+                    proximo_numero,
+                    ..motor.empresa().unwrap()
+                })
+                .unwrap();
+        }
+        assert_eq!((em(certo, true), em(certo, false)), (500, 30));
+        motor
+            .salvar_empresa(Empresa {
+                cnpj: certo.into(),
+                proximo_numero: em(certo, false),
+                ..motor.empresa().unwrap()
+            })
+            .unwrap();
+        assert_eq!((em("", true), em("", false)), (500, 30));
+    }
+
+    /// Troca o CNPJ como a tela faz: com o proximo numero lido para ele.
+    fn trocar_o_cnpj(motor: &Motor, cnpj: &str) {
+        let e = motor.empresa().unwrap();
+        let proximo_numero = motor
+            .proximo_numero_em(cnpj.into(), e.producao, e.serie.clone())
+            .unwrap();
+        motor
+            .salvar_empresa(Empresa {
+                cnpj: cnpj.into(),
+                proximo_numero,
+                ..e
+            })
+            .unwrap();
+        assert_eq!(motor.empresa().unwrap().proximo_numero, proximo_numero);
+    }
+
+    /// As notas da empresa A com o CNPJ B configurado na mesma pasta: o aparelho que trocou de empresa na 0.62.3.
+    fn duas_na_mesma_pasta(nome: &str) -> (Pasta, Arc<Motor>) {
+        let (pasta, motor, config) = com_empresa_da_nota(nome);
+        let gravador = Gravador::novo(&[(Status::Autorizada, 200, "")]);
+        motor.emitir_com(&gravador, &config, &servico()).unwrap();
+        let mut b = config;
+        b.emitente.cnpj = "11222333000262".into();
+        b.salvar(&motor.caminho_config()).unwrap();
+        (pasta, motor)
+    }
+
+    /// Ate' a 0.62.3 as notas de duas empresas ficavam na mesma pasta: quem volta a' primeira segue vendo as dela, e a numeracao.
+    #[test]
+    fn as_notas_das_duas_empresas_da_versao_anterior_continuam_a_vista() {
+        let (_p, motor) = duas_na_mesma_pasta("juntas-de-antes");
+        let visto = || {
+            let numero = motor.empresa().unwrap().proximo_numero;
+            (motor.notas_emitidas().unwrap().len(), numero)
+        };
+        assert_eq!(visto(), (1, 2));
+        trocar_o_cnpj(&motor, "11222333000181");
+        assert_eq!(visto(), (1, 2));
+        // uma terceira empresa comeca na pasta dela, e as duas de antes seguem com a de sempre
+        trocar_o_cnpj(&motor, "12ABC34501DE35");
+        assert_eq!(visto(), (0, 1));
+        trocar_o_cnpj(&motor, "11222333000262");
+        assert_eq!(visto(), (1, 2));
+    }
+
+    /// O CNPJ que nada emitiu se corrige com a numeracao dele, na pasta de sempre ou na propria, e nos dois ambientes.
+    #[test]
+    fn corrigir_o_cnpj_com_notas_de_outra_empresa_no_aparelho_leva_o_numero() {
+        let (_p, motor) = duas_na_mesma_pasta("corrigir-com-outra");
+        let numerar = |producao, proximo_numero| {
+            motor
+                .salvar_empresa(Empresa {
+                    producao,
+                    proximo_numero,
+                    ..motor.empresa().unwrap()
+                })
+                .unwrap();
+        };
+        let em = |producao| {
+            motor
+                .proximo_numero_em(String::new(), producao, "1".into())
+                .unwrap()
+        };
+        numerar(true, 500);
+        trocar_o_cnpj(&motor, "12ABC34501DE35");
+        assert_eq!((em(true), em(false)), (500, 2));
+        // de volta a' que emitiu, e dela para uma nova, digitada errado: a pasta ja' e' a propria
+        trocar_o_cnpj(&motor, "11222333000181");
+        trocar_o_cnpj(&motor, "12ABC34502DE06");
+        assert_eq!((em(true), em(false)), (1, 1));
+        numerar(false, 30);
+        numerar(true, 700);
+        trocar_o_cnpj(&motor, "12ABC34503DE60");
+        assert_eq!((em(true), em(false)), (700, 30));
+        assert!(motor.notas_emitidas().unwrap().is_empty());
+    }
+
+    /// O pendente que nao se apaga nao toma o lugar do motivo: o que a pessoa le e' por que a nota nao saiu.
+    #[test]
+    fn o_pendente_que_nao_se_apaga_nao_esconde_o_motivo() {
+        for detalhe in ["", CONEXAO_NAO_ABRIU] {
+            let (_p, motor, config) = com_empresa_da_nota(&format!("motivo-{}", detalhe.len()));
+            let gravador = Gravador {
+                prende_o_pendente: Some(motor.caminho_pendente(&config).unwrap()),
+                ..Gravador::novo(&[(Status::Erro, 0, detalhe)])
+            };
+            let e = motor
+                .emitir_com(&gravador, &config, &servico())
+                .unwrap_err()
+                .to_string();
+            assert!(!e.contains("apagar"), "{e}");
+            assert_eq!(e.contains(AVISO_NADA_SAIU), !detalhe.is_empty(), "{e}");
+        }
+    }
+
+    /// Sem ler de quem sao as pastas, nada se mostra nem se numera pela pasta da outra empresa.
+    #[test]
+    fn sem_ler_de_quem_sao_as_notas_e_erro() {
+        let (_p, motor) = duas_na_mesma_pasta("dono-ilegivel");
+        trocar_o_cnpj(&motor, "11222333000181");
+        trocar_o_cnpj(&motor, "12ABC34501DE35");
+        assert!(motor.notas_emitidas().unwrap().is_empty());
+        std::fs::remove_file(motor.caminho_do_dono()).unwrap();
+        std::fs::create_dir(motor.caminho_do_dono()).unwrap();
+        assert!(motor.notas_emitidas().is_err());
+        assert!(motor.empresa().is_err());
+    }
+
+    /// Sem conseguir ler as notas, a nota mensal nao aparece como devida: a tela diz o erro.
+    #[test]
+    fn a_mensal_nao_vira_devida_quando_as_notas_nao_se_leem() {
+        let (_p, motor, config) = com_empresa("mensal-sem-ler");
+        assert!(motor.mensais().unwrap().is_empty());
+        let pasta = motor.pasta_notas(&config).unwrap();
+        std::fs::create_dir_all(&pasta).unwrap();
+        std::fs::write(pasta.join("indice.json"), b"{estragada").unwrap();
+        assert!(motor.mensais().is_err());
+    }
+
+    /// O salvar recusado pelo numero nao muda pasta nenhuma: a empresa tentada nao vira dona das notas da outra.
+    #[test]
+    fn a_troca_recusada_pelo_numero_nao_deixa_rastro() {
+        let (_p, motor, _) = com_empresa("troca-recusada");
+        let a = Empresa {
+            proximo_numero: 500,
+            ..motor.empresa().unwrap()
+        };
+        motor.salvar_empresa(a.clone()).unwrap();
+        let e = motor
+            .salvar_empresa(Empresa {
+                cnpj: "11222333000262".into(),
+                proximo_numero: 31,
+                ..a
+            })
+            .unwrap_err();
+        assert!(e.to_string().contains("nao pode voltar"), "{e}");
+        assert!(!motor.caminho_do_dono().exists());
+        assert_eq!(motor.empresa().unwrap().proximo_numero, 500);
+    }
+
+    /// A copia da numeracao que falhou no meio nao passa por pronta: a nova tentativa leva os dois ambientes.
+    #[test]
+    fn a_numeracao_copiada_pela_metade_se_refaz() {
+        let (_p, motor) = duas_na_mesma_pasta("copia-pela-metade");
+        trocar_o_cnpj(&motor, "11222333000181");
+        trocar_o_cnpj(&motor, "12ABC34501DE35");
+        for (producao, proximo_numero) in [(true, 500), (false, 30)] {
+            motor
+                .salvar_empresa(Empresa {
+                    producao,
+                    proximo_numero,
+                    ..motor.empresa().unwrap()
+                })
+                .unwrap();
+        }
+        // o que sobrou de uma tentativa interrompida
+        let resto = motor.pasta.join(PASTA_NOTAS).join("12ABC34502DE06.novo");
+        std::fs::create_dir_all(resto.join("producao").join("estado.json")).unwrap();
+        trocar_o_cnpj(&motor, "12ABC34502DE06");
+        let em = |producao| {
+            motor
+                .proximo_numero_em(String::new(), producao, "1".into())
+                .unwrap()
+        };
+        assert_eq!((em(true), em(false)), (500, 30));
+        assert!(!resto.exists());
+    }
+
+    /// A lista de um ambiente que nao se le nao impede a troca, e nada sai da vista.
+    #[test]
+    fn a_lista_ilegivel_nao_impede_trocar_de_empresa() {
+        let (_p, motor, config) = com_empresa_da_nota("lista-ilegivel");
+        let gravador = Gravador::novo(&[(Status::Autorizada, 200, "")]);
+        motor.emitir_com(&gravador, &config, &servico()).unwrap();
+        let producao = motor.pasta.join(PASTA_NOTAS).join("producao");
+        std::fs::create_dir_all(&producao).unwrap();
+        std::fs::write(producao.join("indice.json"), b"{estragada").unwrap();
+        trocar_o_cnpj(&motor, "11222333000262");
+        assert_eq!(motor.notas_emitidas().unwrap().len(), 1);
+    }
+
+    /// A lista que sumiu com o XML na pasta se refaz sozinha: no aparelho nao ha linha de comando para isso.
+    #[test]
+    fn a_lista_que_sumiu_se_refaz_no_aparelho() {
+        let (_p, motor, config) = com_empresa_da_nota("lista-sumida");
+        let gravador = Gravador::novo(&[(Status::Autorizada, 200, "")]);
+        let nota = motor.emitir_com(&gravador, &config, &servico()).unwrap();
+        std::fs::remove_file(motor.pasta_notas(&config).unwrap().join("indice.json")).unwrap();
+        assert_eq!(motor.notas_emitidas().unwrap()[0].chave, nota.chave);
+        assert_eq!(motor.empresa().unwrap().proximo_numero, 2);
+    }
+
+    /// Sem internet nada sai, e a tela nao assusta com "PODE ter sido emitida".
+    #[test]
+    fn sem_internet_nada_fica_pendente_mas_a_pendente_de_antes_continua() {
+        let (_p, motor, config) = com_empresa("sem-internet");
+        let gravador = Gravador::novo(&[
+            (Status::Pendente, 0, "rede: sem conexao"),
+            (Status::Pendente, 0, "tempo esgotado"),
+            (Status::Pendente, 0, "rede: sem conexao"),
+        ]);
+        let e = motor
+            .emitir_com(&gravador, &config, &servico())
+            .unwrap_err();
+        assert!(e.to_string().contains("nada foi enviado"), "{e}");
+        assert!(motor.pendente().unwrap().is_none());
+        // a que esgotou o tempo pode ter saido, e continua pendente mesmo que o reenvio nem conecte
+        assert!(motor.emitir_com(&gravador, &config, &servico()).is_err());
+        assert!(motor.reenviar_com(&gravador, &config).is_err());
+        assert!(motor.pendente().unwrap().is_some());
+    }
+
     #[test]
     fn recusa_antes_de_enviar_nao_congela() {
         let (_p, motor, config) = com_empresa("recusa");
@@ -3309,7 +3991,7 @@ mod testes {
         assert!(!erro.to_string().contains("sem confirmacao"), "{erro}");
         assert!(motor.reenviar_com(&gravador, &config).is_err());
 
-        std::fs::write(motor.caminho_pendente(&config), "{nao e json").unwrap();
+        std::fs::write(motor.caminho_pendente(&config).unwrap(), "{nao e json").unwrap();
         assert!(motor
             .pendente()
             .unwrap_err()

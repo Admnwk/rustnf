@@ -1,0 +1,522 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! O que uma pessoa apressada faz de verdade: troca a empresa com a tela aberta, clica em outra coisa no meio, corrige o
+//! documento. Cada teste afirma o certo, e falhava antes do conserto.
+
+use super::super::testes_notas::{
+    abrir_o_detalhe, esperar_a_lista, esperar_ate, ir_para, semear, tela_notas,
+};
+use super::*;
+use crate::modelo::ambiente::Ambiente;
+use std::sync::atomic::{AtomicI64, Ordering};
+
+/// A tentativa em aberto segue no ambiente em que nasceu; a configuracao nova vale quando ela termina.
+#[gpui_kit::test]
+fn tentar_de_novo_depois_de_mudar_para_producao_vai_para_o_ambiente_de_antes(
+    cx: &mut TestAppContext,
+) {
+    let c = cenario(
+        cx,
+        "restrita",
+        &[Desfecho::SemResposta, Desfecho::SemResposta],
+        true,
+        1120.,
+    );
+    preencher(cx, &c);
+    clicar(cx, &c, "emitir");
+    clicar(cx, &c, "confirmar-emissao");
+    esperar(cx, &c, "sem resposta", |n| {
+        matches!(n.fase, Fase::Pendente { .. })
+    });
+    let mut k = Config::ler(&c.arquivo).unwrap();
+    k.sefin.ambiente = "producao".into();
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova
+            .update(cx, |n, cx| n.definir_config(k.clone(), true, window, cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert!(existe(cx, &c, "tentativa-de-outra-configuracao"));
+    let ambiente = |cx: &mut TestAppContext| cx.update(|cx| c.nova.read(cx).ambiente());
+    assert_eq!(ambiente(cx), Ambiente::Restrita);
+    clicar(cx, &c, "tentar-de-novo-emissao");
+    esperar(cx, &c, "o reenvio", |n| {
+        matches!(n.fase, Fase::Pendente { .. })
+    });
+    assert_eq!(c.emissor.total_de_chamadas(), 2);
+    assert_eq!(ambiente(cx), Ambiente::Restrita);
+    cx.update(|cx| c.nova.update(cx, |n, cx| n.desistir(cx)));
+    assert!(existe(cx, &c, "emitir"));
+    cx.run_until_parked();
+    assert_eq!(ambiente(cx), Ambiente::Producao);
+}
+
+/// Trocar a pasta (outra empresa) guarda o que estava digitado no rascunho da empresa de antes e abre o da outra.
+#[gpui_kit::test]
+fn trocar_de_empresa_nao_leva_a_nota_digitada(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    preencher(cx, &c);
+    let a = Config::ler(&c.arquivo).unwrap();
+    let mut b = a.clone();
+    b.emitente.cnpj = "11222333000262".into();
+    b.notas.pasta = c
+        ._pasta
+        .caminho()
+        .join("notas-da-empresa-B")
+        .to_string_lossy()
+        .into_owned();
+    let trocar = |cx: &mut TestAppContext, k: &Config| {
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova
+                .update(cx, |n, cx| n.definir_config(k.clone(), true, window, cx));
+        })
+        .unwrap();
+        cx.run_until_parked();
+    };
+    trocar(cx, &b);
+    assert_eq!(
+        cx.update(|cx| c.nova.read(cx).dados.tomador_nome.clone()),
+        ""
+    );
+    trocar(cx, &a);
+    esperar(cx, &c, "o rascunho da empresa A", |n| {
+        n.dados.tomador_nome == "Maria de Teste"
+    });
+}
+
+/// A empresa trocada com o resultado da nota na tela: o modelo escolhido na lista da B ficava no rascunho da A, e a tela vazia.
+#[gpui_kit::test]
+fn o_modelo_escolhido_depois_de_trocar_de_empresa_fica_na_nova(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    preencher(cx, &c);
+    clicar(cx, &c, "emitir");
+    clicar(cx, &c, "confirmar-emissao");
+    esperar(cx, &c, "a nota autorizada", |n| {
+        matches!(n.fase, Fase::Concluida(_))
+    });
+    let a = Config::ler(&c.arquivo).unwrap();
+    let mut b = a.clone();
+    b.emitente.cnpj = "11222333000262".into();
+    b.notas.pasta = c
+        ._pasta
+        .caminho()
+        .join("notas-da-empresa-B")
+        .to_string_lossy()
+        .into_owned();
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            n.definir_config(b.clone(), true, window, cx);
+            assert!(n.config_que_espera.is_some(), "controle: a troca espera");
+            let mut modelo = n.dados.clone();
+            modelo.tomador_nome = "Bruno da empresa B".into();
+            n.receber_modelo(modelo, window, cx);
+        });
+    })
+    .unwrap();
+    cx.run_until_parked();
+    std::thread::sleep(Duration::from_millis(200));
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let n = c.nova.read(cx);
+        assert_eq!(n.dados.tomador_nome, "Bruno da empresa B");
+        assert_eq!(n.config.notas.pasta, b.notas.pasta);
+        let da_a = n.servicos.ler_rascunho(&a);
+        assert!(
+            da_a.is_none_or(|d| d.tomador_nome != "Bruno da empresa B"),
+            "o cliente da B no rascunho da A"
+        );
+    });
+}
+
+/// O nome que a pessoa digitou fica quando ela corrige o documento; so' sai o que o programa trouxe da nota anterior.
+#[gpui_kit::test]
+fn trocar_o_documento_nao_tira_o_nome_que_a_pessoa_digitou(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    guardar_nota_com_endereco(&c);
+    digitar(cx, &c, "nota-tomador-nome", "Nome que digitei");
+    digitar(cx, &c, "nota-tomador-documento", "11222333000181");
+    esperar(cx, &c, "o endereco da pasta", |n| {
+        n.tomador_preenchido.is_some() && !n.dados.end_logradouro.is_empty()
+    });
+    digitar(cx, &c, "nota-tomador-documento", "52998224725");
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let d = &c.nova.read(cx).dados;
+        assert_eq!(
+            (d.tomador_nome.as_str(), d.end_logradouro.as_str()),
+            ("Nome que digitei", "")
+        );
+    });
+}
+
+#[gpui_kit::test]
+fn trocar_o_documento_tira_os_dados_que_o_programa_preencheu(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    guardar_nota_com_endereco(&c);
+    digitar(cx, &c, "nota-tomador-documento", "11222333000181");
+    esperar(cx, &c, "o tomador da pasta", |n| {
+        n.tomador_preenchido.is_some()
+    });
+    let antes = cx.update(|cx| c.nova.read(cx).dados.tomador_nome.clone());
+    assert!(!antes.is_empty(), "controle: a pasta preencheu o nome");
+    digitar(cx, &c, "nota-tomador-documento", "52998224725");
+    std::thread::sleep(Duration::from_millis(200));
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let d = &c.nova.read(cx).dados;
+        assert!(
+            d.tomador_nome.is_empty(),
+            "documento de outra pessoa com o nome {} e a rua {}",
+            d.tomador_nome,
+            d.end_logradouro
+        );
+    });
+}
+
+#[gpui_kit::test]
+fn modelo_com_a_janela_aberta_na_virada_do_mes_usa_a_data_de_hoje(cx: &mut TestAppContext) {
+    let agora = Arc::new(AtomicI64::new(
+        "2026-12-31T15:00:00Z"
+            .parse::<chrono::DateTime<chrono::Utc>>()
+            .unwrap()
+            .timestamp(),
+    ));
+    let relogio = Arc::clone(&agora);
+    let c = cenario_de_eventos_no_dia(
+        cx,
+        "restrita",
+        &[Desfecho::Autorizada],
+        &[],
+        &[],
+        false,
+        true,
+        1120.,
+        5200.,
+        Arc::new(move || {
+            chrono::DateTime::from_timestamp(relogio.load(Ordering::SeqCst), 0).unwrap()
+        }),
+    );
+    let chave = semear(&c, 1, "52998224725", "Maria de Teste", "100.50");
+    ir_para(cx, &c, Tela::Notas);
+    esperar_a_lista(cx, &c, 1);
+    agora.fetch_add(24 * 3600, Ordering::SeqCst);
+    abrir_o_detalhe(cx, &c, 0, &chave);
+    clicar(cx, &c, "usar-como-modelo");
+    let comp = cx.update(|cx| c.nova.read(cx).dados.competencia.clone());
+    assert!(
+        comp.contains("2027"),
+        "hoje e' 01/01/2027 e a nota nasceu com a competencia {comp}"
+    );
+}
+
+#[gpui_kit::test]
+fn cep_que_chega_tarde_nao_escreve_sobre_outro_cep(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    digitar(cx, &c, "nota-end-cep", "01001000");
+    // clica em buscar e, antes de a resposta ser pintada, corrige o CEP
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("buscar-cep", cx);
+        window.click("nota-end-cep", cx);
+        window.press("ctrl-a", cx);
+        window.input("12345678", cx);
+    })
+    .unwrap();
+    esperar(cx, &c, "a busca do CEP", |n| !n.buscando_cep);
+    cx.update(|cx| {
+        let d = &c.nova.read(cx).dados;
+        assert_ne!(
+            d.end_logradouro, "Praca da Se",
+            "o CEP do campo e' {} e a rua e' a do CEP anterior",
+            d.end_cep
+        );
+    });
+}
+
+#[gpui_kit::test]
+fn exportar_para_o_contador_nao_leva_nota_de_teste(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    let teste = semear(&c, 1, "52998224725", "Joana Cliente", "100.50");
+    let mut k = Config::ler(&c.arquivo).unwrap();
+    let notas = tela_notas(cx, &c);
+    ir_para(cx, &c, Tela::Notas);
+    esperar_a_lista(cx, &c, 1);
+    let exporta = |cx: &mut TestAppContext, pasta: &str| {
+        cx.update(|cx| notas.update(cx, |n, _| n.exportacao = None));
+        let destino = c._pasta.caminho().join(pasta);
+        clicar(cx, &c, "exportar-notas");
+        let escolhida = destino.clone();
+        cx.simulate_path_prompt_response(move |_| Some(vec![escolhida]));
+        esperar_ate(cx, "a exportacao", |cx| {
+            cx.run_until_parked();
+            cx.update(|cx| notas.read(cx).exportacao.is_some())
+        });
+        let frase = cx.update(|cx| notas.read(cx).exportacao.clone().unwrap().1);
+        // CALADO-OK: teste: a lista que nao foi gravada reprova na conferencia
+        let csv = std::fs::read_to_string(destino.join("notas.csv")).unwrap_or_default();
+        (frase, csv)
+    };
+    // no ambiente de teste a lista sai, e a frase diz que ela nao vale
+    let (frase, csv) = exporta(cx, "ensaio");
+    assert!(
+        csv.contains(&teste) && frase.contains("de teste"),
+        "{frase}"
+    );
+    k.sefin.ambiente = "producao".into();
+    cx.update(|cx| notas.update(cx, |n, cx| n.definir_config(k, true, cx)));
+    cx.run_until_parked();
+    let (frase, csv) = exporta(cx, "contador");
+    assert!(csv.is_empty() && frase.contains("são de teste"), "{frase}");
+}
+
+/// Limpar esquece o cliente anterior: o endereco digitado para o proximo, igual ao dele, sumia ao corrigir o documento.
+#[gpui_kit::test]
+fn depois_de_limpar_o_endereco_digitado_nao_some_com_o_documento(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    guardar_nota_com_endereco(&c);
+    digitar(cx, &c, "nota-tomador-documento", "11222333000181");
+    esperar(cx, &c, "o tomador da pasta", |n| {
+        n.tomador_preenchido.is_some() && !n.dados.end_logradouro.is_empty()
+    });
+    let rua = cx.update(|cx| c.nova.read(cx).dados.end_logradouro.clone());
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| n.limpar(window, cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+    digitar(cx, &c, "nota-end-logradouro", &rua);
+    digitar(cx, &c, "nota-tomador-documento", "52998224725");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.update(|cx| c.nova.read(cx).dados.end_logradouro.clone()),
+        rua
+    );
+}
+
+/// So' a troca de empresa esvazia a tela: a mesma empresa com a pasta noutro lugar, ou a pasta de antes que nao grava mais, segue
+/// com o que estava digitado.
+#[gpui_kit::test]
+fn mudar_a_pasta_nao_perde_o_digitado_que_nao_foi_guardado(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    preencher(cx, &c);
+    let a = Config::ler(&c.arquivo).unwrap();
+    let em = |nome: &str| {
+        let mut k = a.clone();
+        k.notas.pasta = (c._pasta.caminho().join(nome))
+            .to_string_lossy()
+            .into_owned();
+        k
+    };
+    let trocar = |cx: &mut TestAppContext, k: &Config| {
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova
+                .update(cx, |n, cx| n.definir_config(k.clone(), true, window, cx));
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update(|cx| c.nova.read(cx).dados.tomador_nome.clone())
+    };
+    assert_eq!(trocar(cx, &em("mesma-empresa")), "Maria de Teste");
+    // a pasta em cima de um arquivo nao grava nada
+    std::fs::write(c._pasta.caminho().join("arquivo"), b"x").unwrap();
+    assert_eq!(trocar(cx, &em("arquivo/notas")), "Maria de Teste");
+    let mut b = em("empresa-b");
+    b.emitente.cnpj = "11222333000262".into();
+    assert_eq!(trocar(cx, &b), "Maria de Teste");
+}
+
+/// A nota ficou sem resposta e a pessoa mudou so' a pasta: a nova tentativa ja' vai para a pasta nova. Trocada a empresa, ela espera.
+#[gpui_kit::test]
+fn a_tentativa_sem_resposta_segue_a_pasta_nova_da_mesma_empresa(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::SemResposta], true, 1120.);
+    preencher(cx, &c);
+    clicar(cx, &c, "emitir");
+    clicar(cx, &c, "confirmar-emissao");
+    esperar(cx, &c, "a nota sem resposta", |n| {
+        matches!(n.fase, Fase::Pendente { .. })
+    });
+    let a = Config::ler(&c.arquivo).unwrap();
+    let mut nova = a.clone();
+    nova.notas.pasta = (c._pasta.caminho().join("pasta-nova"))
+        .to_string_lossy()
+        .into_owned();
+    let mut b = nova.clone();
+    b.emitente.cnpj = "11222333000262".into();
+    for (config, espera) in [(&nova, false), (&b, true)] {
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova.update(cx, |n, cx| {
+                n.definir_config(config.clone(), true, window, cx);
+            });
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update(|cx| {
+            let n = c.nova.read(cx);
+            assert!(matches!(n.fase, Fase::Pendente { .. }));
+            assert_eq!(n.config_que_espera.is_some(), espera);
+            assert_eq!(n.config.notas.pasta, nova.notas.pasta);
+        });
+    }
+}
+
+/// O rascunho que ja' foi gravado nao se grava de novo ao fechar: outra janela pode ter posto o dela na mesma pasta. O que foi
+/// digitado no ultimo instante, sim.
+#[gpui_kit::test]
+fn fechar_a_janela_so_grava_o_rascunho_que_falta(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    let (servicos, config) = cx.update(|cx| {
+        let n = c.nova.read(cx);
+        (Arc::clone(&n.servicos), n.config.clone())
+    });
+    let na_pasta = || servicos.ler_rascunho(&config).map(|d| d.tomador_nome);
+    let fechar = |cx: &mut TestAppContext| {
+        let pode = cx
+            .update_window(c.janela.into(), |_, window, cx| {
+                c.raiz.update(cx, |r, cx| r.pode_fechar(window, cx))
+            })
+            .unwrap();
+        assert!(pode);
+    };
+    digitar(cx, &c, "nota-tomador-nome", "Maria de Teste");
+    cx.executor().advance_clock(Duration::from_millis(900));
+    esperar(cx, &c, "o rascunho gravado", |n| !n.rascunho_por_gravar());
+    assert_eq!(na_pasta().as_deref(), Some("Maria de Teste"));
+    let mut da_outra = servicos.ler_rascunho(&config).unwrap();
+    da_outra.tomador_nome = "Cliente da outra janela".into();
+    servicos.gravar_rascunho(&config, &da_outra).unwrap();
+    fechar(cx);
+    assert_eq!(na_pasta().as_deref(), Some("Cliente da outra janela"));
+    digitar(cx, &c, "nota-tomador-nome", "Digitado agora");
+    fechar(cx);
+    assert!(na_pasta().unwrap().contains("Digitado agora"));
+}
+
+fn a_empresa(c: &Cenario, cnpj: &str, pasta: &str) -> Config {
+    let mut k = Config::ler(&c.arquivo).unwrap();
+    k.emitente.cnpj = cnpj.into();
+    k.notas.pasta = (c._pasta.caminho().join(pasta))
+        .to_string_lossy()
+        .into_owned();
+    k
+}
+
+/// O rascunho da empresa por onde so' se passou nao entra no formulario da que ficou.
+#[gpui_kit::test]
+fn o_rascunho_da_empresa_do_meio_nao_vai_para_a_ultima(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    let b = a_empresa(&c, "11222333000262", "empresa-b");
+    let d = a_empresa(&c, "12ABC34501DE35", "empresa-c");
+    preencher(cx, &c);
+    let servicos = cx.update(|cx| Arc::clone(&c.nova.read(cx).servicos));
+    let dados = cx.update(|cx| c.nova.read(cx).dados.clone());
+    std::fs::create_dir_all(&b.notas.pasta).unwrap();
+    servicos.gravar_rascunho(&b, &dados).unwrap();
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            n.definir_config(b.clone(), true, window, cx);
+            n.definir_config(d.clone(), true, window, cx);
+        });
+    })
+    .unwrap();
+    for _ in 0..15 {
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    cx.update(|cx| {
+        let n = c.nova.read(cx);
+        assert_eq!(n.config.notas.pasta, d.notas.pasta);
+        assert_eq!(n.dados.tomador_nome, "");
+    });
+}
+
+/// A resposta que chega depois de trocarem de empresa continua na tela, e diz de quem e'; a primeira digitacao a tira.
+#[gpui_kit::test]
+fn a_troca_de_empresa_nao_apaga_a_resposta_que_chegou(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::SemResposta], true, 1120.);
+    preencher(cx, &c);
+    clicar(cx, &c, "emitir");
+    clicar(cx, &c, "confirmar-emissao");
+    esperar(cx, &c, "a nota sem resposta", |n| {
+        matches!(n.fase, Fase::Pendente { .. })
+    });
+    let b = a_empresa(&c, "11222333000262", "empresa-b");
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            n.definir_config(b.clone(), true, window, cx);
+            assert!(n.config_que_espera.is_some(), "controle: a troca espera");
+            n.desistir(cx);
+        });
+    })
+    .unwrap();
+    let pasta = b.notas.pasta.clone();
+    esperar(cx, &c, "a troca", move |n| n.config.notas.pasta == pasta);
+    cx.update(|cx| {
+        let n = c.nova.read(cx);
+        assert_eq!(n.dados.tomador_nome, "");
+        assert!(n.desistencia.is_some());
+    });
+    assert!(existe(cx, &c, "resposta-da-outra-empresa"));
+    digitar(cx, &c, "nota-tomador-nome", "Outra pessoa");
+    cx.run_until_parked();
+    assert!(!existe(cx, &c, "resposta-da-outra-empresa"));
+    assert!(!existe(cx, &c, "aviso-de-desistencia"));
+}
+
+/// Fechar com um envio no ar e as Configuracoes mexidas: o aviso diz que elas tambem se perdem.
+#[test]
+fn o_aviso_de_fechar_com_envio_no_ar_cita_as_configuracoes() {
+    use crate::telas::raiz_nfe::texto_do_fechar_com_envio;
+    assert!(texto_do_fechar_com_envio(true).contains("Configurações"));
+    assert!(!texto_do_fechar_com_envio(false).contains("Configurações"));
+}
+
+/// O arquivo de configuracao que sumiu (a pasta de rede fora) nao vira configuracao vazia na tela.
+#[gpui_kit::test]
+fn descartar_com_o_arquivo_sumido_fica_com_a_configuracao(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    let salvo = |cx: &mut TestAppContext| cx.update(|cx| c.raiz.read(cx).salvo.clone());
+    let antes = salvo(cx);
+    assert!(!antes.emitente.cnpj.is_empty());
+    std::fs::remove_file(&c.arquivo).unwrap();
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.raiz.update(cx, |r, cx| r.reler_o_arquivo(window, cx));
+    })
+    .unwrap();
+    for _ in 0..15 {
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(salvo(cx) == antes);
+}
+
+/// Trocaram de empresa com a senha do certificado pedida: a nota conferida sai pela empresa dela, e a troca vale depois.
+#[gpui_kit::test]
+fn a_senha_digitada_depois_da_troca_emite_pela_empresa_conferida(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    c.cofre.apagar(CNPJ).unwrap();
+    preencher(cx, &c);
+    clicar(cx, &c, "emitir");
+    clicar(cx, &c, "confirmar-emissao");
+    esperar(cx, &c, "pedido de senha", |n| n.senha_pedida.is_some());
+    let b = a_empresa(&c, "11222333000262", "empresa-b");
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova
+            .update(cx, |n, cx| n.definir_config(b.clone(), true, window, cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+    digitar(cx, &c, "senha-da-emissao", SENHA);
+    cx.update(|cx| {
+        let n = c.nova.read(cx);
+        assert!(n.config_que_espera.is_some());
+        assert_eq!(n.dados.tomador_nome, "Maria de Teste");
+    });
+    clicar(cx, &c, "usar-senha");
+    esperar(cx, &c, "autorizada", |n| {
+        matches!(n.fase, Fase::Concluida(_))
+    });
+    let lista = Notas::abrir(&c.notas).unwrap().listar().unwrap();
+    assert_eq!(lista.len(), 1, "a nota ficou na pasta da empresa conferida");
+}

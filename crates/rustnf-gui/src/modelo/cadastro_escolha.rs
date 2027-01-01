@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use super::cadastro_form::{
     apelido_sugerido, CampoCliente, CampoServico, FormCliente, FormServico,
 };
-use super::mascara::{decimal_para_dinheiro, dinheiro_para_decimal};
+use super::mascara::{arrumar_dinheiro, decimal_para_dinheiro, dinheiro_para_decimal};
 use super::nfe_campos::CampoNova;
 use super::nfe_fiscal::Contribuinte;
 use super::nfe_nova::DadosNfe;
@@ -187,7 +187,10 @@ pub fn servico_para_nota(s: &Servico, d: &mut DadosNota, emitente: &Emitente) ->
     }
     if d.valor_servico.trim().is_empty() {
         if let Some(v) = p.pointer("/valores/servico").and_then(Value::as_str) {
-            d.definir(CampoNota::ValorServico, &decimal_para_dinheiro(v));
+            d.definir(
+                CampoNota::ValorServico,
+                &arrumar_dinheiro(&decimal_para_dinheiro(v)),
+            );
             feito.campos.push(CampoNota::ValorServico);
         }
     }

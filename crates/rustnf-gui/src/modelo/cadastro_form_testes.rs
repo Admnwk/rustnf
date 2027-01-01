@@ -398,7 +398,7 @@ fn a_mascara_vale_ao_digitar() {
     let mut s = FormServico::novo();
     assert_eq!(s.definir(CampoServico::Ctribnac, "040101"), "04.01.01");
     assert_eq!(s.definir(CampoServico::Nbs, "123456789"), "1.2345.67.89");
-    assert_eq!(s.definir(CampoServico::Valor, "1234,5"), "1.234,5");
+    assert_eq!(s.definir(CampoServico::Valor, "1234,5"), "1234,5");
     assert_eq!(s.definir(CampoServico::Aliquota, "2,5%"), "2,5");
 }
 

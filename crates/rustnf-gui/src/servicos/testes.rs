@@ -118,6 +118,10 @@ fn salvar_nao_apaga_a_mudanca_de_outro_programa() {
         "{erro:?}"
     );
     assert_eq!(Config::ler(&arquivo).unwrap().servidor.porta, 9002);
+    // lida, mas nao mostrada (a pessoa ja' digitava): continua recusando
+    s.carregar().unwrap();
+    s.esquecer_a_leitura();
+    assert!(s.salvar(&carga.config).is_err());
     // lida de novo, grava
     let carga = s.carregar().unwrap();
     s.salvar(&carga.config).unwrap();

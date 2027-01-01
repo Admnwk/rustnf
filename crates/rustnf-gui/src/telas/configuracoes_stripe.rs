@@ -186,7 +186,13 @@ impl Raiz {
                             .outline()
                             .disabled(ocupado || estado != EstadoSegredo::Guardado)
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                this.apagar_segredo_stripe(q, window, cx);
+                                this.confirmar_e_apagar(
+                                    "Apagar este segredo do Stripe?",
+                                    "O painel do Stripe não mostra a mesma chave de novo: para voltar a usar, você terá de criar outra lá.".into(),
+                                    move |r, window, cx| r.apagar_segredo_stripe(q, window, cx),
+                                    window,
+                                    cx,
+                                );
                             })),
                     ),
             )

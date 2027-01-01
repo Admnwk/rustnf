@@ -287,11 +287,12 @@ impl RegimePisCofins {
     }
 }
 
-/// O CST do PIS e da COFINS. Simples Nacional (CRT 1 e 4): 49, outras operacoes de saida (as contribuicoes vao no DAS,
-/// LC 123/2006, art. 13). Regime normal: 01, operacao tributavel com aliquota basica, com as aliquotas do regime.
+/// O CST do PIS e da COFINS. Simples Nacional (CRT 1, 2 e 4): 49, outras operacoes de saida (as contribuicoes vao no DAS,
+/// LC 123/2006, art. 13; acima do sublimite, o CRT 2, so' o ICMS e o ISS saem dele, art. 13-A). Regime normal: 01, operacao
+/// tributavel com aliquota basica, com as aliquotas do regime.
 #[must_use]
 pub fn cst_pis_cofins(crt: u8) -> &'static str {
-    if matches!(crt, 1 | 4) {
+    if matches!(crt, 1 | 2 | 4) {
         "49"
     } else {
         "01"
@@ -789,6 +790,8 @@ mod testes {
     fn pis_e_cofins_pelo_regime() {
         assert_eq!(cst_pis_cofins(1), "49");
         assert_eq!(cst_pis_cofins(4), "49");
+        // o sublimite tira do DAS o ICMS e o ISS, e nao o PIS e a COFINS
+        assert_eq!(cst_pis_cofins(2), "49");
         assert_eq!(cst_pis_cofins(3), "01");
         assert_eq!(
             RegimePisCofins::da_config("cumulativo"),

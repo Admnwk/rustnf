@@ -262,9 +262,17 @@ fn falha_de_gravacao_nao_deixa_temporario_nem_trava() {
         .is_ok());
     assert_eq!(
         nomes(notas.pasta()),
-        vec![".trava".to_string(), "2026".to_string()]
+        vec![
+            ".trava".to_string(),
+            "2026".to_string(),
+            "indice.json".to_string()
+        ]
     );
+    // a lista nasceu vazia antes do XML: a falha nao parece lista sumida, e a nota se guarda depois
     assert!(notas.listar().unwrap().is_empty());
+    std::fs::remove_dir(&destino).unwrap();
+    notas.guardar(&registro(42), "<x/>").unwrap();
+    assert_eq!(notas.listar().unwrap().len(), 1);
 }
 #[test]
 fn indice_corrompido_e_avisado_e_nao_sobrescrito() {

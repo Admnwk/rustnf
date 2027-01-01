@@ -107,7 +107,7 @@ impl Raiz {
                         let texto = entrada.read(cx).value().to_string();
                         let normal = this.form_nfce.definir(campo, &texto);
                         if normal != texto {
-                            entrada.update(cx, |estado, cx| estado.set_value(normal, window, cx));
+                            super::digitacao::reescrever(entrada, &normal, window, cx);
                         }
                         this.resultado_csc = None;
                         cx.notify();
@@ -237,6 +237,10 @@ impl Raiz {
         }
         let texto = self.entradas_nfce.csc.read(cx).value().to_string();
         let config = self.config_do_csc();
+        let de_onde = match ambiente_da_nfce(&config.nfce) {
+            Ambiente::Producao => "produção",
+            Ambiente::Restrita => "homologação",
+        };
         let servicos = Arc::clone(&self.servicos);
         self.ocupado.csc = true;
         self.resultado_csc = None;
@@ -254,8 +258,10 @@ impl Raiz {
                     .update(cx, |e, cx| e.set_value("", window, cx));
                 match r {
                     Ok(()) => {
-                        this.resultado_csc =
-                            Some((true, "CSC guardado no cofre deste computador.".into()));
+                        this.resultado_csc = Some((
+                            true,
+                            format!("CSC de {de_onde} guardado no cofre deste computador."),
+                        ));
                         window.push_notification(
                             Notification::success("O CSC foi guardado no cofre.")
                                 .title("CSC guardado"),
@@ -279,7 +285,8 @@ impl Raiz {
         if self.ocupado.csc {
             return;
         }
-        let config = self.config_do_csc();
+        // o que a faixa mostra como guardado e' o da configuracao SALVA: com o ambiente trocado e nao salvo, apagava o outro
+        let config = self.servicos.efetiva(&self.salvo);
         let servicos = Arc::clone(&self.servicos);
         self.ocupado.csc = true;
         self.resultado_csc = None;

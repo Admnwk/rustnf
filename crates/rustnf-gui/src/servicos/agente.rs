@@ -36,6 +36,9 @@ use crate::modelo::mascara::frase;
 /// Por quantos dias a janela guarda os pedidos ja decididos ao "Limpar os antigos".
 pub const DIAS_DOS_DECIDIDOS: u32 = 30;
 
+/// Um arquivo de pedido que nao se le: a lista nao abre ate' ele sair, e a tela oferece por de lado.
+pub const PEDIDO_ESTRAGADO: &str = "Um dos pedidos guardados está estragado (ou foi gravado por uma versão mais nova do programa), e a lista não abre com ele. \"Pôr de lado\" guarda esse arquivo na pasta aguardando/ilegiveis, sem apagar, e mostra os outros.";
+
 /// O que a janela usa para ler, recusar e confirmar os pedidos: a pasta de notas, os limites e, so' para confirmar, o
 /// que fala com a Sefin ou com a SEFAZ (montado ANTES de a pessoa confirmar: se o certificado nao abre, o pedido continua
 /// aguardando).
@@ -289,7 +292,13 @@ impl Servicos {
     /// [`ErroTela::Pasta`] ou [`ErroTela::LeituraDaPasta`].
     pub fn listar_pedidos(&self, config: &Config) -> Result<Vec<Aguardando>, ErroTela> {
         let m = MotorDaJanela::so_a_pasta(config.clone())?;
-        agente::listar(&m, &self.quem_da_janela()).map_err(|_| ErroTela::LeituraDaPasta)
+        agente::listar(&m, &self.quem_da_janela()).map_err(|e| {
+            if e.mensagem().contains("ilegivel(is)") {
+                ErroTela::Valor(PEDIDO_ESTRAGADO.into())
+            } else {
+                ErroTela::LeituraDaPasta
+            }
+        })
     }
 
     /// O limite configurado barra este pedido de emissao hoje? Diz qual (em frase), sem enviar nada. So' confere o valor
@@ -325,6 +334,16 @@ impl Servicos {
         }
         let m = MotorDaJanela::so_a_pasta(config.clone())?;
         agente::recusar(&m, &self.quem_da_janela(), id, motivo).map_err(|e| do_erro(&e))
+    }
+
+    /// Poe de lado os pedidos que nao se leem (guardados em `aguardando/ilegiveis`): um so' escondia todos os outros.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroTela::Pasta`] ou [`ErroTela::LeituraDaPasta`].
+    pub fn tirar_os_estragados(&self, config: &Config) -> Result<usize, ErroTela> {
+        // com o prazo no maximo, os decididos ficam: so' os ilegiveis saem (guardados em `aguardando/ilegiveis`)
+        self.limpar_pedidos(config, 365_000)
     }
 
     /// Apaga os pedidos ja decididos (confirmados, recusados, expirados e que falharam) criados ha mais de `dias`. Nunca

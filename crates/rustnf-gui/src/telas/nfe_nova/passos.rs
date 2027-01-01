@@ -16,7 +16,8 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     div, px, rgb, AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _,
+    Window,
 };
 
 use super::{EstadoDoRascunho, Fase, NovaNfe};
@@ -29,6 +30,7 @@ use crate::modelo::nfe_fiscal::{Contribuinte, Entrega, Pagamento, Presenca};
 use crate::modelo::nfe_nova::{municipio_do_codigo, Consumo, DadosNfe, PassoNfe, MAX_PARCELAS};
 use crate::telas::pecas::{
     cabecalho, campo, cartao, estado_vazio, faixa, grupo, Negrito as _, LARGURA_FORM,
+    RESPOSTA_DA_OUTRA,
 };
 
 /// Centraliza o conteudo na largura maxima dos formularios.
@@ -203,6 +205,14 @@ impl NovaNfe {
     /// Os avisos do topo: o que a SEFAZ recusou, o rascunho recuperado, o que veio da nota anterior, o cadastro ruim.
     fn avisos_do_topo(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut avisos: Vec<AnyElement> = Vec::new();
+        if self.resposta_da_outra {
+            avisos.push(
+                faixa(Gravidade::Neutro, RESPOSTA_DA_OUTRA, cx)
+                    .id("nfe-resposta-da-outra-empresa")
+                    .test_support()
+                    .into_any_element(),
+            );
+        }
         if let Some(r) = self.rejeicao.clone() {
             avisos.push(self.faixa_da_rejeicao(&r, cx));
         }
@@ -721,6 +731,9 @@ impl NovaNfe {
                             .child(match self.rascunho {
                                 EstadoDoRascunho::Nenhum => "",
                                 EstadoDoRascunho::Alterado => "Guardando o rascunho...",
+                                EstadoDoRascunho::Falhou => {
+                                    "O rascunho NÃO está sendo guardado: a pasta de notas não grava. Confira a pasta e o espaço em disco antes de fechar."
+                                }
                                 EstadoDoRascunho::Salvo => "Rascunho guardado",
                             }),
                     )
@@ -743,6 +756,14 @@ impl NovaNfe {
 
 impl Render for NovaNfe {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.config_que_espera.is_some()
+            && matches!(self.fase, Fase::Editando)
+            && self.senha_pedida.is_none()
+        {
+            cx.defer_in(window, |this, window, cx| {
+                this.trocar_com_a_resposta_na_tela(window, cx);
+            });
+        }
         if std::mem::take(&mut self.cadastro_relido) {
             cx.defer_in(window, |this, window, cx| {
                 this.aplicar_o_cadastro(window, cx)

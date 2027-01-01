@@ -181,6 +181,24 @@ async fn emitir_autorizada_sai_0_a_nota_fica_na_pasta_da_nfce_e_o_danfce_vai_ao_
     assert!(std::fs::read(pdf).unwrap().starts_with(b"%PDF"));
 }
 
+/// A nota saiu e o cupom nao; o comando termina bem (0), senao quem o repete emite a segunda.
+#[tokio::test]
+async fn o_cupom_que_nao_se_gera_nao_esconde_a_nota_autorizada() {
+    let mut c = cenario(vec![(
+        "NFeAutorizacao4",
+        envio("100", "Autorizado o uso da NF-e", NPROT),
+    )]);
+    // uma bobina que nao existe: o DANFC-e nao se monta
+    c.config.nfce.largura_danfce = 70;
+    c.rodar(&["emitir", &c.pedido, "--json", "--danfce"], 0)
+        .await
+        .unwrap();
+    let lista = c.notas.listar().unwrap();
+    assert_eq!((lista.len(), lista[0].situacao), (1, Situacao::Autorizada));
+    let pdf = format!("notas/nfce/2026/10/{}-procNFe.pdf", lista[0].chave);
+    assert!(!c.pasta.caminho(&pdf).exists());
+}
+
 #[tokio::test]
 async fn rejeitada_sai_3_sem_numero_gasto_e_sem_resposta_sai_4_e_o_retomar_fecha() {
     let c = cenario(vec![(

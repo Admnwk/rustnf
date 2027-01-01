@@ -199,6 +199,14 @@ impl DialogoNfe {
                     });
             }
             Operacao::Inutilizar => {
+                let serie = if self.inutilizar.serie.trim().is_empty() {
+                    format!(
+                        "Vazia: a série {}, das Configurações.",
+                        self.config.nfe.serie
+                    )
+                } else {
+                    String::new()
+                };
                 c = c
                     .child(
                         h_flex()
@@ -226,6 +234,15 @@ impl DialogoNfe {
                                 Input::new(&self.fim).id("nfe-inutilizar-fim"),
                             ))),
                     )
+                    .when(!serie.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .id("nfe-serie-da-inutilizacao")
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(serie),
+                        )
+                    })
                     .children(
                         self.inutilizar
                             .erro_da_faixa()

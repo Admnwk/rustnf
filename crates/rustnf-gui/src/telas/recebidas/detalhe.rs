@@ -124,6 +124,19 @@ impl TelaRecebidas {
         }
     }
 
+    /// Pede o DANFE, vai a outra nota, volta a' mesma e pede de novo antes de o primeiro ficar pronto.
+    #[cfg(test)]
+    pub(in crate::telas) fn pedir_o_danfe_duas_vezes(&mut self, cx: &mut Context<Self>) {
+        self.abrir_danfe(cx);
+        self.danfe = EstadoDoDanfe::Parado;
+        self.abrir_danfe(cx);
+    }
+
+    #[cfg(test)]
+    pub(in crate::telas) fn danfe_parado(&self) -> bool {
+        self.danfe == EstadoDoDanfe::Parado
+    }
+
     pub(super) fn abrir_danfe(&mut self, cx: &mut Context<Self>) {
         let Conteudo::Lida(n) = &self.detalhe else {
             return;
@@ -136,7 +149,9 @@ impl TelaRecebidas {
         self.aviso_do_danfe = None;
         self.erro = None;
         cx.notify();
-        let versao = self.versao_do_detalhe;
+        let da_nota = Some(chave.clone());
+        self.pedido_do_danfe += 1;
+        let pedido = self.pedido_do_danfe;
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
         cx.spawn(async move |this, cx| {
             let r = cx
@@ -146,7 +161,8 @@ impl TelaRecebidas {
                 })
                 .await;
             this.update(cx, |this, cx| {
-                if this.versao_do_detalhe != versao {
+                // pela nota, nao pela leitura: "Atualizar" rele a mesma e deixava o botao girando
+                if this.escolhida != da_nota || this.pedido_do_danfe != pedido {
                     return;
                 }
                 match r {

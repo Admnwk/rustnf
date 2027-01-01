@@ -109,6 +109,14 @@ fn passa_sozinho(e: &Erro) -> bool {
     matches!(e, Erro::Rede(_) | Erro::Interno | Erro::Conflito(_))
 }
 
+const JA_RESOLVIDA: &str = "a venda ja foi resolvida a mao";
+
+/// A pessoa marcou "Ja resolvi" nesta venda. A pasta que nao responde e' erro (o Stripe repete), nunca "nao".
+fn ja_resolvida(e: &Estado, chave: &str) -> Result<bool, Erro> {
+    let raiz = e.raiz().ok_or(Erro::Interno)?;
+    pendencias::resolvida(raiz, chave).map_err(|_| Erro::Interno)
+}
+
 /// `POST /webhooks/stripe`.
 pub(super) async fn aviso(
     State(e): State<Arc<Estado>>,
@@ -157,6 +165,9 @@ pub(super) async fn aviso(
         ModoStripe::Emitir => Perfil::Emitir,
     };
     let chave = format!("{}{id}", nfse::PREFIXO_CHAVE);
+    if ja_resolvida(&e, &chave)? {
+        return ok(&json!({"ok": true, "ignorado": JA_RESOLVIDA}));
+    }
     let sessao = match ponte.sessoes.sessao(&id).await {
         Ok(s) => s,
         Err(erro) => {
@@ -179,12 +190,29 @@ pub(super) async fn aviso(
     if let Err(erro) = e.resolver_cadastros(&mut pedido) {
         return falhou(&e, perfil, &chave, &sessao, &erro);
     }
+    // a pessoa pode ter resolvido enquanto o Stripe respondia
+    if ja_resolvida(&e, &chave)? {
+        return ok(&json!({"ok": true, "ignorado": JA_RESOLVIDA}));
+    }
     let mut ctx = Contexto::http(Some(perfil), Solicitante::declarado(SOLICITANTE));
     ctx.idempotencia = Some(chave.clone());
     let erro = match e.efeito(&ctx, Acao::EmitirNfse, pedido).await {
         Ok(efeito) => match efeito.saida.erro {
             None => {
                 if let Some(raiz) = e.raiz() {
+                    if let Some(id) = efeito.saida.corpo["id"]
+                        .as_str()
+                        .filter(|_| efeito.aguardando)
+                    {
+                        // sem a anotacao, o pedido vencido levaria a venda junto: o Stripe repete ate' gravar (a chave ja'
+                        // e' deste pedido, e a repeticao nao cria outro)
+                        pendencias::esperar(raiz, &chave, id, nfse::reais(&sessao))
+                            .map_err(|_| Erro::Interno)?;
+                    }
+                    if !efeito.aguardando {
+                        // a nota saiu: o pedido que esta venda teve antes nao a devolve como nao confirmada
+                        pendencias::esquecer_espera(raiz, &chave).map_err(|_| Erro::Interno)?;
+                    }
                     // CALADO-OK: a pendencia antiga que nao saiu continua na lista; a nota (ou o pedido aguardando) ja existe
                     let _ = pendencias::apagar(raiz, &chave);
                 }

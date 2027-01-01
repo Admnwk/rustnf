@@ -573,7 +573,7 @@ impl Raiz {
         let texto = entrada.read(cx).value().to_string();
         let normal = self.formulario.definir(campo, &texto);
         if normal != texto {
-            entrada.update(cx, |estado, cx| estado.set_value(normal, window, cx));
+            super::digitacao::reescrever(entrada, &normal, window, cx);
         }
         if matches!(campo, Campo::Pfx | Campo::Documento) {
             self.resultado_cert = None;
@@ -629,6 +629,16 @@ impl Raiz {
             variaveis: carga.variaveis,
             ambiente: carga.ambiente,
         });
+        if carga.ncm_nao_abriu {
+            window.push_notification(
+                Notification::warning(
+                    "A tabela da NCM baixada para a pasta de notas não abriu, e o programa está usando a que veio com ele, mais antiga. Em Produtos, \"Buscar NCM\", use \"Atualizar a tabela\".",
+                )
+                .title("Tabela da NCM")
+                .autohide(false),
+                cx,
+            );
+        }
         self.formulario = Formulario::de_config(&carga.config);
         if carga.arquivo_novo {
             self.formulario.esquecer_o_simples();
@@ -884,6 +894,12 @@ impl Raiz {
     fn gravar(&mut self, config: Config, window: &mut Window, cx: &mut Context<Self>) {
         let servicos = Arc::clone(&self.servicos);
         let a_gravar = config.clone();
+        let enviado = (
+            self.formulario.dados.clone(),
+            self.form_nfe.dados.clone(),
+            self.form_nfce.dados.clone(),
+            self.form_stripe.dados.clone(),
+        );
         self.ocupado.salvando = true;
         self.aviso = None;
         cx.notify();
@@ -895,10 +911,12 @@ impl Raiz {
                 this.ocupado.salvando = false;
                 match r {
                     Ok(()) => {
+                        let (geral, nfe, nfce, stripe) = enviado;
                         this.formulario.marcar_salvo(&config);
-                        this.form_nfe.marcar_salvo();
-                        this.form_nfce.marcar_salvo();
-                        this.form_stripe.marcar_salvo();
+                        this.formulario.gravou(geral);
+                        this.form_nfe.gravou(nfe);
+                        this.form_nfce.gravou(nfce);
+                        this.form_stripe.gravou(stripe);
                         this.salvo = config;
                         this.aviso = None;
                         window.push_notification(
@@ -943,6 +961,36 @@ impl Raiz {
         self.aviso = None;
         self.atualizar_certificado(cx);
         window.push_notification(Notification::info("As alterações foram descartadas."), cx);
+        // o arquivo pode ter mudado por fora (era o que recusava o Salvar): a tela segue com o que esta' nele
+        self.reler_o_arquivo(window, cx);
         cx.notify();
+    }
+
+    /// Le o arquivo de configuracao de novo. Ilegivel agora: fica o que a tela ja' tinha, e o Salvar diz o motivo.
+    pub(super) fn reler_o_arquivo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let servicos = Arc::clone(&self.servicos);
+        cx.spawn_in(window, async move |this, cx| {
+            let r = cx
+                .background_spawn(async move {
+                    // o arquivo que sumiu (pasta de rede fora) viria como configuracao vazia, e nao como erro
+                    let ha = (servicos.local_do_arquivo()).is_some_and(|c| c.is_file());
+                    ha.then(|| servicos.carregar())
+                })
+                .await;
+            this.update_in(cx, |this, window, cx| {
+                if let Some(Ok(carga)) = r {
+                    if carga.config != this.salvo {
+                        if this.alterado() {
+                            this.servicos.esquecer_a_leitura();
+                        } else {
+                            this.aplicar_carga(carga, window, cx);
+                        }
+                    }
+                }
+            })
+            // CALADO-OK: a janela fechou no meio; nao ha tela para atualizar
+            .ok();
+        })
+        .detach();
     }
 }

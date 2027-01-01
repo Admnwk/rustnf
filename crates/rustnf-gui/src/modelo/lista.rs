@@ -342,6 +342,12 @@ impl ListaDeNotas {
         self.totais.frase_com_teste(&self.totais_de_teste)
     }
 
+    /// A nota desta chave e' de teste.
+    #[must_use]
+    pub fn e_de_teste(&self, chave: &str) -> bool {
+        self.de_teste.contains(chave)
+    }
+
     /// Diz quais notas sao de teste (a pasta as le dos XML).
     pub fn definir_as_de_teste(&mut self, chaves: HashSet<String>) {
         if self.de_teste != chaves {

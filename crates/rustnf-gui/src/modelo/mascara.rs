@@ -154,6 +154,61 @@ pub fn quantidade_com_milhar(texto: &str) -> Option<String> {
     })
 }
 
+/// O dinheiro ENQUANTO se digita: fica como a pessoa escreveu (`12.50`, `1.234`), so' sem o que nao e' numero. A mascara que
+/// reagrupava a cada tecla apagava o ponto recem-digitado (`12.50` virava 1.250) e lia o milhar cortado pelo Backspace como
+/// centavos (`1.23`). O sinal fica, para a conversao o recusar a' vista de quem digitou. Quem formata e' [`arrumar_dinheiro`],
+/// ao sair do campo.
+#[must_use]
+pub fn filtrar_dinheiro(texto: &str) -> String {
+    texto
+        .chars()
+        .filter(|c| c.is_ascii_digit() || matches!(c, ',' | '.' | '-'))
+        .take(24)
+        .collect()
+}
+
+/// O dinheiro digitado como a tela o mostra fora da digitacao (`12.50` -> `12,50`; `1500` -> `1.500,00`). O que nao e' um valor
+/// certo fica como esta', para a pessoa ver e corrigir.
+#[must_use]
+pub fn arrumar_dinheiro(texto: &str) -> String {
+    dinheiro_para_centavos(texto).map_or_else(|| texto.to_string(), centavos_para_dinheiro)
+}
+
+/// O dinheiro arrumado sem os pontos do milhar, para editar (`1.500,00` -> `1500,00`): com eles no campo, apagar um digito de
+/// `1.234` deixava `1.23`. Texto que nao esta' arrumado fica como esta'.
+#[must_use]
+pub fn dinheiro_para_editar(texto: &str) -> String {
+    let arrumado = arrumar_dinheiro(texto) == texto || formatar_dinheiro(texto) == texto;
+    if !texto.is_empty() && dinheiro_para_centavos(texto).is_some() && arrumado {
+        texto.replace('.', "")
+    } else {
+        texto.to_string()
+    }
+}
+
+/// Onde o cursor fica (em bytes) quando a mascara troca `antes` por `depois`: depois das mesmas letras e digitos. Sem isto ele
+/// ia para o fim, e o segundo digito de uma correcao no meio do numero entrava no lugar errado.
+#[must_use]
+pub fn cursor_depois_da_mascara(antes: &str, cursor: usize, depois: &str) -> usize {
+    let Some(inicio) = antes.get(..cursor).filter(|_| cursor < antes.len()) else {
+        return depois.len();
+    };
+    if depois.starts_with(inicio) {
+        return inicio.len();
+    }
+    let separa = |c: char| !c.is_alphanumeric() && c != ',';
+    let iguais = |a: char, b: char| a.to_lowercase().eq(b.to_lowercase());
+    let mut pos = 0;
+    for c in inicio.chars().filter(|c| !separa(*c)) {
+        let achado = depois[pos..].char_indices().find(|(_, d)| !separa(*d));
+        // o que a mascara tirou (letra num campo de digitos) nao anda o cursor
+        if let Some((i, d)) = achado.filter(|(_, d)| iguais(c, *d)) {
+            pos += i + d.len_utf8();
+        }
+    }
+    pos
+}
+
 /// Separa o texto de um valor em dinheiro em (parte inteira sem zeros a esquerda, digitos depois do separador decimal),
 /// sem cortar nada. O separador decimal e' a virgula; com virgula E ponto, o que vem por ultimo (`1,234.56`, colado de um
 /// programa em ingles, e' 1234,56: antes virava 1,23). So' com ponto, ele e' decimal quando seguido de 1 ou 2 digitos
@@ -217,18 +272,20 @@ pub fn formatar_dinheiro(texto: &str) -> String {
 }
 
 /// So' com ponto, sem ser decimal (1 ou 2 digitos no fim) nem milhar bem formado (1 a 3 digitos, depois grupos de 3):
-/// `12.3456`, `10.5000`, `1234.567`. A mascara de digitacao reagrupa isso (`123.456`, quem digita ve), mas na conversao
+/// `12.3456`, `10.5000`, `1234.567`; ou com virgula e o milhar mal formado antes dela (`1,2,3`). A mascara de digitacao reagrupa isso (`123.456`, quem digita ve), mas na conversao
 /// o texto e' ambiguo: antes virava 10.000 vezes o valor.
 fn milhar_irregular(texto: &str) -> bool {
     let limpo: String = texto
         .chars()
         .filter(|c| c.is_ascii_digit() || *c == ',' || *c == '.')
         .collect();
-    if limpo.contains(',') || !limpo.contains('.') {
+    let grupos: Vec<&str> = limpo.split([',', '.']).collect();
+    if grupos.len() == 1 {
         return false;
     }
-    let grupos: Vec<&str> = limpo.split('.').collect();
-    let ultimo_decimal = grupos.last().is_some_and(|g| (1..=2).contains(&g.len()));
+    // com virgula, o ultimo separador e' sempre o decimal
+    let ultimo_decimal =
+        limpo.contains(',') || grupos.last().is_some_and(|g| (1..=2).contains(&g.len()));
     // um ponto so' e o fim com 1 ou 2 digitos: decimal (`12.5`, `.50`, `1234.56`)
     if ultimo_decimal && grupos.len() == 2 {
         return false;
@@ -261,7 +318,8 @@ pub fn dinheiro_para_decimal(texto: &str) -> Option<String> {
     }
     let centavos = centavos.map(|c| c.chars().take(2).collect::<String>());
     let centavos = centavos.filter(|c| !c.is_empty());
-    if inteira.is_empty() && centavos.is_none() {
+    // o `0` digitado e' zero, como o `0,00`; sem digito nenhum nao ha' valor
+    if inteira.is_empty() && centavos.is_none() && !texto.contains('0') {
         return None;
     }
     let inteira = if inteira.is_empty() {
@@ -530,6 +588,77 @@ mod testes {
         );
         assert_eq!(rotulo_do_municipio("0000000"), RotuloMunicipio::NaoConsta);
         assert_eq!(RotuloMunicipio::Vazio.texto(), None);
+    }
+
+    /// Tecla a tecla, com o ponto no lugar da virgula e com Backspace.
+    #[test]
+    fn dinheiro_digitado_tecla_a_tecla_vale_o_que_a_pessoa_escreveu() {
+        let teclar = |teclas: &str| {
+            let mut campo = String::new();
+            for t in teclas.chars() {
+                if t == '<' {
+                    campo.pop();
+                } else {
+                    campo.push(t);
+                }
+                campo = filtrar_dinheiro(&campo);
+            }
+            arrumar_dinheiro(&campo)
+        };
+        for (teclas, vale) in [
+            ("12.50", "12,50"),
+            ("12,5", "12,50"),
+            ("1.50", "1,50"),
+            ("1234", "1.234,00"),
+            ("1234<", "123,00"),
+            ("1.500", "1.500,00"),
+            ("1.234,56", "1.234,56"),
+            ("0", "0,00"),
+            ("0,50", "0,50"),
+            ("R$ 15", "15,00"),
+            ("", ""),
+        ] {
+            assert_eq!(teclar(teclas), vale, "{teclas}");
+        }
+        // o que nao e' um valor certo fica a' vista, e nao vira outro
+        for t in [
+            "-50",
+            "10.5000",
+            "5,899",
+            "12345678901234",
+            "1,2,3",
+            "12.34,56",
+            ".",
+        ] {
+            assert_eq!(teclar(t), t);
+            assert_eq!(dinheiro_para_centavos(t), None, "{t}");
+        }
+        assert_eq!(dinheiro_para_editar("1.500,00"), "1500,00");
+        // o valor sem centavos do cadastro: com o ponto no campo, o Backspace deixava `1.50`
+        assert_eq!(dinheiro_para_editar("1.500"), "1500");
+        assert_eq!(dinheiro_para_editar("12.50"), "12.50");
+        assert_eq!(dinheiro_para_editar(""), "");
+    }
+
+    /// `|` marca o cursor.
+    #[test]
+    fn a_mascara_nao_manda_o_cursor_para_o_fim() {
+        for (antes, depois) in [
+            ("529.9982.247-25|", "529.998.224-72|"),
+            ("529.99|82.247-2", "529.99|8.224-72"),
+            ("1|2ABC345", "1|2.ABC.345"),
+            ("12a|34", "12|34"),
+            ("p|\u{e7}", "P|\u{c7}"),
+            ("1.23|4,00", "123|4,00"),
+            ("|1.234,00", "|1234,00"),
+            ("1.234,|00", "1234,|00"),
+            ("rua das |flores", "rua das |flo"),
+        ] {
+            let cursor = antes.find('|').unwrap();
+            let c =
+                cursor_depois_da_mascara(&antes.replace('|', ""), cursor, &depois.replace('|', ""));
+            assert_eq!(Some(c), depois.find('|'), "{antes}");
+        }
     }
 
     #[test]

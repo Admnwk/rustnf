@@ -382,7 +382,12 @@ impl DialogoRecebidas {
                 .id("recebidas-recusado")
                 .gap_3()
                 .child(faixa(Gravidade::Erro, format!("Nada foi enviado. {texto}"), cx))
-                .child(h_flex().child(self.botao_de_voltar(dialogo)))
+                .child(h_flex().child(if self.operacao == OperacaoRecebida::Buscar {
+                    // a busca nao tem formulario para onde voltar
+                    self.botao_de_tentar(dialogo)
+                } else {
+                    self.botao_de_voltar(dialogo)
+                }))
                 .into_any_element(),
         }
     }

@@ -806,7 +806,7 @@ fn guardar_o_produto_da_nota_nao_apaga_a_classificacao() {
     for (do_cadastro, ncm, fica) in [
         (true, "09012100", "200034"),
         (false, "09012100", "200034"),
-        (false, "09012200", ""),
+        (true, "09012200", ""),
     ] {
         let mut i = cadastro.produtos[0].para_item();
         i.do_cadastro = do_cadastro;

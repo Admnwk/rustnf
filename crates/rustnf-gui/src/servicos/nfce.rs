@@ -18,7 +18,7 @@ use rustnf::nfe::vigencias::Ambiente;
 use rustnf_app::config::Config;
 use rustnf_app::erro::Erro;
 use rustnf_app::nfce::{self, danfce, Modo, Pendente};
-use rustnf_app::notas::nfe::{ambiente_de, NotasNfe};
+use rustnf_app::notas::nfe::{ambiente_de, NotasNfe, Situacao};
 use rustnf_app::segredo::Segredo;
 use serde_json::Value;
 
@@ -252,6 +252,30 @@ impl Servicos {
     pub fn pendentes_nfce(&self, config: &Config) -> Result<Vec<Pendente>, ErroTela> {
         nfce::listar_pendentes(&self.notas_nfce(config)?, self.agora())
             .map_err(|_| ErroTela::LeituraDaPasta)
+    }
+
+    /// Como ficou a NFC-e `chave` que esperava a SEFAZ, se ela ja' tem desfecho na pasta. `None` = segue esperando (ou nao deu para
+    /// ler, e a tela fica como esta).
+    #[must_use]
+    pub fn desfecho_da_nfce(&self, config: &Config, chave: &str) -> Option<DesfechoCaixa> {
+        let r = self.notas_nfce(config).ok()?.registro(chave).ok()?;
+        match r.situacao {
+            Situacao::Autorizada => Some(DesfechoCaixa::Autorizada {
+                chave: r.chave,
+                numero: r.numero,
+                serie: r.serie,
+                protocolo: r.protocolo,
+                recuperada: false,
+                corrigida: false,
+                sem_gravar: false,
+                outro_conteudo: r.outro_conteudo,
+            }),
+            Situacao::Denegada => Some(DesfechoCaixa::Denegada {
+                motivo: format!("código {} da SEFAZ", r.cstat),
+                guia: None,
+            }),
+            _ => None,
+        }
     }
 
     /// O cupom da NFC-e off-line recusada, para corrigir no caixa, e o que conferir a mao. Os dados fiscais sao os de

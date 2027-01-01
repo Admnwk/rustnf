@@ -1185,6 +1185,37 @@ fn configurar_a_nfe_valida_testa_a_conexao_e_grava_no_mesmo_arquivo(cx: &mut Tes
     assert_eq!(c.transporte.chamadas_de(EVT), 0);
 }
 
+/// O cupom do CRT 2 com produto de CST 01 manda escolher o regime nas Configuracoes: a escolha tem de existir la'.
+#[gpui_kit::test]
+fn o_regime_do_pis_se_escolhe_tambem_no_sublimite_do_simples(cx: &mut TestAppContext) {
+    let c = cenario_nfe(
+        cx,
+        "homologacao",
+        RoteiroNfe::Registrado,
+        false,
+        "SP",
+        1400.,
+    );
+    for (crt, aparece) in [(1, false), (2, true), (3, true), (4, false)] {
+        cx.update(|cx| {
+            c.raiz.update(cx, |r, cx| {
+                r.tela = Tela::Configuracoes;
+                r.secao = Secao::Nfe;
+                r.form_nfe.dados.crt = crt;
+                r.form_nfe.dados.regime_pis_cofins = String::new();
+                cx.notify();
+            })
+        });
+        cx.run_until_parked();
+        assert_eq!(existe(cx, &c, "nfe-pis-cumulativo"), aparece, "CRT {crt}");
+        if aparece {
+            clicar(cx, &c, "nfe-pis-cumulativo");
+            let regime = cx.update(|cx| c.raiz.read(cx).form_nfe.dados.regime_pis_cofins.clone());
+            assert_eq!(regime, "cumulativo", "CRT {crt}");
+        }
+    }
+}
+
 #[gpui_kit::test]
 fn a_contingencia_svc_exige_o_motivo_antes_de_gravar(cx: &mut TestAppContext) {
     let c = cenario_nfe(

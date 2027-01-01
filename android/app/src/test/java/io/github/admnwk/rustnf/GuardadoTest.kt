@@ -74,6 +74,17 @@ class GuardadoTest {
         }
     }
 
+    /** Aberta pela mensal da Ana e trocada para o Bruno, a nota marcava a da Ana como feita. */
+    @Test
+    fun trocadoOClienteANotaJaNaoEADaMensal() {
+        val m = mensal("a", feita = false).copy(tomadorDocumento = "52998224725")
+        assertEquals(true, eDaMensal(m, m.tomadorDocumento, "outro jeito de escrever o nome"))
+        assertEquals(false, eDaMensal(m, "12345678909", m.tomadorNome))
+        val semDocumento = m.copy(tomadorDocumento = "")
+        assertEquals(true, eDaMensal(semDocumento, "", " " + m.tomadorNome))
+        assertEquals(false, eDaMensal(semDocumento, "", "Bruno"))
+    }
+
     @Test
     fun entreDuasIguaisOValorDecideOuNenhuma() {
         val a = mensal("a", feita = false)
@@ -85,6 +96,14 @@ class GuardadoTest {
         assertNull(mensalDoPedido(listOf(a, b.copy(valor = "10,00")), pedido(a, "10,00"), hoje))
         // a que ja' esta feita nao passa a vez para a outra
         assertNull(mensalDoPedido(listOf(a.copy(feita = true), b), pedido(a, "10,00"), hoje))
+    }
+
+    @Test
+    fun soSeDesisteDaPendenteVistaOuDaQueNaoSeLe() {
+        assertEquals(true, podeDesistir(true) { Any() })
+        assertEquals(false, podeDesistir(false) { Any() })
+        assertEquals(true, podeDesistir(false) { null })
+        assertEquals(true, podeDesistir(false) { error("ilegivel") })
     }
 
     @Test

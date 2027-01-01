@@ -19,7 +19,7 @@ use super::nfce_caixa::{item_do_produto, Cupom, PagamentoCupom};
 use super::nfe_fiscal::Pagamento;
 use super::nfe_ibscbs::{leva_o_grupo, valores};
 use super::nfe_modelo::{dinheiro_exato, item_do_xml, texto_de_homologacao};
-use super::nfe_nova::{milesimos, ContextoNfe, DadosNfe, ItemNfe};
+use super::nfe_nova::{milesimos_do_decimal, ContextoNfe, DadosNfe, ItemNfe};
 use super::nfe_pedido::SEM_CODIGO;
 use super::nfe_produtos::Produto;
 use super::nfe_seletivo::Documento;
@@ -234,7 +234,7 @@ fn da_etiqueta(
     let q = it.quantidade?.to_string();
     let (inteira, fracao) = q.split_once('.').unwrap_or((&q, "0"));
     let q = format!("{inteira}.{}", fracao.trim_end_matches('0'));
-    let q = milesimos(&q).filter(|q| *q > 0)?;
+    let q = milesimos_do_decimal(&q).filter(|q| *q > 0)?;
     let venda = produto - desconto;
     let pago = venda + tributos;
     // com desconto, o preco cheio tem o imposto na proporcao do pago, e o centavo de cada arredondamento

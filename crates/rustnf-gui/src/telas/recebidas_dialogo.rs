@@ -268,7 +268,10 @@ impl DialogoRecebidas {
     }
 
     fn tentar_de_novo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.fase_em_aberto() {
+        // a busca que parou antes de sair (certificado que nao abre) se repete inteira
+        let da_busca =
+            self.operacao == OperacaoRecebida::Buscar && matches!(self.fase, Fase::Desfecho(_));
+        if self.fase_em_aberto() || da_busca {
             self.executar(None, window, cx);
         }
     }
@@ -281,6 +284,11 @@ impl DialogoRecebidas {
             Fase::Desfecho(Resultado::Busca(DesfechoBusca::SemResposta { .. })) => true,
             _ => false,
         }
+    }
+
+    /// Ha' uma resposta (ou a ciencia da baixa) a caminho da SEFAZ. A busca nao conta: ela se repete.
+    pub(super) fn envia_agora(&self) -> bool {
+        self.ocupado() && self.operacao != OperacaoRecebida::Buscar
     }
 
     fn voltar(&mut self, cx: &mut Context<Self>) {
@@ -448,6 +456,8 @@ impl DialogoRecebidas {
                         this.abrir_dialogo(window, cx);
                         this.executar(senha, window, cx);
                     }
+                    // a busca nao tem formulario para onde voltar
+                    _ if this.operacao == OperacaoRecebida::Buscar => {}
                     _ => this.abrir_dialogo(window, cx),
                 }
             },

@@ -126,6 +126,38 @@ impl Servicos {
         Ok(conjunto::<T>(config)?.gravar(item, modo)?)
     }
 
+    /// Troca o cadastro que a pessoa abriu (`antes`) por `item`, se ele ainda e' o mesmo no arquivo: o assistente, a linha de
+    /// comando ou outra maquina podem te-lo mudado depois da leitura da tela, e a troca desfaria isso sem ninguem ver.
+    ///
+    /// # Errors
+    ///
+    /// Os de [`Self::gravar_cadastro`], e o cadastro que mudou.
+    pub fn trocar_cadastro<T: Item>(
+        &self,
+        config: &Config,
+        item: T,
+        antes: &T,
+    ) -> Result<T, ErroDoCadastro> {
+        let mut mudou = false;
+        let r = conjunto::<T>(config)?.gravar_pela_lista(|itens| {
+            // CALADO-OK: sem a comparacao o cadastro conta como mudado, e a tela manda abrir de novo
+            let lido = serde_json::to_value(antes).ok();
+            mudou = !itens
+                .iter()
+                .any(|i| i.chave() == antes.chave() && serde_json::to_value(i).ok() == lido);
+            if mudou {
+                return Err(rustnf_app::erro::Erro::Entrada("o cadastro mudou".into()));
+            }
+            Ok((item, Some(antes.chave().to_owned())))
+        });
+        if mudou {
+            return Err(ErroDoCadastro::Arquivo(
+                "Este cadastro mudou (ou foi apagado) por outro programa depois que você o abriu, e nada foi gravado. Cancele, abra de novo e refaça a mudança.".into(),
+            ));
+        }
+        Ok(r?)
+    }
+
     /// Apaga o cadastro de apelido (ou codigo) exato.
     ///
     /// # Errors

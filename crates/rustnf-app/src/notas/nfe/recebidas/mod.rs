@@ -57,9 +57,13 @@ pub struct NotasRecebidas {
     pasta: PathBuf,
 }
 
-/// So' digitos (o documento do interessado vira pedaco de nome de arquivo).
-fn so_digitos(texto: &str) -> Result<&str, ErroNotas> {
-    if texto.is_empty() || !texto.bytes().all(|b| b.is_ascii_digit()) {
+/// So' digitos e letras maiusculas, as do CNPJ alfanumerico (o documento do interessado vira pedaco de nome de arquivo).
+fn documento_limpo(texto: &str) -> Result<&str, ErroNotas> {
+    if texto.is_empty()
+        || !texto
+            .bytes()
+            .all(|b| b.is_ascii_digit() || b.is_ascii_uppercase())
+    {
         return Err(ErroNotas::Gravacao);
     }
     Ok(texto)
@@ -116,7 +120,7 @@ impl NotasRecebidas {
         Ok(self.pasta.join(format!(
             "cursor-{}-{}.json",
             ambiente_valido(ambiente)?,
-            so_digitos(documento)?
+            documento_limpo(documento)?
         )))
     }
 
