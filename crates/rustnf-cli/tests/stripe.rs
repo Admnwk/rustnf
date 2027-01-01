@@ -435,6 +435,35 @@ async fn venda_resolvida_a_mao_nao_sai_de_novo_no_aviso_repetido() {
     }
 }
 
+/// Enquanto alguem resolve a venda (a pessoa no "Ja resolvi", ou outro aviso emitindo), o aviso nao emite: o Stripe repete depois.
+#[tokio::test]
+async fn com_a_venda_sendo_resolvida_o_aviso_nao_emite() {
+    use rustnf_app::stripe::pendencias::VendaNoAr;
+    let c = cenario(ModoStripe::Emitir);
+    c.stripe.com("cs_test_a1", Ok(sessao("cs_test_a1")));
+    let venda = VendaNoAr::tomar(&c.caminho, "stripe-cs_test_a1")
+        .unwrap()
+        .unwrap();
+    let mut sem_itens = sessao("cs_test_a1");
+    sem_itens["line_items"] = Value::Null;
+    // nem a venda com dado faltando, nem o Stripe fora do ar, poem na lista a venda que outro esta' resolvendo
+    for resposta in [
+        Ok(sem_itens),
+        Err(ErroApi::Indisponivel),
+        Err(ErroApi::Formato),
+        Ok(sessao("cs_test_a1")),
+    ] {
+        c.stripe.com("cs_test_a1", resposta);
+        let (st, v) = avisar(&c, "cs_test_a1").await;
+        assert_eq!(st, StatusCode::SERVICE_UNAVAILABLE, "{v}");
+        assert_eq!((envios(&c), pendencias(&c).len()), (0, 0));
+    }
+    drop(venda);
+    let (st, v) = avisar(&c, "cs_test_a1").await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert!(v["emitida"].is_object(), "{v}");
+}
+
 #[tokio::test]
 async fn a_mesma_venda_com_outro_pedido_pede_o_aviso_de_novo_e_fica_pendente() {
     let c = cenario(ModoStripe::Aguardar);

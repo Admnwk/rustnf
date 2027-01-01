@@ -301,6 +301,7 @@ private fun DialogoMensal(motor: Motor, inicial: FormMensal, fechar: () -> Unit,
     // o que foi digitado volta se o Android encerrar o app em segundo plano
     var digitado by rememberSaveable(stateSaver = FormMensal.guarda) { mutableStateOf(inicial) }
     val f = digitado ?: inicial
+    SegurarOAviso(f != inicial)
     var erro by remember { mutableStateOf<String?>(null) }
     var escolhendoCliente by remember { mutableStateOf(false) }
     var procurandoCodigo by remember { mutableStateOf(false) }

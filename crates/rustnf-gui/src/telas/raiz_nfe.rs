@@ -554,7 +554,7 @@ impl Raiz {
                         .on_ok(move |_, window, cx| {
                             let modelo = (*modelo).clone();
                             raiz.update(cx, |r, cx| {
-                                r.nova_nfe.update(cx, |n, cx| n.usar_modelo(modelo, window, cx));
+                                r.nova_nfe.update(cx, |n, cx| n.usar_modelo(modelo, true, window, cx));
                                 r.escolher_notas(EscolhaDeNotas::Nfe, cx);
                                 r.ir_para(Tela::NovaNota, cx);
                             });
@@ -650,7 +650,7 @@ fn texto_do_erro(e: &ErroTela) -> String {
 pub(super) struct RascunhosQueFaltam {
     /// O que esta' na tela nao foi gravado: fechando, se perde.
     pub(super) perdidos: Vec<&'static str>,
-    /// Como `perdidos`, e a pasta (a empresa mudou so' ela) ja' tem outro rascunho: o da tela nao passou por cima.
+    /// Como `perdidos`, e a pasta ja' tem outro rascunho (ou nao se sabe): o da tela nao passou por cima.
     pub(super) ocupados: Vec<&'static str>,
     /// Como `perdidos`, mas a configuracao ainda nao diz quem emite: nao ha' pasta de quem guardar.
     pub(super) sem_emitente: Vec<&'static str>,
@@ -676,7 +676,7 @@ impl RascunhosQueFaltam {
         }
         if !self.ocupados.is_empty() {
             frases.push(format!(
-                "A pasta de notas nova já tem outro rascunho, ou não grava ({}): o que está na tela não foi guardado e será perdido. Para ficar com ele, volte e mude qualquer campo.",
+                "A pasta de notas já tem outro rascunho, ou não grava ({}): o que está na tela não foi guardado e será perdido. Para ficar com ele, volte e escolha \"Ficar com o da tela\".",
                 self.ocupados.join(", ")
             ));
         }

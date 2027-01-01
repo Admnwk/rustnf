@@ -16,34 +16,39 @@ use super::{EstadoDoRascunho, Fase, LinhaItem, NovaNfe, ESPERA_DO_RASCUNHO};
 use crate::modelo::nfe_campos::CampoItem;
 use crate::modelo::nfe_nova::ItemNfe;
 use crate::modelo::nfe_produtos::Produto;
-use crate::modelo::nfe_rascunho::{Rascunho, ARQUIVO};
+use crate::modelo::nfe_rascunho::{codificar, Rascunho, ARQUIVO};
 use crate::servicos::Servicos;
 use crate::telas::buscar_codigo::BuscarCodigo;
 use crate::telas::digitacao::{entrar_no_dinheiro, reescrever, sair_do_dinheiro};
-use crate::telas::rascunho::{agora, na_vez, Alvo, PRAZO};
+use crate::telas::rascunho::{agora, na_vez, Alvo, Dela, Fez, PRAZO};
 
 /// Poe a venda no rascunho da pasta, sem passar por cima do de outra que o `alvo` protege. `true` = a pasta tem o que esta' na tela.
-fn gravar_na_pasta(servicos: &Servicos, config: &Config, rascunho: &Rascunho, alvo: &Alvo) -> bool {
-    // a mesma venda com a marca de enviada diferente conta como outra: a marca nao se perde calada
-    let dela = || {
-        let r = servicos.ler_rascunho_nfe(config)?;
-        Some(if r.enviada == rascunho.enviada {
-            r.dados.venda
-        } else {
-            String::new()
-        })
-    };
-    alvo.gravar(config, ARQUIVO, dela, || {
+fn gravar_na_pasta(servicos: &Servicos, config: &Config, rascunho: &Rascunho, alvo: &Alvo) -> Fez {
+    let novo = codificar(rascunho);
+    let dela = || na_pasta(servicos, config);
+    alvo.gravar(config, ARQUIVO, novo, dela, || {
         servicos.gravar_rascunho_nfe(config, rascunho).is_ok()
     })
 }
 
-/// Tira o rascunho do `alvo` da pasta. `true` = ele nao esta' mais la'.
-fn tirar_da_pasta(servicos: &Servicos, config: &Config, alvo: &Alvo) -> bool {
+/// O rascunho que a pasta tem. `None` = nao se le.
+fn na_pasta(servicos: &Servicos, config: &Config) -> Option<Dela> {
+    servicos.ler_rascunho_nfe(config).map(|r| dela(&r))
+}
+
+pub(super) fn dela(r: &Rascunho) -> Dela {
+    Dela {
+        bytes: codificar(r),
+        identidade: r.dados.venda.clone(),
+    }
+}
+
+/// Tira o rascunho do `alvo` da pasta.
+fn tirar_da_pasta(servicos: &Servicos, config: &Config, alvo: &Alvo) -> Fez {
     alvo.tirar(
         config,
         ARQUIVO,
-        || servicos.ler_rascunho_nfe(config).map(|r| r.dados.venda),
+        || na_pasta(servicos, config),
         || servicos.apagar_rascunho_nfe(config).is_ok(),
     )
 }
@@ -345,7 +350,7 @@ impl NovaNfe {
         self.por_apagar = vazio.then(|| self.alvo());
         let gravado = Arc::clone(&self.rascunho_gravado);
         cx.spawn(async move |this, cx| {
-            let ok = cx
+            let fez = cx
                 .background_spawn(async move {
                     // uma gravacao por vez, e so' se esta for a mais nova (a ordem das tarefas nao e' garantida)
                     na_vez(&gravado, versao, || {
@@ -354,14 +359,20 @@ impl NovaNfe {
                         }
                         gravar_na_pasta(&servicos, &config, &rascunho, &alvo)
                     })
-                    .unwrap_or(true)
                 })
                 .await;
+            let ok = matches!(fez, None | Some(Fez::Sim));
             this.update(cx, |this, cx| {
                 if this.versao == versao {
+                    this.ocupada = fez == Some(Fez::Ocupada);
                     this.nao_saiu_da_pasta = vazio && !ok;
                     this.por_apagar = (vazio && !ok).then(|| this.alvo());
-                    this.so_se_faltar &= !ok;
+                    if !vazio {
+                        this.so_se_faltar &= !ok;
+                    } else if this.so_se_faltar {
+                        // esvaziado a' mao: o de outra venda, que a pasta tem, continua la', e a tela o mostra
+                        this.abrir_o_outro = true;
+                    }
                     this.rascunho = match (vazio, ok) {
                         (true, _) => EstadoDoRascunho::Nenhum,
                         (false, true) => EstadoDoRascunho::Salvo,
@@ -407,6 +418,8 @@ impl NovaNfe {
                 None => gravar_na_pasta(&servicos, &config, &rascunho, &alvo),
             },
         );
+        self.ocupada = fez == Fez::Ocupada;
+        let fez = fez == Fez::Sim;
         if apaga.is_some() {
             self.por_apagar = apaga.filter(|_| !fez);
         } else if fez {
@@ -430,7 +443,7 @@ impl NovaNfe {
 
     /// O que a pasta tem e' outro rascunho (ou nao se sabe), e o da tela nao passou por cima dele.
     pub(in crate::telas) fn pasta_ocupada(&self) -> bool {
-        self.so_se_faltar
+        self.ocupada
     }
 
     /// O que falta na pasta e' so' tirar o rascunho de antes: nada do que esta' na tela se perde.
@@ -440,6 +453,7 @@ impl NovaNfe {
 
     /// A nota esta feita: o rascunho nao serve mais. Ate' ele sair da pasta, fechar a janela tenta de novo.
     pub(super) fn apagar_rascunho(&mut self, cx: &mut Context<Self>) {
+        self.vendida = self.alvo().minha;
         self.apagar_o_rascunho(self.alvo(), cx);
     }
 
@@ -452,7 +466,9 @@ impl NovaNfe {
         };
         Alvo {
             minha: minha.clone(),
+            vendida: !minha.is_empty() && *minha == self.vendida,
             so_se_faltar: self.so_se_faltar,
+            ultimo: self.ultimo.clone(),
         }
     }
 
@@ -471,7 +487,7 @@ impl NovaNfe {
             })
         });
         cx.spawn(async move |this, cx| {
-            let fez = tarefa.await != Some(false);
+            let fez = matches!(tarefa.await, None | Some(Fez::Sim));
             this.update(cx, |this, cx| {
                 if this.versao == versao {
                     this.por_apagar = (!fez).then_some(de);

@@ -1203,6 +1203,11 @@ impl Render for NovaNota {
                 crate::telas::troca_presa::avisar_que_nao_saiu(window, cx)
             });
         }
+        if std::mem::take(&mut self.abrir_o_outro) {
+            cx.defer_in(window, |this, window, cx| {
+                this.carregar_rascunho(false, window, cx)
+            });
+        }
         if let Fase::Concluida(c) = self.fase.clone() {
             return self.tela_de_resultado(c, cx);
         }

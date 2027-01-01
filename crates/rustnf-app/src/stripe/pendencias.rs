@@ -10,6 +10,8 @@
 //! (a nota saiu num aviso seguinte), sai da pasta; a pessoa que resolveu por fora (emitiu a nota pela tela, ou a venda
 //! nao pede nota) a tira com [`resolver`], que deixa no registro quem foi.
 
+use std::collections::BTreeSet;
+use std::fs::{File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -22,6 +24,7 @@ use crate::agente::Quem;
 use crate::aguardando::{Armazem, Estado};
 use crate::atomico;
 use crate::erro::Erro;
+use crate::notas::trava::{self, Trava};
 use crate::trilha::{Desfecho, Trilha};
 
 /// A pasta das pendencias dentro da pasta de notas.
@@ -45,6 +48,93 @@ const RESOLVIDAS: [&str; 2] = ["stripe", "resolvidas"];
 
 /// As vendas que viraram pedido aguardando: se ele vence, a venda paga volta para a lista.
 const ESPERANDO: [&str; 2] = ["stripe", "esperando"];
+
+/// A venda que alguem esta' resolvendo agora: o aviso do Stripe, ou a pessoa no "Ja resolvi".
+const NO_AR: [&str; 2] = ["stripe", "no_ar"];
+
+/// Uma venda resolvida por um de cada vez, neste e nos outros processos, ate' sair do escopo: a nota automatica e o "Ja resolvi" da
+/// pessoa ao mesmo tempo dariam duas notas.
+#[derive(Debug)]
+pub struct VendaNoAr {
+    raiz: PathBuf,
+    caminho: PathBuf,
+    arquivo: Option<File>,
+}
+
+impl VendaNoAr {
+    /// Toma a venda `chave`. `None` = outro esta' com ela.
+    ///
+    /// # Errors
+    ///
+    /// A chave fora da forma `stripe-<id>`, ou a pasta de notas ocupada ou que nao grava.
+    pub fn tomar(pasta: &Path, chave: &str) -> io::Result<Option<Self>> {
+        let caminho = trava_da_venda(pasta, chave)?;
+        if let Some(dir) = caminho.parent() {
+            crate::disco::create_dir_all(dir)?;
+        }
+        // aberta e travada sob a trava da pasta, onde o `Drop` a apaga: ninguem fica com o arquivo velho enquanto outro cria o novo
+        let _pasta = Trava::obter(pasta).map_err(io::Error::other)?;
+        let arquivo = trava::abrir(&caminho).map_err(io::Error::other)?;
+        match arquivo.try_lock() {
+            Ok(()) => Ok(Some(Self {
+                raiz: pasta.to_path_buf(),
+                caminho,
+                arquivo: Some(arquivo),
+            })),
+            Err(TryLockError::WouldBlock) => Ok(None),
+            Err(TryLockError::Error(e)) => Err(e),
+        }
+    }
+}
+
+/// Quantas vezes o "Ja resolvi" espera por quem esta' com a venda, e a espera entre elas: outro "Ja resolvi" solta em milissegundos, e
+/// so' a emissao demora mais do que isso.
+const ESPERAS: u32 = 20;
+const ENTRE_ESPERAS: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// [`VendaNoAr::tomar`], com uma espera curta.
+fn tomar_em_seguida(pasta: &Path, chave: &str) -> io::Result<Option<VendaNoAr>> {
+    for _ in 0..ESPERAS {
+        if let Some(v) = VendaNoAr::tomar(pasta, chave)? {
+            return Ok(Some(v));
+        }
+        std::thread::sleep(ENTRE_ESPERAS);
+    }
+    VendaNoAr::tomar(pasta, chave)
+}
+
+impl Drop for VendaNoAr {
+    fn drop(&mut self) {
+        // so' se apaga sob a trava da pasta, sem esperar por ela (ocupada, o arquivo vazio fica)
+        let pasta = Trava::se_livre(&self.raiz);
+        drop(self.arquivo.take());
+        if pasta.is_some() {
+            // CALADO-OK: o arquivo vazio que fica nao trava nada
+            let _ = crate::disco::remove_file(&self.caminho);
+        }
+    }
+}
+
+fn trava_da_venda(pasta: &Path, chave: &str) -> io::Result<PathBuf> {
+    let nome = nome_do_arquivo(chave)?;
+    Ok(pasta
+        .join(NO_AR[0])
+        .join(NO_AR[1])
+        .join(format!("{nome}.trava")))
+}
+
+/// Alguem esta' com a venda `chave`? Quem pergunta segura a trava da pasta: ninguem a toma enquanto isso.
+fn no_ar(pasta: &Path, chave: &str) -> io::Result<bool> {
+    let caminho = trava_da_venda(pasta, chave)?;
+    let Some(arquivo) = crate::disco::abrir_se_ha(&caminho)? else {
+        return Ok(false);
+    };
+    match arquivo.try_lock() {
+        Ok(()) => Ok(false),
+        Err(TryLockError::WouldBlock) => Ok(true),
+        Err(TryLockError::Error(e)) => Err(e),
+    }
+}
 
 /// A venda que espera a confirmacao de uma pessoa.
 #[derive(Debug, Serialize, Deserialize)]
@@ -72,57 +162,138 @@ pub fn esperar(pasta: &Path, chave: &str, pedido: &str, valor: Option<String>) -
     atomico::gravar(&destino, &serde_json::to_vec(&e).map_err(io::Error::other)?)
 }
 
-/// O pedido que venceu, foi limpo ou falhou sem nota devolve a venda para a lista: o Stripe ja' recebeu o "ok" e nao avisa de novo.
-fn devolver_as_vencidas(pasta: &Path) -> io::Result<()> {
+/// O que se leu de um arquivo de `esperando`.
+enum Marcador {
+    Espera(Esperando),
+    /// Nao e' mais o JSON que se gravou: a venda deste codigo nao sabe mais qual e' o pedido dela.
+    Estragado(String),
+}
+
+/// Os arquivos de `esperando`; o que sumiu no meio da leitura ja' foi resolvido por outro.
+fn marcadores(pasta: &Path) -> io::Result<Vec<(PathBuf, Marcador)>> {
     let dir = pasta.join(ESPERANDO[0]).join(ESPERANDO[1]);
     let Some(entradas) = crate::disco::se_ha(&dir, |d| crate::disco::read_dir(d))? else {
-        return Ok(());
+        return Ok(Vec::new());
     };
-    let armazem = Armazem::abrir(pasta);
+    let mut lista = Vec::new();
     for entrada in entradas {
         let caminho = entrada?.path();
-        let Some(bytes) = crate::disco::bytes_se_ha(&caminho)? else {
+        // o temporario de uma gravacao interrompida nao e' marcador
+        if caminho.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        if let Some(m) = marcador(&caminho)? {
+            lista.push((caminho, m));
+        }
+    }
+    Ok(lista)
+}
+
+fn marcador(caminho: &Path) -> io::Result<Option<Marcador>> {
+    let Some(bytes) = ler_se_ha(caminho)? else {
+        return Ok(None);
+    };
+    Ok(Some(serde_json::from_slice(&bytes).map_or_else(
+        |_| Marcador::Estragado(codigo_no_nome(caminho)),
+        Marcador::Espera,
+    )))
+}
+
+/// [`crate::disco::bytes_se_ha`], insistindo: no Windows, o arquivo que outro apaga neste instante responde "Acesso negado", e uma venda
+/// resolvida a' parte escondia a lista inteira.
+fn ler_se_ha(caminho: &Path) -> io::Result<Option<Vec<u8>>> {
+    let mut faltam = if cfg!(windows) { 20 } else { 0 };
+    loop {
+        match crate::disco::bytes_se_ha(caminho) {
+            Err(e) if faltam > 0 && e.kind() == io::ErrorKind::PermissionDenied => {
+                faltam -= 1;
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            r => return r,
+        }
+    }
+}
+
+fn codigo_no_nome(caminho: &Path) -> String {
+    // CALADO-OK: arquivo com .json no nome sempre tem nome
+    let nome = caminho.file_stem().unwrap_or_default();
+    nome.to_string_lossy().into_owned()
+}
+
+/// Os pedidos que alguma venda do Stripe ainda espera: a limpeza nao os apaga antes de a venda ter desfecho.
+pub(crate) fn pedidos_esperados(pasta: &Path) -> io::Result<BTreeSet<String>> {
+    Ok(marcadores(pasta)?
+        .into_iter()
+        .filter_map(|(_, m)| match m {
+            Marcador::Espera(e) => Some(e.pedido),
+            Marcador::Estragado(_) => None,
+        })
+        .collect())
+}
+
+/// O pedido acabou? `Some(Some(motivo))` = sem nota, e a venda volta para a lista; `Some(None)` = com o desfecho que a pessoa deu;
+/// `None` = ainda nao, ou nao se sabe agora.
+fn como_acabou(pasta: &Path, pedido: &str) -> Option<Option<&'static str>> {
+    match Armazem::abrir(pasta).estado_agora(pedido, Utc::now()) {
+        Ok(Estado::Aguardando | Estado::Executando) => None,
+        Ok(Estado::Confirmado | Estado::Recusado) => Some(None),
+        Ok(Estado::Expirado) => Some(Some("o pedido venceu sem ninguem confirmar")),
+        Ok(Estado::Falhou) => Some(Some(
+            "o pedido foi confirmado e falhou: confira em Pedidos o que houve",
+        )),
+        Err(Erro::NaoEncontrada(_)) => Some(Some("o pedido desta venda nao esta mais na pasta")),
+        // ilegivel ou pasta em uso: na proxima leitura
+        Err(_) => None,
+    }
+}
+
+/// O pedido que venceu, foi limpo ou falhou sem nota devolve a venda para a lista: o Stripe ja' recebeu o "ok" e nao avisa de novo.
+/// Devolve as vendas cujo arquivo esta' estragado.
+fn devolver_as_vencidas(pasta: &Path) -> io::Result<Vec<String>> {
+    let mut estragados = Vec::new();
+    for (caminho, m) in marcadores(pasta)? {
+        let lido = match m {
+            Marcador::Espera(e) => e,
+            Marcador::Estragado(codigo) => {
+                // CALADO-OK: na duvida a venda aparece na lista como arquivo estragado, e a pessoa decide
+                if resolvida(pasta, &codigo).unwrap_or(false) {
+                    apagar_se_ha(&caminho)?;
+                } else {
+                    estragados.push(codigo);
+                }
+                continue;
+            }
+        };
+        if como_acabou(pasta, &lido.pedido).is_none() {
+            continue;
+        }
+        // um de cada vez, e com a venda como esta' agora: enquanto se lia, outra leitura pode te-la devolvido, e o aviso repetido do
+        // Stripe pode ter emitido a nota ou criado outro pedido
+        let _pasta = Trava::obter(pasta).map_err(io::Error::other)?;
+        let Some(Marcador::Espera(e)) = marcador(&caminho)? else {
             continue;
         };
-        let Ok(e) = serde_json::from_slice::<Esperando>(&bytes) else {
-            continue; // CALADO-OK: arquivo que nao e' desta lista; o pedido dele continua na aba Pedidos
+        let Some(motivo) = como_acabou(pasta, &e.pedido) else {
+            continue;
         };
-        let motivo = match armazem.estado_agora(&e.pedido, Utc::now()) {
-            Ok(estado) => match estado {
-                Estado::Aguardando | Estado::Executando => continue,
-                Estado::Confirmado | Estado::Recusado => None,
-                Estado::Expirado => Some("o pedido venceu sem ninguem confirmar"),
-                Estado::Falhou => {
-                    Some("o pedido foi confirmado e falhou: confira em Pedidos o que houve")
-                }
-            },
-            Err(Erro::NaoEncontrada(_)) => Some("o pedido desta venda nao esta mais na pasta"),
-            // ilegivel ou pasta em uso: na proxima leitura
-            Err(_) => continue,
-        };
+        if no_ar(pasta, &e.chave)? {
+            continue;
+        }
         // a que a pessoa ja' resolveu nao volta
-        let volta = match motivo {
-            Some(m) if !resolvida(pasta, &e.chave)? => Some(m),
-            _ => None,
-        };
-        if let Some(motivo) = volta {
-            let destino = arquivo(pasta, &e.chave)?;
-            let p = Pendencia {
-                chave: e.chave,
-                quando: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-                valor: e.valor,
-                motivos: vec![motivo.into()],
-            };
-            // outra leitura pode estar gravando a mesma, e o Windows recusa uma das duas: vale a que estiver la'
-            if let Err(erro) = gravar(pasta, &p) {
-                if !crate::disco::ha(&destino)? {
-                    return Err(erro);
-                }
+        if let Some(motivo) = motivo {
+            if !resolvida(pasta, &e.chave)? {
+                let p = Pendencia {
+                    chave: e.chave,
+                    quando: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                    valor: e.valor,
+                    motivos: vec![motivo.into()],
+                };
+                gravar(pasta, &p)?;
             }
         }
         apagar_se_ha(&caminho)?;
     }
-    Ok(())
+    Ok(estragados)
 }
 
 /// Apaga o arquivo e diz se havia. Outra leitura pode te-lo apagado antes; a pasta que sumiu tambem responde "nao existe", e essa e' erro.
@@ -212,33 +383,45 @@ pub fn apagar(pasta: &Path, chave: &str) -> io::Result<bool> {
 /// O erro de ler a pasta. O arquivo que nao se le como pendencia nao esconde as outras nem some: entra na lista com o nome dele
 /// e o motivo.
 pub fn listar(pasta: &Path) -> io::Result<Vec<Pendencia>> {
-    devolver_as_vencidas(pasta)?;
+    let estragados = devolver_as_vencidas(pasta)?;
     let dir = pasta_das(pasta);
-    let Some(entradas) = crate::disco::se_ha(&dir, |d| crate::disco::read_dir(d))? else {
-        return Ok(Vec::new());
-    };
-    let mut lista = Vec::new();
-    for entrada in entradas {
+    let entradas = crate::disco::se_ha(&dir, |d| crate::disco::read_dir(d))?;
+    let mut lista: Vec<Pendencia> = Vec::new();
+    for entrada in entradas.into_iter().flatten() {
         let caminho = entrada?.path();
         if caminho.extension().and_then(|e| e.to_str()) != Some("json") {
             continue;
         }
-        let bytes = std::fs::read(&caminho)?;
+        // resolvida enquanto se lia a pasta
+        let Some(bytes) = ler_se_ha(&caminho)? else {
+            continue;
+        };
         lista.push(serde_json::from_slice(&bytes).unwrap_or_else(|_| {
-            // CALADO-OK: arquivo com .json no nome sempre tem nome
-            let nome = caminho.file_stem().unwrap_or_default();
-            Pendencia {
-                chave: nome.to_string_lossy().into_owned(),
-                quando: String::new(),
-                valor: None,
-                motivos: vec![
-                    "o arquivo desta pendencia esta estragado: procure a venda no painel do Stripe por este codigo".into(),
-                ],
-            }
+            estragada(
+                codigo_no_nome(&caminho),
+                "o arquivo desta pendencia esta estragado: procure a venda no painel do Stripe por este codigo",
+            )
         }));
+    }
+    for codigo in estragados {
+        if !lista.iter().any(|p| p.chave == codigo) {
+            lista.push(estragada(
+                codigo,
+                "o arquivo que liga esta venda ao pedido dela esta estragado: confira em Pedidos se ela ja saiu, e procure a venda no painel do Stripe por este codigo",
+            ));
+        }
     }
     lista.sort_by(|a, b| a.quando.cmp(&b.quando).then_with(|| a.chave.cmp(&b.chave)));
     Ok(lista)
+}
+
+fn estragada(chave: String, motivo: &str) -> Pendencia {
+    Pendencia {
+        chave,
+        quando: String::new(),
+        valor: None,
+        motivos: vec![motivo.into()],
+    }
 }
 
 /// A pessoa resolveu a venda por fora: tira a pendencia da pasta, com a linha no registro (quem, qual venda) ANTES de
@@ -246,15 +429,27 @@ pub fn listar(pasta: &Path) -> io::Result<Vec<Pendencia>> {
 ///
 /// # Errors
 ///
-/// [`Erro::Entrada`] com a chave fora da forma `stripe-<id>`; [`Erro::Interno`] se o registro ou a pasta nao
-/// responderem (sem a linha no registro, a pendencia fica).
+/// [`Erro::Entrada`] com a chave fora da forma `stripe-<id>`; [`Erro::Conflito`] com a nota desta venda sendo emitida agora;
+/// [`Erro::Interno`] se o registro ou a pasta nao responderem (sem a linha no registro, a pendencia fica).
 pub fn resolver(pasta: &Path, chave: &str, quem: &Quem) -> Result<bool, Erro> {
     let destino = arquivo(pasta, chave).map_err(|_| {
         Erro::Entrada(
             "a pendencia se identifica pela chave stripe-<id da sessao do Checkout>, como a lista mostra".into(),
         )
     })?;
-    if !crate::disco::ha(&destino).map_err(|_| Erro::Interno)? {
+    // com o aviso do Stripe emitindo esta venda agora, a marca chegaria tarde e a pessoa ficaria com duas notas
+    let Some(_venda) = tomar_em_seguida(pasta, chave).map_err(|_| Erro::Interno)? else {
+        return Err(Erro::Conflito(
+            "esta venda esta sendo resolvida agora, e a nota dela pode estar saindo: espere um minuto, atualize a lista e confira".into(),
+        ));
+    };
+    let espera = (pasta.join(ESPERANDO[0]).join(ESPERANDO[1]))
+        .join(nome_do_arquivo(chave).map_err(|_| Erro::Interno)?);
+    let estragado = matches!(
+        marcador(&espera).map_err(|_| Erro::Interno)?,
+        Some(Marcador::Estragado(_))
+    );
+    if !crate::disco::ha(&destino).map_err(|_| Erro::Interno)? && !estragado {
         return Ok(false);
     }
     let trilha = Trilha::abrir(pasta);
@@ -263,15 +458,11 @@ pub fn resolver(pasta: &Path, chave: &str, quem: &Quem) -> Result<bool, Erro> {
     // a marca antes de apagar: se o programa cair no meio, a venda nao sai de novo
     let marca = marca_de_resolvida(pasta, chave).map_err(|_| Erro::Interno)?;
     let quando = serde_json::json!({"quando": Utc::now().to_rfc3339()}).to_string();
-    // outro "Ja resolvi" pode estar gravando a mesma marca, e o Windows recusa um dos dois: vale a que estiver la'
-    if atomico::gravar(&marca, quando.as_bytes()).is_err()
-        && !crate::disco::ha(&marca).map_err(|_| Erro::Interno)?
-    {
-        return Err(Erro::Interno);
+    atomico::gravar(&marca, quando.as_bytes()).map_err(|_| Erro::Interno)?;
+    let mut apagou = apagar(pasta, chave).map_err(|_| Erro::Interno)?;
+    if estragado {
+        apagou |= apagar_se_ha(&espera).map_err(|_| Erro::Interno)?;
     }
-    // dois "Ja resolvi" ao mesmo tempo passam os dois pela conferencia acima e registram o pedido (os dois pediram);
-    // so' quem apagou fica com o desfecho "ok", o outro com o de recusado: a venda resolvida uma vez so' no registro
-    let apagou = apagar(pasta, chave).map_err(|_| Erro::Interno)?;
     let desfecho = if apagou {
         linha.desfecho(Utc::now(), Desfecho::Ok, None)
     } else {
@@ -360,6 +551,92 @@ mod testes {
         let depois = Utc::now() + chrono::Duration::days(60);
         assert_eq!(armazem.limpar(30, depois).unwrap(), 1);
         assert!(listar(p.caminho()).unwrap().is_empty());
+    }
+
+    fn quem() -> Quem {
+        Quem::janela(crate::trilha::Solicitante::declarado("maria"))
+    }
+
+    /// Com o aviso do Stripe emitindo a venda, o pedido que venceu nao a devolve para a lista, e o "Ja resolvi" e' recusado dizendo por que.
+    #[test]
+    fn a_venda_no_ar_nao_volta_para_a_lista_nem_se_resolve() {
+        let p = PastaTemporaria::nova("stripe-no-ar");
+        let chave = "stripe-cs_test_no_ar";
+        esperar(p.caminho(), chave, "00112233aabbccdd", None).unwrap();
+        let venda = VendaNoAr::tomar(p.caminho(), chave).unwrap().unwrap();
+        assert!(VendaNoAr::tomar(p.caminho(), chave).unwrap().is_none());
+        assert!(listar(p.caminho()).unwrap().is_empty());
+        assert!(matches!(
+            resolver(p.caminho(), chave, &quem()),
+            Err(Erro::Conflito(_))
+        ));
+        assert!(!resolvida(p.caminho(), chave).unwrap());
+        drop(venda);
+        assert_eq!(listar(p.caminho()).unwrap().len(), 1);
+        assert!(resolver(p.caminho(), chave, &quem()).unwrap());
+        assert!(listar(p.caminho()).unwrap().is_empty());
+        // a trava nao deixa lixo na pasta
+        let trava = trava_da_venda(p.caminho(), chave).unwrap();
+        assert!(!trava.exists());
+    }
+
+    /// O arquivo que liga a venda ao pedido se estragou: ela aparece na lista, em vez de sumir com o pedido, e a pessoa pode tira-la.
+    #[test]
+    fn o_marcador_estragado_aparece_na_lista() {
+        let p = PastaTemporaria::nova("stripe-marcador");
+        let chave = "stripe-cs_test_ruim";
+        esperar(p.caminho(), chave, "00112233aabbccdd", None).unwrap();
+        let dir = p.caminho().join(ESPERANDO[0]).join(ESPERANDO[1]);
+        std::fs::write(dir.join(format!("{chave}.json")), b"{\"chave\":").unwrap();
+        // o temporario de uma gravacao interrompida nao e' venda
+        std::fs::write(dir.join(".stripe-cs_x.json.1.1.tmp"), b"{").unwrap();
+        for _ in 0..2 {
+            let lista = listar(p.caminho()).unwrap();
+            assert_eq!(lista.len(), 1, "{lista:?}");
+            assert_eq!(lista[0].chave, chave);
+            assert!(lista[0].motivos[0].contains("estragado"));
+        }
+        assert!(resolver(p.caminho(), chave, &quem()).unwrap());
+        assert!(listar(p.caminho()).unwrap().is_empty());
+        assert!(!resolver(p.caminho(), chave, &quem()).unwrap());
+    }
+
+    /// Uma lista lida enquanto outra pessoa resolve vendas nao falha inteira.
+    #[test]
+    fn a_lista_nao_falha_com_uma_venda_saindo() {
+        let p = PastaTemporaria::nova("stripe-saindo");
+        let venda = Pendencia {
+            chave: "stripe-cs_test_sai".into(),
+            quando: "2026-10-03T12:00:00Z".into(),
+            valor: None,
+            motivos: vec!["ensaio".into()],
+        };
+        let fim = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|s| {
+            for _ in 0..3 {
+                s.spawn(|| {
+                    while !fim.load(std::sync::atomic::Ordering::Relaxed) {
+                        assert!(listar(p.caminho()).unwrap().len() <= 1);
+                    }
+                });
+            }
+            for _ in 0..300 {
+                gravar(p.caminho(), &venda).unwrap();
+                apagar(p.caminho(), &venda.chave).unwrap();
+            }
+            fim.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
+    }
+
+    /// A limpeza nao apaga o pedido que uma venda ainda espera: apagado depois de confirmado, a venda voltaria como se estivesse sem nota.
+    #[test]
+    fn o_pedido_que_uma_venda_espera_e_conhecido() {
+        let p = PastaTemporaria::nova("stripe-esperados");
+        assert!(pedidos_esperados(p.caminho()).unwrap().is_empty());
+        esperar(p.caminho(), "stripe-cs_test_1", "00112233aabbccdd", None).unwrap();
+        assert!(pedidos_esperados(p.caminho())
+            .unwrap()
+            .contains("00112233aabbccdd"));
     }
 
     #[test]

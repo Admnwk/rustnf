@@ -20,7 +20,8 @@ use std::time::Duration;
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
-    AppContext as _, Context, Entity, EventEmitter, FocusHandle, ScrollHandle, Subscription, Window,
+    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, ScrollHandle, SharedString,
+    Subscription, Window,
 };
 use rustnf_app::config::Config;
 use rustnf_app::nfce::Pendente;
@@ -28,7 +29,7 @@ use rustnf_app::nfce::Pendente;
 use super::digitacao::{entrar_no_dinheiro, reescrever, sair_do_dinheiro};
 use super::nfe_dialogo::{DialogoNfe, EventoDialogoNfe, Operacao};
 use super::nfe_nova::ESPERA_DO_RASCUNHO;
-use super::rascunho::{self, Alvo};
+use super::rascunho::{self, Alvo, Dela, Fez, Ultimo};
 use super::senha::DialogoSenha;
 use crate::modelo::ambiente::Ambiente;
 use crate::modelo::mascara::{
@@ -38,6 +39,7 @@ use crate::modelo::mascara::{
 use crate::modelo::nfce_caixa::{item_do_produto, quantidade_digitada, Cupom};
 use crate::modelo::nfce_config::{ambiente_da_nfce, por_que_o_csc_trava_o_caixa, EstadoCsc};
 use crate::modelo::nfce_desfecho::DesfechoCaixa;
+use crate::modelo::nfce_rascunho;
 use crate::modelo::nfe_fiscal::Pagamento;
 use crate::modelo::nfe_lista::ARetomar;
 use crate::modelo::nfe_nova::{como_escrever_a_quantidade, ContextoNfe};
@@ -127,15 +129,21 @@ const RASCUNHO_NAO_GRAVOU: &str = "Não foi possível guardar o rascunho do cupo
 const RASCUNHO_NAO_SAIU: &str = "Não foi possível apagar o rascunho do cupom anterior na pasta de notas: ele aparece de novo quando o Caixa reabrir.";
 
 /// Poe o cupom no rascunho da pasta; vazio, tira o de `alvo`. O de outra venda que o `alvo` protege fica. Diz se conseguiu.
-fn gravar_na_pasta(servicos: &Servicos, config: &Config, cupom: &Cupom, alvo: &Alvo) -> bool {
-    let arquivo = crate::modelo::nfce_rascunho::ARQUIVO;
-    let dela = || servicos.ler_rascunho_caixa(config).map(|r| r.venda);
+fn gravar_na_pasta(servicos: &Servicos, config: &Config, cupom: &Cupom, alvo: &Alvo) -> Fez {
+    let arquivo = nfce_rascunho::ARQUIVO;
+    let dela = || {
+        servicos.ler_rascunho_caixa(config).map(|r| Dela {
+            bytes: nfce_rascunho::codificar(&r),
+            identidade: r.venda,
+        })
+    };
     if cupom.vazio() {
         return alvo.tirar(config, arquivo, dela, || {
             servicos.apagar_rascunho_caixa(config).is_ok()
         });
     }
-    alvo.gravar(config, arquivo, dela, || {
+    let novo = nfce_rascunho::codificar(cupom);
+    alvo.gravar(config, arquivo, novo, dela, || {
         servicos.gravar_rascunho_caixa(config, cupom).is_ok()
     })
 }
@@ -183,13 +191,21 @@ pub(super) struct TelaCaixa {
     versao: u64,
     /// A maior `versao` ja gravada no rascunho: a gravacao em segundo plano que chega atrasada (mais velha) nao passa
     /// por cima da nova, nem ressuscita o rascunho apagado.
-    rascunho_gravado: Arc<std::sync::Mutex<u64>>,
+    pub(super) rascunho_gravado: Arc<std::sync::Mutex<u64>>,
     /// A `versao` do cupom que a pasta ja' tem (ou ja' nao tem, se ele ficou vazio).
     na_pasta: u64,
-    /// A gravacao agendada e' so' porque a pasta mudou: o rascunho que a pasta nova ja' tem nao se perde.
+    /// A pessoa ainda nao viu o rascunho que a pasta pode ter: gravar por cima dele, so' se ela mandar.
     so_se_faltar: bool,
+    /// O rascunho que esta tela gravou, ou leu, por ultimo.
+    ultimo: Ultimo,
+    /// O cupom foi esvaziado a' mao, e a pasta pode ter outro: e' a vez dele.
+    pub(super) abrir_o_outro: bool,
+    /// "Abrir o da pasta" ja' esta' lendo, desde esta versao da tela: o segundo clique nao le de novo.
+    pub(super) abrindo: Option<u64>,
     /// A venda que acabou de sair da tela: o rascunho dela que ainda estiver na pasta nova nao volta.
     saiu: String,
+    /// A ultima venda que virou nota.
+    vendida: String,
     carregado: bool,
     senha_pedida: Option<Entity<DialogoSenha>>,
     sub_senha: Option<Subscription>,
@@ -351,8 +367,12 @@ impl TelaCaixa {
             versao: 0,
             rascunho_gravado: Arc::default(),
             na_pasta: 0,
-            so_se_faltar: false,
+            so_se_faltar: true,
+            ultimo: Ultimo::default(),
+            abrir_o_outro: false,
+            abrindo: None,
             saiu: String::new(),
+            vendida: String::new(),
             carregado: false,
             senha_pedida: None,
             sub_senha: None,
@@ -437,8 +457,10 @@ impl TelaCaixa {
         }
         self.config = config;
         self.pronta = pronta;
-        if leva {
+        if mudou_a_pasta {
             self.so_se_faltar = true;
+        }
+        if leva {
             self.agendar_rascunho(cx);
         }
         // a pasta nova pode chegar antes de a configuracao dela ficar pronta: le quando ficar
@@ -447,7 +469,7 @@ impl TelaCaixa {
             self.entendo = false;
         }
         if pronta && !self.carregado {
-            self.carregar(window, cx);
+            self.carregar(false, window, cx);
         } else if pronta {
             self.atualizar_o_contexto(cx);
         }
@@ -487,10 +509,11 @@ impl TelaCaixa {
     }
 
     /// Le fora da tela o que mora na pasta e no cofre: o cadastro de produtos, o rascunho (so' na primeira vez), o contexto, o
-    /// CSC e as notas por transmitir.
-    fn carregar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// CSC e as notas por transmitir. `no_lugar`: a pessoa mandou abrir o rascunho da pasta no lugar do cupom da tela.
+    pub(super) fn carregar(&mut self, no_lugar: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.carregado = true;
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
+        let (versao, soltos) = (self.versao, self.soltos(cx));
         cx.spawn_in(window, async move |this, cx| {
             let (s, c) = (Arc::clone(&servicos), config.clone());
             let lido = cx
@@ -505,6 +528,11 @@ impl TelaCaixa {
                 })
                 .await;
             this.update_in(cx, |this, window, cx| {
+                // clicou, mexeu e clicou de novo: quem responde e' a leitura do ultimo clique
+                let do_ultimo = this.abrindo == Some(versao);
+                if no_lugar && do_ultimo {
+                    this.abrindo = None;
+                }
                 // a pasta mudou de novo enquanto se lia: o cupom e o cadastro sao de outra
                 if crate::servicos::outra_pasta(&this.config, &config) {
                     return;
@@ -520,10 +548,29 @@ impl TelaCaixa {
                     this.pendentes_lidos = true;
                 }
                 // a venda que acabou de sair pode ainda estar na pasta nova: nao volta
-                let volta =
-                    |r: &Cupom| this.cupom.vazio() && (r.venda.is_empty() || r.venda != this.saiu);
-                if let Some(r) = rascunho.filter(volta) {
+                let mudou = no_lugar && (this.versao != versao || this.soltos(cx) != soltos);
+                let volta = |r: &Cupom| {
+                    if no_lugar {
+                        return this.vendendo() && !mudou;
+                    }
+                    let lido = Dela {
+                        identidade: r.venda.clone(),
+                        bytes: nfce_rascunho::codificar(r),
+                    };
+                    this.cupom.vazio() && this.alvo().volta(&lido)
+                };
+                let volta = rascunho.filter(volta);
+                if mudou && do_ultimo {
+                    rascunho::avisar_que_a_tela_mudou(window, cx);
+                } else if !mudou && no_lugar && volta.is_none() {
+                    rascunho::avisar_que_nao_abriu(window, cx);
+                }
+                if let Some(r) = volta {
                     this.so_se_faltar = false;
+                    this.aviso_rascunho = None;
+                    // a gravacao que esperava era do cupom que saiu da tela
+                    this.versao += 1;
+                    this.ultimo.guardou(nfce_rascunho::codificar(&r));
                     this.cupom = r;
                     // o que veio da pasta ja' esta' nela: fechar a janela nao o grava por cima do de outra janela
                     this.na_pasta = this.versao;
@@ -553,6 +600,11 @@ impl TelaCaixa {
         for e in [&self.e.recebido, &self.e.busca, &self.e.quantidade] {
             e.update(cx, |s, cx| s.set_value("", window, cx));
         }
+    }
+
+    /// O que esta' digitado e ainda nao entrou no cupom.
+    fn soltos(&self, cx: &App) -> [SharedString; 3] {
+        [&self.e.recebido, &self.e.busca, &self.e.quantidade].map(|e| e.read(cx).value())
     }
 
     /// O contexto (regime, numero, hoje) e o CSC de novo, fora da tela.
@@ -668,8 +720,6 @@ impl TelaCaixa {
         if vazio {
             self.esquecer_a_venda();
         }
-        // foi a pessoa que mexeu: o rascunho passa por cima do que houver na pasta. Esvaziar nao conta: sai so' o desta venda
-        self.so_se_faltar &= vazio;
         self.agendar_rascunho(cx);
         cx.notify();
     }
@@ -690,7 +740,26 @@ impl TelaCaixa {
         };
         Alvo {
             minha: minha.clone(),
+            vendida: !minha.is_empty() && *minha == self.vendida,
             so_se_faltar: self.so_se_faltar,
+            ultimo: self.ultimo.clone(),
+        }
+    }
+
+    /// "Ficar com o da tela": a pessoa mandou, e o cupom passa por cima do que a pasta tem.
+    pub(super) fn ficar_com_o_da_tela(&mut self, cx: &mut Context<Self>) {
+        self.so_se_faltar = false;
+        self.aviso_rascunho = None;
+        self.versao += 1;
+        self.gravar_rascunho(cx);
+        cx.notify();
+    }
+
+    /// "Abrir o da pasta": ele toma o lugar do cupom da tela, se der para ler.
+    pub(super) fn abrir_o_da_pasta(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.vendendo() && self.abrindo != Some(self.versao) {
+            self.abrindo = Some(self.versao);
+            self.carregar(true, window, cx);
         }
     }
 
@@ -710,13 +779,12 @@ impl TelaCaixa {
     }
 
     /// O que dizer da gravacao do rascunho que falhou.
-    fn aviso_da_falha(vazio: bool, so_se_faltar: bool) -> String {
-        if vazio {
-            RASCUNHO_NAO_SAIU.into()
-        } else if so_se_faltar {
-            rascunho::PASTA_OCUPADA.into()
-        } else {
-            RASCUNHO_NAO_GRAVOU.into()
+    fn aviso_da_falha(vazio: bool, fez: Fez) -> Option<String> {
+        match fez {
+            Fez::Sim => None,
+            _ if vazio => Some(RASCUNHO_NAO_SAIU.into()),
+            Fez::Ocupada => Some(rascunho::PASTA_OCUPADA.into()),
+            Fez::Nao => Some(RASCUNHO_NAO_GRAVOU.into()),
         }
     }
 
@@ -730,15 +798,16 @@ impl TelaCaixa {
         }
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
         let (cupom, vazio) = (self.cupom.clone(), self.cupom.vazio());
-        let (alvo, so_se_faltar) = (self.alvo(), self.so_se_faltar);
-        let gravou = rascunho::agora(&self.rascunho_gravado, self.versao, prazo, move || {
+        let alvo = self.alvo();
+        let fez = rascunho::agora(&self.rascunho_gravado, self.versao, prazo, move || {
             gravar_na_pasta(&servicos, &config, &cupom, &alvo)
         });
+        let gravou = fez == Fez::Sim;
         if gravou {
             self.na_pasta = self.versao;
-            self.so_se_faltar = false;
+            self.so_se_faltar &= vazio;
         }
-        self.aviso_rascunho = (!gravou).then(|| Self::aviso_da_falha(vazio, so_se_faltar));
+        self.aviso_rascunho = Self::aviso_da_falha(vazio, fez);
         gravou
     }
 
@@ -750,7 +819,7 @@ impl TelaCaixa {
 
     /// O que a pasta tem e' outro rascunho (ou nao se sabe), e o cupom da tela nao passou por cima dele.
     pub(super) fn pasta_ocupada(&self) -> bool {
-        self.so_se_faltar
+        self.aviso_rascunho.as_deref() == Some(rascunho::PASTA_OCUPADA)
     }
 
     /// A pasta ainda nao tem o cupom que esta' na tela; vazio, ela ainda tem o de antes.
@@ -778,7 +847,7 @@ impl TelaCaixa {
         );
         let (vazio, so_se_faltar, alvo) = (cupom.vazio(), self.so_se_faltar, self.alvo());
         cx.spawn(async move |this, cx| {
-            let gravou = cx
+            let fez = cx
                 .background_spawn(async move {
                     // uma gravacao por vez, e so' se esta for a mais nova (a ordem das tarefas nao e' garantida)
                     rascunho::na_vez(&gravado, versao, || {
@@ -786,13 +855,14 @@ impl TelaCaixa {
                     })
                 })
                 .await;
-            let Some(gravou) = gravou else {
+            let Some(fez) = fez else {
                 // descartada: nao diz nada sobre o rascunho (o aviso e' da gravacao mais nova)
                 return;
             };
             // o rascunho e' so' a rede de seguranca do cupom aberto: se nao grava, o cupom segue na tela com um aviso
             // (antes ia ao stderr, que a janela nao mostra)
             this.update(cx, |this, cx| {
+                let gravou = fez == Fez::Sim;
                 if gravou {
                     this.na_pasta = this.na_pasta.max(versao);
                 }
@@ -800,8 +870,14 @@ impl TelaCaixa {
                     // o cupom ja' e' outro, e a gravacao dele vem ai'
                     return;
                 }
-                this.so_se_faltar &= !gravou;
-                let aviso = (!gravou).then(|| Self::aviso_da_falha(vazio, so_se_faltar));
+                if vazio && so_se_faltar {
+                    // esvaziado a' mao: o que a pasta tem de outra venda continua la', e a tela o mostra
+                    this.abrir_o_outro = true;
+                    cx.notify();
+                } else {
+                    this.so_se_faltar &= !gravou;
+                }
+                let aviso = Self::aviso_da_falha(vazio, fez);
                 if this.aviso_rascunho != aviso {
                     this.aviso_rascunho = aviso;
                     cx.notify();
@@ -997,13 +1073,14 @@ impl TelaCaixa {
 
     /// Esvazia o cupom (e apaga o rascunho): a proxima venda.
     pub(super) fn limpar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.ultimo.descartou(nfce_rascunho::codificar(&self.cupom));
         self.esquecer_a_venda();
         self.cupom = Cupom::default();
         self.sincronizar_os_campos(window, cx);
         self.mudou(cx);
         if self.so_se_faltar {
             // a pasta mudou com o cupom aberto, e pode ja' ter o de outra venda: sai so' o desta, e e' a vez do outro
-            self.carregar(window, cx);
+            self.carregar(false, window, cx);
         }
     }
 

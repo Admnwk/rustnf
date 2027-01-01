@@ -580,6 +580,9 @@ impl Armazem {
         let corte = agora - Duration::days(i64::from(dias));
         let mut apagados = 0;
         let _trava = Trava::obter(&self.raiz).map_err(Erro::from)?;
+        // a venda cujo pedido acabou depois daquela leitura: o pedido fica ate' a proxima limpeza
+        let esperados =
+            crate::stripe::pendencias::pedidos_esperados(&self.raiz).map_err(|_| Erro::Interno)?;
         // o ilegivel sai da lista para `aguardando/ilegiveis/` (guardado, nao apagado): a lista volta a funcionar
         if !ilegiveis.is_empty() {
             let lado = self.pasta().join("ilegiveis");
@@ -595,6 +598,7 @@ impl Armazem {
             let velho = instante(&a.criado_em).is_some_and(|c| c < corte);
             if a.estado.encerrado()
                 && velho
+                && !esperados.contains(&a.id)
                 && crate::disco::remove_file(self.arquivo(&a.id)?).is_ok()
             {
                 apagados += 1;

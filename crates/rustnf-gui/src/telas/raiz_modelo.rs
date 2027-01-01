@@ -50,7 +50,7 @@ impl Raiz {
                         .on_ok(move |_, window, cx| {
                             let dados = (*dados).clone();
                             raiz.update(cx, |r, cx| {
-                                r.nova.update(cx, |n, cx| n.usar_modelo(dados, window, cx));
+                                r.nova.update(cx, |n, cx| n.usar_modelo(dados, true, window, cx));
                                 r.ir_para(Tela::NovaNota, cx);
                             });
                             true

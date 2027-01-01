@@ -197,6 +197,7 @@ impl TelaCaixa {
         };
         if d.encerra_a_venda() {
             // a nota esta na pasta com o cupom dentro: o cupom do caixa nao pode virar uma segunda nota
+            self.vendida.clone_from(&self.cupom.venda);
             self.limpar(window, cx);
             self.recarregar_pendentes(cx);
             self.atualizar_o_contexto(cx);
@@ -208,6 +209,7 @@ impl TelaCaixa {
             .is_some_and(|c| !self.servicos.ainda_se_corrige(&self.config, &c.chave))
         {
             // outra janela resolveu a nota: este cupom nao tem mais o que corrigir, e nao pode virar uma venda nova
+            self.vendida.clone_from(&self.cupom.venda);
             self.limpar(window, cx);
             self.recarregar_pendentes(cx);
         }

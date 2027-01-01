@@ -346,6 +346,7 @@ impl NovaNfe {
                     return;
                 };
                 let (s2, c2) = (Arc::clone(&servicos), config.clone());
+                let novo = crate::modelo::nfe_rascunho::codificar(&r);
                 let gravou = cx
                     .background_spawn(async move {
                         let mut ultima = gravado
@@ -373,6 +374,9 @@ impl NovaNfe {
                     .ok();
                     return;
                 }
+                this.update(cx, |this, _| this.ultimo.guardou(novo))
+                    // CALADO-OK: a janela fechou depois de gravar: o envio segue, e o rascunho ja' diz que a venda foi enviada
+                    .ok();
             }
             if acao != Acao::Verificar {
                 this.update_in(cx, |this, _, cx| {
@@ -767,6 +771,11 @@ impl NovaNfe {
             self.fase = Fase::Editando;
             self.passo = PassoNfe::ParaQuem;
             self.entendo = false;
+            // a SEFAZ respondeu: o rascunho perde a marca de enviada que o envio pos, e a janela reaberta nao avisa a' toa
+            if std::mem::take(&mut self.ja_enviada) {
+                self.rejeicao = None;
+            }
+            self.gravar_rascunho(cx);
             cx.notify();
         }
     }

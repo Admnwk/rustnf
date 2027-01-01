@@ -94,11 +94,12 @@ impl Notas {
         Ok(antes)
     }
 
-    /// A anotacao que ja' esta' na pasta com a serie, o numero e o ambiente de `s`.
-    pub(crate) fn a_mesma_sem_resposta(
-        &self,
-        s: &SemResposta,
-    ) -> Result<Option<SemResposta>, ErroNotas> {
+    /// A anotacao que ja' esta' na pasta com a serie, o numero e o ambiente de `s`. So' ela e' lida: outra ilegivel nao atrapalha.
+    ///
+    /// # Errors
+    ///
+    /// Os de [`Notas::anotar_sem_resposta`].
+    pub fn a_mesma_sem_resposta(&self, s: &SemResposta) -> Result<Option<SemResposta>, ErroNotas> {
         let caminho = self.caminho_sem_resposta(s)?;
         let _trava = Trava::obter(&self.pasta)?;
         ler_se_existe(&caminho)

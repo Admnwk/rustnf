@@ -165,6 +165,16 @@ private val emitindo = mutableStateOf(false)
 /** Ha' um formulario (Emitir ou Sua empresa) com o que a pessoa digitou e ainda nao foi enviado nem salvo. */
 private val digitado = mutableStateOf(false)
 
+/**
+ * Uma janela com o que a pessoa digitou: enquanto ela estiver aberta e com [mudou], o aviso tocado espera, em vez de trocar de tela e
+ * jogar fora o que esta' nela.
+ */
+@Composable
+internal fun SegurarOAviso(mudou: Boolean) {
+    androidx.compose.runtime.SideEffect { digitado.value = mudou }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { digitado.value = false } }
+}
+
 /** Como terminou o ultimo envio deste processo: a tela recriada no meio dele mostra o desfecho de verdade. */
 private var desfechoDoEnvio: Desfecho? = null
 
@@ -433,8 +443,10 @@ private fun Inicio(motor: Motor, senhas: Senhas, versaoEstado: Int, ir: (Tela) -
     ) { ir(Tela.EMITIR) }
     if (temEmpresa && empresa.opSimples.toInt() == 2) {
         var aberturas by remember { mutableIntStateOf(0) }
-        val limite = remember(versaoEstado, aberturas) { runCatching { motor.limiteMei() }.getOrNull() }
-        limite?.let {
+        val limiteLido = remember(versaoEstado, aberturas) { runCatching { motor.limiteMei() } }
+        // sem a conta, o cartao sumia calado: a pessoa nao sabia que passou do teto
+        limiteLido.exceptionOrNull()?.let { Aviso(stringResource(R.string.mei_nao_leu, mensagem(it, generico)), true) }
+        limiteLido.getOrNull()?.let {
             CartaoLimiteMei(it, empresa.producao) { mes ->
                 val r = runCatching { motor.definirAberturaDoMei(mes.toUInt()) }
                 aberturas++
@@ -622,8 +634,7 @@ private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
         atual.tributos.simples, atual.tributos.federal, atual.tributos.estadual, atual.tributos.municipal, atual.aliquotaIss,
         atual.producao, atual.serie,
     ) || proximo != proximoLido
-    androidx.compose.runtime.SideEffect { digitado.value = mudou }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { digitado.value = false } }
+    SegurarOAviso(mudou)
     var procurandoMunicipio by remember { mutableStateOf(false) }
 
     val falhaGenerica = stringResource(R.string.falha_generica)
@@ -1237,8 +1248,7 @@ private fun TelaEmitir(
     // esperava abria por cima do resultado
     val saiuAgora = resultado?.let { it.ok && it.chave != enviadaChave } == true
     val porEnviar = livre && !enviando && !saiuAgora && noFormulario.any { it != '\u0000' } && comoEsta != veioPronto
-    androidx.compose.runtime.SideEffect { digitado.value = porEnviar }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { digitado.value = false } }
+    SegurarOAviso(porEnviar)
 
     // o envio que espera a senha do certificado (de quem nao a guardou neste aparelho)
     var esperaSenha by remember { mutableStateOf<((String) -> Unit)?>(null) }
@@ -1934,8 +1944,10 @@ private fun DialogoCancelar(
     val motivos = remember { motivosCancelamento() }
     var motivo by rememberSaveable { mutableStateOf<String?>(null) }
     var justificativa by rememberSaveable { mutableStateOf("") }
+    SegurarOAviso(motivo != null || justificativa.isNotEmpty())
     AlertDialog(
-        onDismissRequest = fechar,
+        // o toque fora nao joga fora o que foi digitado: com mudanca, so' os botoes saem
+        onDismissRequest = { if (motivo == null && justificativa.isEmpty()) fechar() },
         title = { Text(stringResource(R.string.cancelar_titulo, n.numero)) },
         text = {
             Column(
