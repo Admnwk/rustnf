@@ -28,7 +28,7 @@ use rustnf_app::cadastros::{Cadastros, Cliente, Conjunto, Mensal, Servico};
 use rustnf_app::certificado::Enderecos;
 use rustnf_app::config::{Config, Emitente};
 use rustnf_app::emissao::Emissor;
-use rustnf_app::notas::{ErroNotas, Notas, Registro, Situacao};
+use rustnf_app::notas::{ErroNotas, Notas, Registro, SemResposta, Situacao};
 use rustnf_app::pedido::Emitida;
 use rustnf_app::segredo::Segredo;
 use serde_json::Value;
@@ -1231,6 +1231,7 @@ impl Motor {
                 self.apagar_pendente(config)
             }
         };
+        let antes = anotacao_da_dps(notas, &congelado, emissor.ambiente());
         let emitida = Self::runtime()?
             .block_on(rustnf_app::pedido::emitir_pedido_completo(
                 emissor,
@@ -1281,8 +1282,12 @@ impl Motor {
             _ if !ja_pendente && r.http == 0 && r.detalhe == CONEXAO_NAO_ABRIU => {
                 // CALADO-OK: a pendente que nao se apagou aparece na tela, e tentar de novo nao duplica: nada saiu
                 let _ = self.apagar_pendente(config);
-                // CALADO-OK: a anotacao que sobra so' faz o pacote do mes avisar de uma nota a conferir
-                let _ = esquecer_a_que_nao_saiu(notas, &congelado, emissor.ambiente());
+                // sem saber o que havia antes, a anotacao fica
+                if let Ok(antes) = &antes {
+                    let ambiente = emissor.ambiente();
+                    // CALADO-OK: a anotacao que sobra so' faz o pacote do mes avisar de uma nota a conferir
+                    let _ = esquecer_a_que_nao_saiu(notas, &congelado, ambiente, antes.as_ref());
+                }
                 return Err(falha(AVISO_NADA_SAIU));
             }
             _ if sem_resposta(r) => {
@@ -1373,26 +1378,35 @@ fn abrir_notas(pasta: PathBuf) -> Result<Notas, ErroMotor> {
     ler_notas(pasta).map_err(falha)
 }
 
-/// A conexao nem abriu: a DPS anotada antes do envio nao conta como nota que pode existir. A que ja' tinha saido antes com o mesmo
-/// numero (a pessoa desistiu dela) continua anotada.
-fn esquecer_a_que_nao_saiu(
+/// A anotacao da DPS de `congelado` (serie, numero e ambiente), se ha' uma.
+fn anotacao_da_dps(
     notas: &Notas,
     congelado: &Value,
     ambiente: u8,
-) -> Result<(), ErroNotas> {
+) -> Result<Option<SemResposta>, ErroNotas> {
     let numero = match &congelado["numero"] {
         Value::String(n) => n.trim().parse().ok(),
         n => n.as_u64(),
     };
     let sem_zeros = |serie: &str| serie.trim().trim_start_matches('0').to_string();
     let serie = congelado["serie"].as_str().map(sem_zeros);
-    for s in notas.sem_resposta()? {
-        let a_mesma = Some(s.numero) == numero && Some(sem_zeros(&s.serie)) == serie;
-        if a_mesma && s.ambiente == ambiente && s.primeira_em == s.enviada_em {
-            notas.esquecer_sem_resposta(&s, None)?;
-        }
+    Ok(notas.sem_resposta()?.into_iter().find(|s| {
+        Some(s.numero) == numero && Some(sem_zeros(&s.serie)) == serie && s.ambiente == ambiente
+    }))
+}
+
+/// A conexao nem abriu: a DPS anotada antes do envio nao conta como nota que pode existir. A que ja' tinha saido `antes` com o mesmo
+/// numero (a pessoa desistiu dela) volta como era, com o cliente e o valor dela.
+fn esquecer_a_que_nao_saiu(
+    notas: &Notas,
+    congelado: &Value,
+    ambiente: u8,
+    antes: Option<&SemResposta>,
+) -> Result<(), ErroNotas> {
+    match anotacao_da_dps(notas, congelado, ambiente)? {
+        Some(s) => notas.esquecer_sem_resposta(&s, antes),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 fn so_alfanumericos(texto: &str) -> String {
@@ -4068,13 +4082,13 @@ mod testes {
         ]);
         assert!(motor.emitir_com(&gravador, &config, &servico()).is_err());
         motor.desistir_pendente().unwrap();
-        // a conta e' em segundos
-        std::thread::sleep(std::time::Duration::from_millis(1100));
-        assert!(motor.emitir_com(&gravador, &config, &servico()).is_err());
-        assert_eq!(
-            motor.notas(&config).unwrap().sem_resposta().unwrap().len(),
-            1
-        );
+        let antes = motor.notas(&config).unwrap().sem_resposta().unwrap();
+        assert_eq!(antes.len(), 1);
+        let mut outra = servico();
+        outra.valor = "200,00".into();
+        assert!(motor.emitir_com(&gravador, &config, &outra).is_err());
+        // com o valor dela, e nao o da que nem conectou
+        assert_eq!(motor.notas(&config).unwrap().sem_resposta().unwrap(), antes);
     }
 
     /// O mesmo numero em outra serie e' outra nota: a falha de uma nao tira da conferencia a que pode ter saido.
