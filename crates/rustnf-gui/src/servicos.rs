@@ -460,18 +460,21 @@ pub struct Servicos {
 }
 
 /// A configuracao `b` grava noutra pasta de notas: outra empresa, ou outro arquivo da mesma.
+#[cfg(windows)]
 pub(crate) fn outra_pasta(a: &Config, b: &Config) -> bool {
     a.notas.pasta.trim() != b.notas.pasta.trim()
 }
 
 /// A configuracao `b` e' de outra empresa, com a pasta dela. A mesma empresa que muda so' a pasta (renomeou, a rede caiu) segue com o
 /// que estava digitado na tela.
+#[cfg(windows)]
 pub(crate) fn outra_empresa(a: &Config, b: &Config) -> bool {
     outra_pasta(a, b) && (a.emitente.cnpj != b.emitente.cnpj || a.emitente.cpf != b.emitente.cpf)
 }
 
 /// O que um envio em andamento nao pode trocar no meio: quem emite e o ambiente da NFS-e, da NF-e e da NFC-e. A pasta sozinha nao
 /// conta: a empresa que a renomeou refaz a tentativa ja' na pasta nova.
+#[cfg(windows)]
 pub(crate) fn outro_emissor(a: &Config, b: &Config) -> bool {
     a.emitente.cnpj != b.emitente.cnpj
         || a.emitente.cpf != b.emitente.cpf
