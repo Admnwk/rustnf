@@ -7,7 +7,7 @@
 //! (`rustnf_app::nfe::montar_pedido`), a mesma conferencia da janela.
 
 use rustnf_app::config::Config;
-use rustnf_app::nfe::{montar_pedido, Montado};
+use rustnf_app::nfe::{montar_pedido, preparar, Montado};
 use rustnf_app::notas::nfe::NotasNfe;
 use serde_json::Value;
 
@@ -41,6 +41,31 @@ fn ctx() -> ContextoNfe {
     ContextoNfe {
         sem_ie: true,
         ..contexto(3, Some(RegimePisCofins::NaoCumulativo))
+    }
+}
+
+/// A nota de 15/12/2026: os valores do IBS, da CBS, do PIS e da COFINS destes testes sao os daquele dia.
+fn de_2026(d: &DadosNfe) -> Montado {
+    let c = ContextoNfe {
+        hoje: NaiveDate::from_ymd_opt(2026, 12, 15).unwrap(),
+        ..ctx()
+    };
+    let pedido = pedido(d, &c).unwrap_or_else(|e| panic!("{e:?}"));
+    let pasta = PastaTemporaria::nova("nfe-sem-ie-2026");
+    let config = config_sem_ie(&pasta, "");
+    let notas = NotasNfe::abrir(config.notas.pasta.trim()).unwrap();
+    let agora = "2026-12-15T15:00:00Z".parse().unwrap();
+    let p = preparar(&config, Some(&notas), pedido, agora, true, false)
+        .unwrap_or_else(|e| panic!("{}", e.mensagem()));
+    let m = rustnf::nfe::montagem::montar(&p.nota).unwrap();
+    Montado {
+        xml: m.xml,
+        chave: m.chave,
+        serie: p.serie,
+        numero: p.numero,
+        totais: m.totais,
+        avisos: m.avisos,
+        desconhecidos: p.desconhecidos,
     }
 }
 
@@ -143,12 +168,7 @@ fn classificacao_digitada_vale_e_a_incompleta_e_pendencia() {
 
 #[test]
 fn o_resumo_da_conferencia_mostra_a_cbs_e_o_ibs() {
-    let d = sem_icms(dados_basicos());
-    let p = pedido(&d, &ctx()).unwrap_or_else(|e| panic!("{e:?}"));
-    let pasta = PastaTemporaria::nova("nfe-sem-ie-resumo");
-    let config = config_sem_ie(&pasta, "");
-    let notas = NotasNfe::abrir(config.notas.pasta.trim()).unwrap();
-    let c = crate::modelo::nfe_emissao::conferencia(montar_pedido(&config, Some(&notas), p, true));
+    let c = crate::modelo::nfe_emissao::conferencia(Ok(de_2026(&sem_icms(dados_basicos()))));
     assert!(c.limpa(), "{c:?}");
     // R$ 31,80 menos o PIS e a COFINS = 28,86, em 2026: CBS 0,9% (LC 214, art. 346) e IBS estadual 0,1% (art. 343), na lista depois da COFINS
     let par = |n: &str, v: &str| (n.to_string(), v.to_string());
@@ -165,8 +185,7 @@ fn o_resumo_da_conferencia_mostra_a_cbs_e_o_ibs() {
 
 #[test]
 fn cbs_zerada_fica_de_fora_e_o_ibs_vem_antes_dos_tributos_aproximados() {
-    let p = pedido(&sem_icms(dados_basicos()), &ctx()).unwrap();
-    let xml = montar(p).unwrap().xml;
+    let xml = de_2026(&sem_icms(dados_basicos())).xml;
     let sem_cbs = xml.replace(
         "<vCBS>0.26</vCBS><vCredPres>",
         "<vCBS>0.00</vCBS><vCredPres>",

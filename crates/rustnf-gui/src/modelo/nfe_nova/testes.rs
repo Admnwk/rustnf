@@ -33,7 +33,8 @@ pub(crate) fn contexto(crt: u8, regime: Option<RegimePisCofins>) -> ContextoNfe 
         crt,
         uf_emitente: "SP".into(),
         regime_pis: regime,
-        hoje: Utc::now().date_naive(),
+        // o dia de Brasilia, como na tela: das 21h a' meia-noite o dia UTC ja' e' o seguinte, e a nota sai com a data de hoje
+        hoje: rustnf_app::nfe::hoje_em_brasilia(),
         numero_provisorio: 1,
         sem_ie: false,
         regular_desde: None,

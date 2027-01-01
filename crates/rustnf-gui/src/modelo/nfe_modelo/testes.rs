@@ -272,7 +272,9 @@ fn a_correcao_sem_editar_e_a_mesma_nota() {
         let mut d = dados_basicos();
         d.pagamento = Pagamento::APrazo;
         d.parcelas = "3".into();
-        d.primeiro_vencimento = Utc::now().format("%d/%m/%Y").to_string();
+        d.primeiro_vencimento = rustnf_app::nfe::hoje_em_brasilia()
+            .format("%d/%m/%Y")
+            .to_string();
         d
     };
     let com_st = com(|d| {
