@@ -30,6 +30,15 @@ pub(super) fn avisar_que_ficou(window: &mut Window, cx: &mut App) {
     );
 }
 
+/// A nota saiu (ou a tela foi esvaziada), e a pasta nao deixou apagar o rascunho dela.
+pub(super) fn avisar_que_nao_saiu(window: &mut Window, cx: &mut App) {
+    window.push_notification(
+        Notification::warning("A pasta de notas não deixou apagar o rascunho anterior. Ele pode aparecer de novo quando o programa reabrir: se a nota dele já saiu, não a emita outra vez.")
+            .title("O rascunho anterior ficou na pasta"),
+        cx,
+    );
+}
+
 /// O aviso, com as duas saidas. `prefixo` distingue os ids de cada tela; `o_que` e' "A nota da tela", "O cupom da tela".
 pub(super) fn aviso_da_troca<T: 'static>(
     prefixo: &str,

@@ -139,7 +139,12 @@ fn gravar_na_pasta(
     if so_se_faltar
         && crate::servicos::ja_tem_rascunho(config, crate::modelo::nfce_rascunho::ARQUIVO)
     {
-        return servicos.ler_rascunho_caixa(config).as_ref() == Some(cupom);
+        // a pasta que so' mudou de lugar traz o mesmo cupom, talvez de um instante antes
+        let mesmo = (servicos.ler_rascunho_caixa(config))
+            .is_some_and(|r| !r.venda.is_empty() && r.venda == cupom.venda);
+        if !mesmo {
+            return false;
+        }
     }
     servicos.gravar_rascunho_caixa(config, cupom).is_ok()
 }
@@ -407,8 +412,7 @@ impl TelaCaixa {
             super::troca_presa::avisar_que_ficou(window, cx);
         }
         // a mesma empresa em outra pasta: o cupom aberto vai para a pasta nova, que e' a unica que se le depois
-        let leva = (mudou_a_pasta && !outra_empresa && !self.cupom.vazio())
-            .then(|| self.so_se_faltar || !self.rascunho_por_gravar());
+        let leva = mudou_a_pasta && !outra_empresa && !self.cupom.vazio();
         if com_cupom_dela {
             self.cupom.venda();
             if !self.gravar_rascunho_agora(rascunho::PRAZO) {
@@ -439,9 +443,9 @@ impl TelaCaixa {
         }
         self.config = config;
         self.pronta = pronta;
-        if let Some(so_se_faltar) = leva {
+        if leva {
+            self.so_se_faltar = true;
             self.agendar_rascunho(cx);
-            self.so_se_faltar = so_se_faltar;
         }
         // a pasta nova pode chegar antes de a configuracao dela ficar pronta: le quando ficar
         self.carregado &= !mudou_a_pasta;
@@ -572,9 +576,11 @@ impl TelaCaixa {
     }
 
     /// Os itens do cupom ficam com a classificacao do IBS/CBS que o cadastro tem agora.
-    fn seguir_a_classificacao(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn seguir_a_classificacao(&mut self, cx: &mut Context<Self>) {
         if self.vendendo() && self.cadastro.seguir(&mut self.cupom.itens, &self.contexto) {
-            self.mudou(cx);
+            // nao foi a pessoa que mexeu
+            self.agendar_rascunho(cx);
+            cx.notify();
         }
     }
 
@@ -659,13 +665,14 @@ impl TelaCaixa {
         if self.cupom.vazio() {
             self.cupom.venda.clear();
         }
+        // foi a pessoa que mexeu: o rascunho passa por cima do que houver na pasta
+        self.so_se_faltar = false;
         self.agendar_rascunho(cx);
         cx.notify();
     }
 
     fn agendar_rascunho(&mut self, cx: &mut Context<Self>) {
         self.versao += 1;
-        self.so_se_faltar = false;
         let versao = self.versao;
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(ESPERA_DO_RASCUNHO).await;

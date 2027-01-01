@@ -823,11 +823,13 @@ fn o_aviso_de_fechar_diz_qual_rascunho_se_perde() {
         perdidos: vec!["Nova nota", "Nova NF-e"],
         ocupados: vec!["Caixa"],
         antigos: vec!["Nova NF-e"],
+        sem_emitente: vec!["Nova nota"],
     }
     .texto();
     assert!(frases[0].contains("(Nova nota, Nova NF-e)") && frases[0].contains("perdido"));
-    assert!(frases[1].contains("(Caixa)") && frases[1].contains("já tem outro"));
-    assert!(frases[2].contains("(Nova NF-e)") && frases[2].contains("aparece de novo"));
+    assert!(frases[1].contains("(Nova nota)") && frases[1].contains("CNPJ"));
+    assert!(frases[2].contains("(Caixa)") && frases[2].contains("já tem outro"));
+    assert!(frases[3].contains("(Nova NF-e)") && frases[3].contains("aparece de novo"));
 }
 
 /// Esvaziou a nota e mudou so' a pasta: sai o rascunho da pasta de antes, e o da nova, que ninguem viu, fica.
@@ -851,4 +853,66 @@ fn a_nota_esvaziada_nao_apaga_o_rascunho_da_pasta_nova(cx: &mut TestAppContext) 
     assert!(fecha(cx, &c));
     assert!(servicos.ler_rascunho(&a).is_none());
     assert!(servicos.ler_rascunho(&nova).is_some());
+}
+
+/// A pasta de antes ja' nao gravava e a nova tem outro rascunho: o da nova fica, e a tela diz que o dela nao foi guardado.
+#[gpui_kit::test]
+fn a_nota_que_nao_gravava_nao_passa_por_cima_da_pasta_nova(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    let (servicos, a) = nota_gravada(cx, &c);
+    let nova = a_empresa(&c, &a.emitente.cnpj, "pasta-nova");
+    std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+    let mut dela = servicos.ler_rascunho(&a).unwrap();
+    dela.tomador_nome = "Da pasta nova".into();
+    servicos.gravar_rascunho(&nova, &dela).unwrap();
+    estragar_o_rascunho(&c);
+    digitar(cx, &c, "nota-tomador-nome", "Digitado agora");
+    configurar(cx, &c, &nova);
+    cx.executor().advance_clock(Duration::from_millis(900));
+    esperar(cx, &c, "a pasta ocupada", |n| {
+        n.rascunho == crate::telas::nota::EstadoDoRascunho::Falhou && n.pasta_ocupada()
+    });
+    assert_eq!(servicos.ler_rascunho(&nova), Some(dela));
+    // a pessoa mexeu: agora e' o dela que vale
+    digitar(cx, &c, "nota-tomador-nome", "Decidido");
+    assert!(fecha(cx, &c));
+    let nome = servicos.ler_rascunho(&nova).map(|d| d.tomador_nome);
+    assert_eq!(nome.as_deref(), Some("Decidido"));
+}
+
+/// A nota saiu e a pasta nao deixa apagar o rascunho dela: a tela avisa na hora, e fechar avisa de novo.
+#[gpui_kit::test]
+fn o_rascunho_que_nao_sai_da_pasta_se_avisa(cx: &mut TestAppContext) {
+    use gpui_kit::component::WindowExt as _;
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    nota_gravada(cx, &c);
+    estragar_o_rascunho(&c);
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| n.limpar(window, cx));
+    })
+    .unwrap();
+    let janela = c.janela;
+    esperar_ate(cx, "o aviso na tela", move |cx| {
+        cx.update_window(janela.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window.notifications(cx).len() == 1
+        })
+        .unwrap()
+    });
+    assert!(!fecha(cx, &c));
+}
+
+/// Sem CNPJ nem CPF na configuracao nao ha' rascunho: fechar diz isso, e nao que a pasta falhou.
+#[gpui_kit::test]
+fn sem_emitente_fechar_pergunta_antes(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    let mut sem = a_empresa(&c, "", "notas");
+    sem.emitente.cpf.clear();
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova
+            .update(cx, |n, cx| n.definir_config(sem, false, window, cx));
+    })
+    .unwrap();
+    digitar(cx, &c, "nota-tomador-nome", "Maria de Teste");
+    assert!(!fecha(cx, &c));
 }

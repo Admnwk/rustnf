@@ -30,7 +30,14 @@ fn gravar_na_pasta(
     so_se_faltar: bool,
 ) -> bool {
     if so_se_faltar && ja_tem_rascunho(config, ARQUIVO) {
-        return servicos.ler_rascunho_nfe(config).as_ref() == Some(rascunho);
+        // a pasta que so' mudou de lugar traz a mesma venda, talvez de um instante antes
+        let mesma = servicos.ler_rascunho_nfe(config).is_some_and(|r| {
+            let (dela, desta) = (&r.dados.venda, &rascunho.dados.venda);
+            !dela.is_empty() && dela == desta && r.enviada == rascunho.enviada
+        });
+        if !mesma {
+            return false;
+        }
     }
     servicos.gravar_rascunho_nfe(config, rascunho).is_ok()
 }
@@ -281,7 +288,6 @@ impl NovaNfe {
 
     pub(super) fn agendar_rascunho(&mut self, cx: &mut Context<Self>) {
         self.versao += 1;
-        self.so_se_faltar = false;
         self.por_apagar = self.dados.vazio();
         self.rascunho = if self.por_apagar {
             EstadoDoRascunho::Nenhum
@@ -347,6 +353,7 @@ impl NovaNfe {
             this.update(cx, |this, cx| {
                 if this.versao == versao {
                     this.por_apagar = vazio && !ok;
+                    this.nao_saiu_da_pasta = this.por_apagar;
                     this.so_se_faltar &= !ok;
                     this.rascunho = match (vazio, ok) {
                         (true, _) => EstadoDoRascunho::Nenhum,
@@ -436,9 +443,11 @@ impl NovaNfe {
         });
         cx.spawn(async move |this, cx| {
             let fez = tarefa.await != Some(false);
-            this.update(cx, |this, _| {
+            this.update(cx, |this, cx| {
                 if this.versao == versao {
                     this.por_apagar = !fez;
+                    this.nao_saiu_da_pasta = !fez;
+                    cx.notify();
                 }
             })
             // CALADO-OK: a janela fechou; quem a fechou ja' tentou de novo

@@ -166,6 +166,8 @@ pub(super) struct NovaNota {
     por_apagar: bool,
     /// A gravacao agendada e' so' porque a pasta mudou: o rascunho que a pasta nova ja' tem nao se perde.
     so_se_faltar: bool,
+    /// A pasta nao deixou apagar o rascunho de antes, e a pessoa ainda nao foi avisada.
+    pub(super) nao_saiu_da_pasta: bool,
     /// A versao do rascunho gravada (ou apagada) por ultimo: a tarefa atrasada nao passa por cima.
     pub(super) rascunho_gravado: Arc<std::sync::Mutex<u64>>,
     versao: u64,
@@ -322,6 +324,7 @@ impl NovaNota {
             recuperado: false,
             por_apagar: false,
             so_se_faltar: false,
+            nao_saiu_da_pasta: false,
             rascunho_gravado: Arc::default(),
             versao: 0,
             valor_fiscal_entendido: false,
@@ -532,8 +535,7 @@ impl NovaNota {
         }
         self.por_apagar &= !trocou_de_pasta;
         // a mesma empresa em outra pasta: o que esta' na tela vai para a pasta nova, que e' a unica que se le depois
-        let leva = (trocou_de_pasta && !troca && digitado)
-            .then(|| self.so_se_faltar || !self.rascunho_por_gravar());
+        let leva = trocou_de_pasta && !troca && digitado;
         let primeira = !self.carregada && completa;
         self.ctx = self.servicos.contexto_da_nota(&config);
         // a aliquota padrao do emitente aparece como dica no campo (vale quando ele fica vazio)
@@ -554,9 +556,9 @@ impl NovaNota {
         if troca {
             self.esvaziar(window, cx);
         }
-        if let Some(so_se_faltar) = leva {
+        if leva {
+            self.so_se_faltar = true;
             self.agendar_rascunho(cx);
-            self.so_se_faltar = so_se_faltar;
         }
         if primeira || trocou_de_pasta {
             self.carregada = true;
@@ -888,6 +890,8 @@ impl NovaNota {
         self.desistencia = None;
         self.resposta_da_outra = false;
         self.recuperado = false;
+        // foi a pessoa que mexeu: o rascunho passa por cima do que houver na pasta
+        self.so_se_faltar = false;
         self.agendar_rascunho(cx);
         cx.notify();
     }
@@ -1094,7 +1098,6 @@ impl NovaNota {
 
     fn agendar_rascunho(&mut self, cx: &mut Context<Self>) {
         self.versao += 1;
-        self.so_se_faltar = false;
         self.por_apagar = self.dados.vazio(&self.ctx.hoje());
         self.rascunho = if self.por_apagar {
             EstadoDoRascunho::Nenhum
@@ -1143,6 +1146,7 @@ impl NovaNota {
             this.update(cx, |this, cx| {
                 if this.versao == versao {
                     this.por_apagar = vazio && !ok;
+                    this.nao_saiu_da_pasta = this.por_apagar;
                     this.so_se_faltar &= !ok;
                     this.rascunho = match (vazio, ok) {
                         (true, _) => EstadoDoRascunho::Nenhum,
@@ -1198,9 +1202,11 @@ impl NovaNota {
         });
         cx.spawn(async move |this, cx| {
             let fez = tarefa.await != Some(false);
-            this.update(cx, |this, _| {
+            this.update(cx, |this, cx| {
                 if this.versao == versao {
                     this.por_apagar = !fez;
+                    this.nao_saiu_da_pasta = !fez;
+                    cx.notify();
                 }
             })
             // CALADO-OK: a janela fechou; quem a fechou ja' tentou de novo

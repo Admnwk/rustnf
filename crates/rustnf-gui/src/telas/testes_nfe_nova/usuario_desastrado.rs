@@ -716,6 +716,7 @@ fn a_venda_digitada_vai_para_a_pasta_nova(cx: &mut TestAppContext) {
         if ocupada {
             let mut dela = c.servicos.ler_rascunho_nfe(&c.config).unwrap();
             dela.dados.nome = "Da pasta nova".into();
+            dela.dados.venda = "outra-venda".into();
             c.servicos.gravar_rascunho_nfe(&nova, &dela).unwrap();
         }
         configurar(cx, &c, &nova);
@@ -795,4 +796,25 @@ fn a_venda_esvaziada_nao_apaga_o_rascunho_da_pasta_nova(cx: &mut TestAppContext)
     assert!(fecha(cx, &c));
     assert!(c.servicos.ler_rascunho_nfe(&c.config).is_none());
     assert!(c.servicos.ler_rascunho_nfe(&nova).is_some());
+}
+
+/// Mudou a pasta para uma com outro rascunho, e so' foi a outro passo: isso nao passa por cima dele.
+#[gpui_kit::test]
+fn mudar_de_passo_nao_passa_por_cima_da_pasta_nova(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    venda_gravada(cx, &c);
+    let nova = a_empresa(&c, &c.config.emitente.cnpj, "pasta-nova");
+    let mut dela = c.servicos.ler_rascunho_nfe(&c.config).unwrap();
+    dela.dados.nome = "Da pasta nova".into();
+    dela.dados.venda = "outra-venda".into();
+    c.servicos.gravar_rascunho_nfe(&nova, &dela).unwrap();
+    configurar(cx, &c, &nova);
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            n.ir_para_o_passo(crate::modelo::nfe_nova::PassoNfe::OQueVendeu, window, cx);
+        });
+    })
+    .unwrap();
+    assert!(!fecha(cx, &c));
+    assert_eq!(c.servicos.ler_rascunho_nfe(&nova), Some(dela));
 }

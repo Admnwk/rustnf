@@ -536,6 +536,7 @@ fn o_cupom_aberto_vai_para_a_pasta_nova(cx: &mut TestAppContext) {
         std::fs::create_dir_all(&nova.notas.pasta).unwrap();
         let mut dela = cx.update(|cx| c.caixa.read(cx).cupom.clone());
         dela.itens.push(dela.itens[0].clone());
+        dela.venda = "outra-venda".into();
         if ocupada {
             c.servicos.gravar_rascunho_caixa(&nova, &dela).unwrap();
         }
@@ -628,4 +629,26 @@ fn a_venda_logo_depois_de_mudar_a_pasta_grava_a_identidade(cx: &mut TestAppConte
         assert_eq!(gravado.venda, k.cupom.venda);
     })
     .unwrap();
+}
+
+/// O cadastro da pasta nova muda a classificacao do item: isso nao e' a pessoa mexendo, e o outro cupom da pasta fica.
+#[gpui_kit::test]
+fn a_classificacao_do_cadastro_nao_passa_por_cima_da_pasta_nova(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    cupom_gravado(cx, &c);
+    let mut nova = c.config.clone();
+    nova.notas.pasta = a_empresa_b(&c).notas.pasta;
+    std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+    let mut dela = cx.update(|cx| c.caixa.read(cx).cupom.clone());
+    dela.venda = "outra-venda".into();
+    c.servicos.gravar_rascunho_caixa(&nova, &dela).unwrap();
+    configurar(cx, &c, &nova);
+    cx.update(|cx| {
+        c.caixa.update(cx, |k, cx| {
+            k.cupom.itens[0].class_trib = "000000".into();
+            k.seguir_a_classificacao(cx);
+        });
+    });
+    assert!(!fecha(cx, &c));
+    assert_eq!(c.servicos.ler_rascunho_caixa(&nova), Some(dela));
 }

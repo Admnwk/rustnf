@@ -191,6 +191,8 @@ pub(super) struct NovaNfe {
     por_apagar: bool,
     /// A gravacao agendada e' so' porque a pasta mudou: o rascunho que a pasta nova ja' tem nao se perde.
     so_se_faltar: bool,
+    /// A pasta nao deixou apagar o rascunho de antes, e a pessoa ainda nao foi avisada.
+    pub(super) nao_saiu_da_pasta: bool,
     /// O que a verificacao da SEFAZ disse (para oferecer a contingencia).
     pub(super) status: Option<ResultadoSefaz>,
     pub(super) verificando: bool,
@@ -307,6 +309,7 @@ impl NovaNfe {
             versao: 0,
             por_apagar: false,
             so_se_faltar: false,
+            nao_saiu_da_pasta: false,
             status: None,
             verificando: false,
             motivo,
@@ -415,8 +418,7 @@ impl NovaNfe {
         let pasta_mudou = crate::servicos::outra_pasta(&self.config, &config);
         let trocou = self.carregada && pasta_mudou;
         // a mesma empresa em outra pasta: o que esta' na tela vai para a pasta nova, que e' a unica que se le depois
-        let leva = (pasta_mudou && !outra_empresa && editando && !self.dados.vazio())
-            .then(|| self.so_se_faltar || !self.rascunho_por_gravar());
+        let leva = pasta_mudou && !outra_empresa && editando && !self.dados.vazio();
         let esvazia = outra_empresa
             && tinha_empresa
             && (trocou || !self.dados.vazio())
@@ -431,9 +433,9 @@ impl NovaNfe {
         if esvazia {
             self.esvaziar(window, cx);
         }
-        if let Some(so_se_faltar) = leva {
+        if leva {
+            self.so_se_faltar = true;
             self.agendar_rascunho(cx);
-            self.so_se_faltar = so_se_faltar;
         }
         if primeira || (pronta && pasta_mudou) {
             self.carregada = true;
@@ -752,6 +754,8 @@ impl NovaNfe {
         self.recuperado = false;
         self.status = None;
         self.epec_aberto = false;
+        // foi a pessoa que mexeu: o rascunho passa por cima do que houver na pasta
+        self.so_se_faltar = false;
         self.agendar_rascunho(cx);
         cx.notify();
     }
@@ -1038,7 +1042,10 @@ impl NovaNfe {
             return;
         }
         if self.completar_a_classificacao(window, cx) {
+            // nao foi a pessoa que mexeu: a marca de nao passar por cima do rascunho da pasta continua
+            let so_se_faltar = self.so_se_faltar;
             self.mudou(cx);
+            self.so_se_faltar = so_se_faltar;
         }
         // sempre: a leitura que falhou, ou a que voltou a funcionar, muda o que a conferencia diz
         if self.passo == PassoNfe::Conferir {

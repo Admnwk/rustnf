@@ -783,6 +783,11 @@ impl Render for NovaNfe {
                 this.trocar_com_a_resposta_na_tela(window, cx);
             });
         }
+        if std::mem::take(&mut self.nao_saiu_da_pasta) {
+            cx.defer_in(window, |_, window, cx| {
+                crate::telas::troca_presa::avisar_que_nao_saiu(window, cx)
+            });
+        }
         if std::mem::take(&mut self.cadastro_relido) {
             cx.defer_in(window, |this, window, cx| {
                 this.aplicar_o_cadastro(window, cx)
