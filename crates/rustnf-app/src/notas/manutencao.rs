@@ -381,6 +381,7 @@ impl Notas {
                 versao: 1,
                 notas,
                 substituidas: Some(substituidas),
+                falta_ler: false,
             },
         )?;
         Ok(feito)

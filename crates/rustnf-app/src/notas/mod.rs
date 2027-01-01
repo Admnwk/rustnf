@@ -280,6 +280,9 @@ struct Indice {
     /// As chaves que notas desta pasta substituiram, estejam ou nao na lista. `None` = a lista e' de uma versao que nao anotava.
     #[serde(skip_serializing_if = "Option::is_none")]
     substituidas: Option<BTreeSet<String>>,
+    /// A leitura das substituicoes falhou com uma nota velha entrando: a proxima nota, velha ou nova, tenta de novo.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    falta_ler: bool,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -509,7 +512,7 @@ impl Notas {
             indice.substituidas = Some(BTreeSet::new());
             return BTreeSet::new();
         }
-        if indice.notas.iter().all(|r| r.emissao.as_str() < emissao) {
+        if !indice.falta_ler && indice.notas.iter().all(|r| r.emissao.as_str() < emissao) {
             return BTreeSet::new();
         }
         let lidas: Result<Vec<Option<String>>, ErroNotas> = (indice.notas.iter())
@@ -523,11 +526,15 @@ impl Notas {
             Ok(l) => {
                 let todas: BTreeSet<String> = l.into_iter().flatten().collect();
                 indice.substituidas = Some(todas.clone());
+                indice.falta_ler = false;
                 todas
             }
-            // CALADO-OK: o XML que nao se leu agora nao impede de guardar a nota que a Sefin autorizou; a lista segue sem a
-            // anotacao, e a proxima nota velha a procura de novo e acerta a que entrou sem ela
-            Err(_) => BTreeSet::new(),
+            // CALADO-OK: o XML que nao se leu agora nao impede de guardar a nota que a Sefin autorizou; a lista anota que falta
+            // ler, e a proxima nota, ou refazer a lista, acerta a que entrou sem isso
+            Err(_) => {
+                indice.falta_ler = true;
+                BTreeSet::new()
+            }
         }
     }
 

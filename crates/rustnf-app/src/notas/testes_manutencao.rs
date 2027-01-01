@@ -610,8 +610,8 @@ fn com_a_lista_sumida_nao_se_numera_e_o_xml_nao_se_perde() {
     assert!(!p.caminho().join("indice.json").exists());
 }
 
-/// A pasta de rede que falha bem na hora de procurar quem substituiu a original: ela entra como autorizada, e a nota velha seguinte a
-/// acerta.
+/// A pasta de rede que falha bem na hora de procurar quem substituiu a original: ela entra como autorizada, e a nota seguinte, velha
+/// ou nova, a acerta.
 #[test]
 fn a_original_que_entrou_com_a_pasta_falhando_se_acerta_na_seguinte() {
     let xml = xml_de_nota(44).replace(
@@ -645,8 +645,13 @@ fn a_original_que_entrou_com_a_pasta_falhando_se_acerta_na_seguinte() {
             continue;
         }
         enganadas += usize::from(situacao(&notas) == Situacao::Autorizada);
-        guardar_nota(&notas, 41);
+        let seguinte = xml_de_nota(45);
+        let mut registro = Registro::da_nfse(&ler_nfse(&seguinte).unwrap());
+        if n % 2 == 0 {
+            registro.emissao = "2026-10-30T10:00:00-03:00".into();
+        }
+        notas.guardar(&registro, &seguinte).unwrap();
         assert_eq!(situacao(&notas), Situacao::Substituida, "falha {n}");
     }
-    assert!(enganadas > 0, "controle: a falha nao pegou a leitura");
+    assert!(enganadas > 1, "controle: a falha nao pegou a leitura");
 }

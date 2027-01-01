@@ -367,4 +367,19 @@ async fn a_cancelada_com_a_lista_sumida_nao_volta_valendo() {
         c.notas.reindexar().unwrap();
         assert_eq!(c.notas.registro(&pendente).unwrap().situacao, esperado);
     }
+    // com a lista boa, ela guarda a marca, e refazer a lista nao a perde
+    c.notas
+        .concluir(
+            &pendente,
+            Situacao::Cancelada,
+            Some(&proc),
+            "135260000000077",
+            "101",
+        )
+        .unwrap();
+    for _ in 0..2 {
+        c.notas.reindexar().unwrap();
+        let ficou = c.notas.registro(&pendente).unwrap().situacao;
+        assert_eq!(ficou, Situacao::Cancelada);
+    }
 }
