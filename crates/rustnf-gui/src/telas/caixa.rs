@@ -20,7 +20,8 @@ use std::time::Duration;
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
-    AppContext as _, Context, Entity, EventEmitter, FocusHandle, ScrollHandle, Subscription, Window,
+    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, ScrollHandle, SharedString,
+    Subscription, Window,
 };
 use rustnf_app::config::Config;
 use rustnf_app::nfce::Pendente;
@@ -512,7 +513,7 @@ impl TelaCaixa {
     pub(super) fn carregar(&mut self, no_lugar: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.carregado = true;
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
-        let versao = self.versao;
+        let (versao, soltos) = (self.versao, self.soltos(cx));
         cx.spawn_in(window, async move |this, cx| {
             let (s, c) = (Arc::clone(&servicos), config.clone());
             let lido = cx
@@ -547,7 +548,7 @@ impl TelaCaixa {
                     this.pendentes_lidos = true;
                 }
                 // a venda que acabou de sair pode ainda estar na pasta nova: nao volta
-                let mudou = no_lugar && this.versao != versao;
+                let mudou = no_lugar && (this.versao != versao || this.soltos(cx) != soltos);
                 let volta = |r: &Cupom| {
                     if no_lugar {
                         return this.vendendo() && !mudou;
@@ -599,6 +600,11 @@ impl TelaCaixa {
         for e in [&self.e.recebido, &self.e.busca, &self.e.quantidade] {
             e.update(cx, |s, cx| s.set_value("", window, cx));
         }
+    }
+
+    /// O que esta' digitado e ainda nao entrou no cupom.
+    fn soltos(&self, cx: &App) -> [SharedString; 3] {
+        [&self.e.recebido, &self.e.busca, &self.e.quantidade].map(|e| e.read(cx).value())
     }
 
     /// O contexto (regime, numero, hoje) e o CSC de novo, fora da tela.

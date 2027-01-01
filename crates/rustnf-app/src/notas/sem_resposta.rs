@@ -99,10 +99,7 @@ impl Notas {
     /// # Errors
     ///
     /// Os de [`Notas::anotar_sem_resposta`].
-    pub fn a_mesma_sem_resposta(
-        &self,
-        s: &SemResposta,
-    ) -> Result<Option<SemResposta>, ErroNotas> {
+    pub fn a_mesma_sem_resposta(&self, s: &SemResposta) -> Result<Option<SemResposta>, ErroNotas> {
         let caminho = self.caminho_sem_resposta(s)?;
         let _trava = Trava::obter(&self.pasta)?;
         ler_se_existe(&caminho)
