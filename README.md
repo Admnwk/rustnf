@@ -33,8 +33,10 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 * **Motor:** o mesmo código Rust na biblioteca, na linha de comando, na API HTTP, no MCP, no programa para Windows e
   no app; só as telas mudam.
 
-## Novidades da 0.66, da 0.65, da 0.64, da 0.63, da 0.62, da 0.61, da 0.60, da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
+## Novidades da 0.67, da 0.66, da 0.65, da 0.64, da 0.63, da 0.62, da 0.61, da 0.60, da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.67.0: o que a SEFAZ e a Sefin registraram não se perde quando a lista de notas some.** A nota autorizada e o cancelamento ficam guardados na pasta, e refazer a lista
+  os encontra. Emitir a NF-e ou a venda do Caixa não passa mais por cima do rascunho de outra venda, e a exportação avisa quando uma nota não diz se é de teste.
 * **0.66.0: você escolhe com qual rascunho ficar.** Se a pasta de notas já tem outro rascunho, o programa para Windows avisa e mostra dois botões, em vez de gravar por
   cima dele. Uma venda da Stripe que você está resolvendo não vira segunda nota, e no celular o aviso de nota mensal não fecha mais o que você está preenchendo.
 * **0.65.0: o rascunho não some nem volta sozinho.** Se a pasta de notas não deixa guardar o que você digitou, o programa para Windows avisa antes de fechar. O que você
@@ -1512,7 +1514,7 @@ Com `--token-preparar-env`, as rotas de efeito fiscal (`/emitir`, `/cancelar`, `
 Nas rotas `/notas`, `/notas/totais`, `/notas/pacote` e `/notas/numeros`, um parâmetro de nome errado ou repetido é recusado (400), para um filtro
 ignorado não devolver as notas de todos os clientes como se fossem as pedidas. A lista traz 100 notas por página (`limite`, no máximo 1000) e diz em
 `faltam` quantas ficaram para a próxima (`pular`). A lista vai da mais nova para a mais velha: para uma nota
-emitida entre duas páginas não repetir nenhuma, peça a seguinte com `depois_de` (a `chave` da última nota que veio) no lugar de `pular`. Sem `mes`, vale o mês de hoje em Brasília. A nota de homologação só entra nos totais e no
+emitida entre duas páginas não repetir nenhuma, peça a seguinte com `depois_de` (a `chave` da última nota que veio) no lugar de `pular`. As faixas de `situacao=inutilizada` não têm chave: nelas só vale `pular`. Sem `mes`, vale o mês de hoje em Brasília. A nota de homologação só entra nos totais e no
 pacote do modelo que está configurado em teste, e o corpo diz quantas entraram (`homologacao_dentro`) ou ficaram fora (`homologacao_fora`). O que ficou
 incompleto no pacote está no `LEIA-ME.txt` dentro dele.
 

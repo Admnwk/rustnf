@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.67.0 - 2027-01-01
+
+### A lista de notas que some ou estraga no meio de um envio
+
+* **Cancelamento, carta de correção e inutilização** registrados enquanto a lista da pasta (`indice.json`) sumiu ou estragou ficam guardados ao lado da nota.
+  Refazer a lista (`reindexar`) os encontra. Antes a nota cancelada voltava como autorizada.
+* **Nota autorizada** nessa mesma situação também fica guardada, na NFS-e e na NF-e.
+* **Pasta usada por uma versão mais nova do programa.** A lista dela não passa mais por estragada, e não é refeita nem regravada por esta versão. Vale também para a lista das notas recebidas.
+* **Nota substituída** que chega à pasta depois da substituta já entra como substituída.
+
+### Emitir com outro rascunho na pasta (programa para Windows)
+
+* Emitir a NF-e ou a venda do Caixa não passa mais por cima do rascunho de outra venda que a pasta tem. Nada é enviado, e a tela pede para escolher antes: "Ficar com o da tela" ou "Abrir o da pasta".
+  Na contingência de uma nota já enviada, a tela avisa, e o segundo clique emite.
+
+### Exportar a lista (programa para Windows)
+
+* **Pasta de destino que falha por um instante** não faz mais a lista nova trocar a `notas.csv` que já estava lá.
+* **Nota que não diz se é de teste** (XML ilegível ou sem o ambiente) é contada no aviso da exportação, para você conferir antes de mandar ao contador.
+
+### Linha de comando, API e agente
+
+* **Pedido confirmado que não fechou.** Se a pasta para de gravar com a nota no ar, a resposta da Sefin ou da SEFAZ aparece junto com o aviso de que o pedido ficou aberto. Antes só o erro da pasta aparecia.
+* **Cancelamento de NFS-e recusado:** se a Sefin não responde se a nota já estava cancelada, a mensagem manda consultar a nota antes de pedir de novo.
+* **Chave de idempotência que não grava:** se o pedido criado também não pôde ser retirado, o erro diz qual ficou à espera.
+* **Notas recebidas:** um documento que a SEFAZ não tem mais deixa de ser pedido na terceira resposta e não atrasa os outros (`ilegiveis_sem_volta` no cursor). A espera gravada com o relógio do computador adiantado não aparece mais no cursor.
+* **Lista das faixas inutilizadas:** `depois_de` é recusado com a explicação. Para a página seguinte, use `pular`.
+
 ## 0.66.0 - 2027-01-01
 
 ### O rascunho da nota, da NF-e e do Caixa (programa para Windows)
@@ -95,7 +123,7 @@
 
 ### Regra fiscal
 
-* **PIS e COFINS na NF-e e no cupom do regime normal, feitos na janela,** deixam de ser destacados quando começa a cobrança da CBS (hoje, 01/03/2027).
+* **PIS e COFINS na NF-e e no cupom do regime normal, feitos no programa para Windows,** deixam de ser destacados quando começa a cobrança da CBS (hoje, 01/03/2027).
 * **Simples acima do sublimite (CRT 2):** o PIS e a COFINS seguem no DAS (CST 49). A tela os destacava como no regime normal.
   Se um produto do cadastro tem o CST 01 ou 02, escolha o regime em Configurações, seção NF-e: o campo não aparecia nesse caso, e o Caixa não deixava vender.
 * **CNPJ com letras** busca, baixa e manifesta as NF-e recebidas.
