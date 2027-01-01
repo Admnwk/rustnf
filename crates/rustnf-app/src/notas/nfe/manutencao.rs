@@ -406,9 +406,24 @@ impl NotasNfe {
                 .sort_by(|a, b| (&a.tipo, a.sequencia).cmp(&(&b.tipo, b.sequencia)));
             if let Some(a) = anterior.notas.iter().find(|a| a.chave == r.chave) {
                 (r.desde, r.tentativas, r.ultima) = (a.desde, a.tentativas, a.ultima);
-                // a cancelada que so' a consulta mostrou, sem o evento, nao tem arquivo que o diga: so' o indice sabe
-                if a.situacao == Situacao::Cancelada && r.situacao == Situacao::Autorizada {
-                    r.situacao = Situacao::Cancelada;
+                // a cancelada ou denegada que so' a consulta mostrou, sem o evento ou sem o `nfeProc`, nao tem arquivo que o diga:
+                // so' o indice sabe. A assinada sozinha a traria como pendente, e o `nfeProc` da cancelada, como autorizada
+                let final_do_indice = match a.situacao {
+                    Situacao::Cancelada => matches!(
+                        r.situacao,
+                        Situacao::Autorizada | Situacao::Pendente | Situacao::Epec
+                    ),
+                    Situacao::Denegada => {
+                        matches!(r.situacao, Situacao::Pendente | Situacao::Epec)
+                    }
+                    _ => false,
+                };
+                if final_do_indice {
+                    r.situacao = a.situacao;
+                    if r.protocolo.is_empty() {
+                        r.protocolo.clone_from(&a.protocolo);
+                    }
+                    r.cstat.clone_from(&a.cstat);
                 }
                 // so' o indice sabe que a SEFAZ tem a nota com outro conteudo (a pasta so' tem a assinada). Sem ele, a nota
                 // volta como pendente, e a consulta da retomada acha isso de novo

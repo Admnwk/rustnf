@@ -383,3 +383,30 @@ async fn a_cancelada_com_a_lista_sumida_nao_volta_valendo() {
         assert_eq!(ficou, Situacao::Cancelada);
     }
 }
+
+/// A consulta que diz "cancelada" ou "denegada" sem trazer o protocolo: so' a lista sabe, e refaze-la nao devolve a nota a' retomada.
+#[tokio::test]
+async fn o_fim_que_so_a_lista_sabe_nao_se_perde_ao_refazer() {
+    for (situacao, cstat) in [(Situacao::Cancelada, "101"), (Situacao::Denegada, "301")] {
+        for em_epec in [false, true] {
+            let c = pasta_cheia("nfe-man-fim-sem-proc").await;
+            let lista = c.notas.listar().unwrap();
+            let pendente = lista.iter().find(|r| r.numero == "2").unwrap();
+            if em_epec {
+                c.notas.marcar_epec(&pendente.chave).unwrap();
+            }
+            c.notas
+                .concluir(&pendente.chave, situacao, None, "", cstat)
+                .unwrap();
+            for _ in 0..2 {
+                c.notas.reindexar().unwrap();
+                let r = c.notas.registro(&pendente.chave).unwrap();
+                assert_eq!(
+                    (r.situacao, r.cstat.as_str()),
+                    (situacao, cstat),
+                    "{em_epec}"
+                );
+            }
+        }
+    }
+}
