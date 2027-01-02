@@ -549,8 +549,10 @@ impl TelaCaixa {
                 this.cadastro = produtos.cadastro;
                 this.aviso_cadastro = produtos.aviso;
                 this.leitura_ruim = !produtos.lida;
-                this.contexto = contexto;
-                this.csc = csc;
+                if this.config == config {
+                    this.contexto = contexto;
+                    this.csc = csc;
+                }
                 if let Some(p) = pendentes {
                     this.pendentes = p;
                     this.pendentes_lidos = true;
@@ -625,10 +627,15 @@ impl TelaCaixa {
                     (
                         servicos.contexto_do_caixa(&config),
                         servicos.estado_do_csc(&config),
+                        config,
                     )
                 })
                 .await;
             this.update(cx, |this, cx| {
+                // a configuracao mudou enquanto se lia, e a leitura dela vem ai': o regime de uma empresa nao vale para outra
+                if this.config != r.2 {
+                    return;
+                }
                 this.contexto = r.0;
                 this.csc = r.1;
                 cx.notify();
@@ -654,10 +661,14 @@ impl TelaCaixa {
         }
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
         cx.spawn(async move |this, cx| {
-            let lido = cx
-                .background_spawn(async move { servicos.ler_produtos(&config) })
+            let (lido, config) = cx
+                .background_spawn(async move { (servicos.ler_produtos(&config), config) })
                 .await;
             this.update(cx, |this, cx| {
+                // a pasta mudou enquanto se lia: os produtos sao da outra, e a leitura desta vem ai'
+                if crate::servicos::outra_pasta(&this.config, &config) {
+                    return;
+                }
                 (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
                 this.seguir_a_classificacao(cx);
                 cx.notify();
@@ -675,10 +686,13 @@ impl TelaCaixa {
         }
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
         cx.spawn(async move |this, cx| {
-            let r = cx
-                .background_spawn(async move { servicos.pendentes_nfce(&config) })
+            let (r, config) = cx
+                .background_spawn(async move { (servicos.pendentes_nfce(&config), config) })
                 .await;
             this.update(cx, |this, cx| {
+                if crate::servicos::outra_pasta(&this.config, &config) {
+                    return;
+                }
                 if let Ok(p) = r {
                     this.pendentes = p;
                     this.pendentes_lidos = true;
@@ -1068,7 +1082,7 @@ impl TelaCaixa {
         }
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
         cx.spawn_in(window, async move |this, cx| {
-            let (lido, r) = cx
+            let (lido, r, config) = cx
                 .background_spawn(async move {
                     let lido = servicos.ler_produtos(&config);
                     let r = if lido.lida {
@@ -1078,10 +1092,16 @@ impl TelaCaixa {
                             "O cadastro de produtos não se lê agora, e é nele que se corrige o cupom: tente de novo.".into(),
                         ))
                     };
-                    (lido, r)
+                    (lido, r, config)
                 })
                 .await;
             this.update_in(cx, |this, window, cx| {
+                // o cupom da outra pasta sairia pela empresa de agora
+                if crate::servicos::outra_pasta(&this.config, &config) {
+                    this.erro = Some("A pasta de notas mudou enquanto a nota era lida: escolha de novo a nota a corrigir.".into());
+                    cx.notify();
+                    return;
+                }
                 (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
                 // o cupom comecado enquanto a nota era lida ganha: nada se sobrescreve
                 if this.vendendo() && this.cupom.vazio() {
@@ -1356,6 +1376,13 @@ impl TelaCaixa {
         if self.retomada_presa(cx) {
             return;
         }
+        if self.desfecho.is_some()
+            && crate::servicos::outra_pasta(&self.config, &self.config_do_desfecho)
+        {
+            self.erro = Some("A nota da última venda está na pasta de notas de antes: volte para aquela empresa ou pasta para retomar.".into());
+            cx.notify();
+            return;
+        }
         let n = self.pendentes.len().max(1);
         self.dialogo.update(cx, |d, cx| {
             d.iniciar(
@@ -1403,7 +1430,7 @@ impl TelaCaixa {
         self.cupom_do_desfecho = EstadoDoCupom::Gerando;
         self.erro = None;
         cx.notify();
-        let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
+        let (servicos, config) = (Arc::clone(&self.servicos), self.config_do_desfecho.clone());
         cx.spawn(async move |this, cx| {
             let r = cx
                 .background_spawn(async move {
@@ -1439,7 +1466,7 @@ impl TelaCaixa {
             return;
         };
         self.erro = None;
-        let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
+        let (servicos, config) = (Arc::clone(&self.servicos), self.config_do_desfecho.clone());
         cx.spawn(async move |this, cx| {
             let r = cx
                 .background_spawn(async move {

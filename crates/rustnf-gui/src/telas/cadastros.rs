@@ -315,6 +315,11 @@ impl TelaCadastros {
             None => format!("{o_que} foi guardado no cadastro da pasta de notas de antes, como estava ao clicar em Guardar."),
             Some(e) => format!("{o_que} não foi guardado no cadastro da pasta de notas de antes. {e}"),
         };
+        self.avisar(texto);
+    }
+
+    /// Poe `texto` no aviso da tela, depois do que ela ja' dizia.
+    fn avisar(&mut self, texto: String) {
         let texto = match self.aviso.take() {
             Some((_, antes)) => format!("{antes} {texto}"),
             None => texto,

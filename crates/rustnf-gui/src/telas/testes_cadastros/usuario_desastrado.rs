@@ -292,3 +292,110 @@ fn o_cadastro_que_falha_depois_da_troca_de_empresa_deixa_aviso(cx: &mut TestAppC
         assert!(aviso.contains(quem), "{aviso}");
     }
 }
+
+/// A mesma empresa mudou so' a pasta enquanto o cadastro novo gravava, e a pessoa seguiu digitando: o Guardar seguinte o cria na pasta
+/// nova, com o que ela digitou.
+#[gpui_kit::test]
+fn o_cadastro_que_se_digita_entra_na_pasta_nova(cx: &mut TestAppContext) {
+    use crate::modelo::cadastro_form::{CampoServico, FormServico};
+    for servico in [false, true] {
+        let c = cenario(cx);
+        aberta(cx, &c, 4);
+        let nova = c.pasta.caminho().join("notas-novas");
+        std::fs::create_dir_all(&nova).unwrap();
+        let mut config = c.config.clone();
+        config.notas.pasta = nova.to_string_lossy().into_owned();
+        if servico {
+            let modelo = servicos_do_disco(&c)[0].clone();
+            let mut f = FormServico::do_servico(&modelo);
+            f.definir(CampoServico::Codigo, "S-9");
+            cx.update_window(c.janela.into(), |_, window, cx| {
+                c.tela.update(cx, |t, cx| t.novo_servico_com(f, window, cx));
+            })
+            .unwrap();
+        } else {
+            novo_cliente(cx, &c, "novo1", "Novo Um", "12345678909");
+        }
+        for vez in 0..2 {
+            cx.update_window(c.janela.into(), |_, window, cx| {
+                c.tela.update(cx, |t, cx| {
+                    if servico {
+                        t.guardar_servico(window, cx);
+                    } else {
+                        t.guardar_cliente(window, cx);
+                    }
+                    assert!(t.salvando);
+                    if vez == 0 {
+                        t.form_servico.definir(CampoServico::Descricao, "Depois");
+                        t.form_cliente.definir(CampoCliente::Nome, "Novo Depois");
+                        t.definir_config(config.clone(), true, cx);
+                    }
+                });
+            })
+            .unwrap();
+            let tela = c.tela.clone();
+            esperar_ate(cx, "o fim da gravacao", move |cx| {
+                cx.update(|cx| !tela.read(cx).salvando)
+            });
+            cx.run_until_parked();
+        }
+        let la = Cadastros::abrir(&nova).unwrap();
+        let achou = if servico {
+            la.servicos().listar("").unwrap()[0].descricao == "Depois"
+        } else {
+            la.clientes().listar("").unwrap()[0].nome == "Novo Depois"
+        };
+        assert!(achou, "servico={servico}");
+    }
+}
+
+/// O Apagar termina depois da troca de empresa: o cadastro de mesmo nome que se edita na outra continua aberto, e o aviso diz de onde
+/// saiu o apagado.
+#[gpui_kit::test]
+fn o_apagar_da_outra_empresa_nao_fecha_o_cadastro_desta(cx: &mut TestAppContext) {
+    for servico in [false, true] {
+        let c = cenario(cx);
+        aberta(cx, &c, 4);
+        let (um, outro) = (
+            clientes_do_disco(&c)[0].clone(),
+            servicos_do_disco(&c)[0].clone(),
+        );
+        let mut config = c.config.clone();
+        config.emitente.cnpj = "11222333000262".into();
+        config.notas.pasta = (c.pasta.caminho().join("outra"))
+            .to_string_lossy()
+            .into_owned();
+        std::fs::create_dir_all(&config.notas.pasta).unwrap();
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.tela.update(cx, |t, cx| {
+                if servico {
+                    t.apagar_servico(&outro.codigo, window, cx);
+                } else {
+                    t.apagar_cliente(&um.apelido, window, cx);
+                }
+                t.definir_config(config.clone(), true, cx);
+                // a lista que a tela ainda tem faz as vezes da pasta nova com o mesmo nome
+                t.clientes = vec![um.clone()];
+                t.servicos_achados = vec![outro.clone()];
+                if servico {
+                    t.editar_servico(&outro.codigo, window, cx);
+                } else {
+                    t.editar_cliente(&um.apelido, window, cx);
+                }
+                assert!(t.edicao != Edicao::Nenhuma);
+            });
+        })
+        .unwrap();
+        let tela = c.tela.clone();
+        esperar_ate(cx, "o aviso do apagado", move |cx| {
+            cx.update(|cx| {
+                (tela.read(cx).aviso.as_ref())
+                    .is_some_and(|(_, a)| a.contains("foi apagado do cadastro da pasta"))
+            })
+        });
+        assert!(
+            cx.update(|cx| c.tela.read(cx).edicao != Edicao::Nenhuma),
+            "servico={servico}"
+        );
+    }
+}

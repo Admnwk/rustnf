@@ -1101,3 +1101,78 @@ fn o_aviso_procura_a_nota_na_pasta_em_que_a_venda_saiu(cx: &mut TestAppContext) 
         assert_eq!(k.config.notas.pasta, outra.notas.pasta);
     });
 }
+
+/// A leitura que comecou antes da troca de empresa chega depois dela: os produtos, o regime e as notas por transmitir sao da outra, e
+/// nao entram no Caixa de agora. A nota a corrigir tambem nao.
+#[gpui_kit::test]
+fn a_leitura_da_empresa_de_antes_nao_entra_no_caixa_de_agora(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Fora, false, false);
+    mostrar_o_caixa(cx, &c);
+    vender_dois_cafes_com_cinquenta(cx, &c);
+    tecla(cx, &c, "ctrl-enter");
+    let d = esperar_o_desfecho(cx, &c);
+    let chave = d.chave().unwrap().to_string();
+    let mut b = c.config.clone();
+    b.emitente.cnpj = "11222333000262".into();
+    b.notas.pasta = (c._pasta.caminho().join("empresa-b"))
+        .to_string_lossy()
+        .into_owned();
+    std::fs::create_dir_all(&b.notas.pasta).unwrap();
+    for trocou in [true, false] {
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.caixa.update(cx, |k, cx| {
+                k.config = c.config.clone();
+                k.erro = None;
+                k.reler_o_cadastro(cx);
+                k.atualizar_o_contexto(cx);
+                k.recarregar_pendentes(cx);
+                k.corrigir_a_recusada(chave.clone(), window, cx);
+                k.cadastro.produtos.clear();
+                k.pendentes.clear();
+                k.contexto.numero_provisorio = 777;
+                if trocou {
+                    k.config = b.clone();
+                }
+            });
+        })
+        .unwrap();
+        let caixa = c.caixa.clone();
+        if !trocou {
+            esperar_ate(cx, "a leitura desta", move |cx| {
+                cx.update(|cx| {
+                    let k = caixa.read(cx);
+                    !k.cadastro.produtos.is_empty()
+                        && !k.pendentes.is_empty()
+                        && k.contexto.numero_provisorio != 777
+                })
+            });
+            continue;
+        }
+        esperar_ate(cx, "o motivo", move |cx| {
+            cx.update(|cx| (caixa.read(cx).erro.as_ref()).is_some_and(|e| e.contains("mudou")))
+        });
+        for _ in 0..20 {
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.caixa.update(cx, |k, cx| {
+                assert!(k.cadastro.produtos.is_empty() && k.pendentes.is_empty());
+                assert_eq!(k.contexto.numero_provisorio, 777);
+                // a nota da ultima venda e' da outra: retomar aqui nao a acharia
+                k.erro = None;
+                k.retomar_do_desfecho(window, cx);
+                assert!((k.erro.as_ref()).is_some_and(|e| e.contains("pasta de notas de antes")));
+                // o cupom dela, sim: o arquivo sai da pasta da venda
+                k.abrir_o_cupom(cx);
+                k.salvar_escpos(cx);
+            });
+        })
+        .unwrap();
+        let abridor = c.abridor.clone();
+        esperar_ate(cx, "o cupom e o da impressora", move |_| {
+            abridor.pedidos().len() == 2
+        });
+        assert_eq!(cx.update(|cx| c.caixa.read(cx).erro.clone()), None);
+    }
+}

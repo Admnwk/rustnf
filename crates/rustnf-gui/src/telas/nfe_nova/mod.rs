@@ -635,10 +635,14 @@ impl NovaNfe {
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         cx.spawn(async move |this, cx| {
-            let lido = cx
-                .background_spawn(async move { servicos.ler_produtos(&config) })
+            let (lido, config) = cx
+                .background_spawn(async move { (servicos.ler_produtos(&config), config) })
                 .await;
             this.update(cx, |this, cx| {
+                // a pasta mudou enquanto se lia: os produtos sao da outra, e a leitura desta vem ai'
+                if crate::servicos::outra_pasta(&this.config, &config) {
+                    return;
+                }
                 (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
                 this.cadastro_relido = true;
                 cx.notify();
@@ -664,15 +668,20 @@ impl NovaNfe {
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         cx.spawn(async move |this, cx| {
-            let (ctx, pendentes) = cx
+            let (ctx, pendentes, config) = cx
                 .background_spawn(async move {
                     (
                         servicos.contexto_da_nfe(&config),
                         servicos.pendentes_nfe(&config),
+                        config,
                     )
                 })
                 .await;
             this.update(cx, |this, cx| {
+                // a configuracao mudou enquanto se lia, e a leitura dela vem ai': o regime de uma empresa nao vale para outra
+                if this.config != config {
+                    return;
+                }
                 this.ctx = ctx;
                 this.pendentes = pendentes;
                 cx.notify();

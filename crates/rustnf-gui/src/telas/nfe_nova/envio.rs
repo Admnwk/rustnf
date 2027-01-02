@@ -734,10 +734,14 @@ impl NovaNfe {
             let r = cx
                 .background_spawn(async move { s2.guardar_produtos(&c2, novos) })
                 .await;
-            let lido = cx
-                .background_spawn(async move { servicos.ler_produtos(&config) })
+            let (lido, config) = cx
+                .background_spawn(async move { (servicos.ler_produtos(&config), config) })
                 .await;
             this.update(cx, |this, cx| {
+                // a pasta ja' e' outra: os produtos entraram no cadastro da nota, e nao no que a tela mostra
+                if crate::servicos::outra_pasta(&this.config, &config) {
+                    return;
+                }
                 if let Ok(n) = r {
                     this.produtos_guardados = Some(n);
                 }

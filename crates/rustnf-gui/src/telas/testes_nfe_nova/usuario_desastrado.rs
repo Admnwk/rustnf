@@ -1315,12 +1315,13 @@ fn o_produto_apagado_sai_da_lista_mesmo_sem_reler(cx: &mut TestAppContext) {
     };
     cx.update(|cx| {
         c.produtos.update(cx, |t, _| {
-            t.apagou(&t.o_que_vai(), &p.codigo, sem_ler(), &c.config);
+            t.apagou(&t.o_que_vai(), &p, sem_ler(), &c.config);
             assert_eq!(t.total(), 2);
             // o da pasta de antes nao mexe na lista de agora
             let mut outra = c.config.clone();
             outra.notas.pasta.push_str("-b");
-            t.apagou(&t.o_que_vai(), "qualquer", sem_ler(), &outra);
+            let q = c.servicos.ler_produtos(&c.config).cadastro.produtos[1].clone();
+            t.apagou(&t.o_que_vai(), &q, sem_ler(), &outra);
             assert_eq!(t.total(), 2);
         });
     });
@@ -1348,7 +1349,10 @@ fn a_pasta_que_muda_no_meio_fecha_o_produto_ja_resolvido(cx: &mut TestAppContext
                 assert!(t.tem_o_que_perder(), "a mesma empresa: o formulario fica");
                 let lido = c.servicos.ler_produtos(&c.config);
                 match caso {
-                    "apagou" => t.apagou(&aberto, &p.codigo, lido, &c.config),
+                    "apagou" => {
+                        t.apagou(&aberto, &p, lido, &c.config);
+                        assert!((t.aviso_na_tela()).is_some_and(|a| a.contains("foi apagado")));
+                    }
                     "guardou" => {
                         t.salvou(&aberto, Ok(p.clone()), lido, &c.config);
                         assert!((t.aviso_na_tela()).is_some_and(|a| a.contains("foi guardado")));
@@ -1364,6 +1368,49 @@ fn a_pasta_que_muda_no_meio_fecha_o_produto_ja_resolvido(cx: &mut TestAppContext
                 assert_eq!(t.tem_o_que_perder(), caso == "falhou", "{caso}");
                 assert_eq!(t.erro_atual().is_some(), caso == "falhou", "{caso}");
             });
+        });
+    }
+}
+
+/// A leitura que comecou antes da troca de empresa chega depois dela: os produtos, o regime e o numero sao da outra, e nao entram.
+#[gpui_kit::test]
+fn a_leitura_da_empresa_de_antes_nao_entra_na_de_agora(cx: &mut TestAppContext) {
+    use crate::modelo::nfe_produtos::Cadastro;
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    mostrar_a_nova_nfe(cx, &c);
+    cx.run_until_parked();
+    let b = a_empresa(&c, "11222333000262", "empresa-b");
+    for trocou in [true, false] {
+        cx.update(|cx| {
+            c.nova.update(cx, |n, cx| {
+                n.config = c.config.clone();
+                n.reler_o_cadastro(cx);
+                n.atualizar_o_contexto(cx);
+                n.cadastro = Cadastro::default();
+                n.ctx.numero_provisorio = 777;
+                if trocou {
+                    n.config = b.clone();
+                }
+            });
+        });
+        if !trocou {
+            let nova = c.nova.clone();
+            esperar_ate(cx, "a leitura desta", move |cx| {
+                cx.update(|cx| {
+                    let n = nova.read(cx);
+                    !n.cadastro.produtos.is_empty() && n.ctx.numero_provisorio != 777
+                })
+            });
+            continue;
+        }
+        for _ in 0..20 {
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        cx.update(|cx| {
+            let n = c.nova.read(cx);
+            assert!(n.cadastro.produtos.is_empty());
+            assert_eq!(n.ctx.numero_provisorio, 777);
         });
     }
 }

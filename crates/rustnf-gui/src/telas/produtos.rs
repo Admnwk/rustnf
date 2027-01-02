@@ -520,7 +520,7 @@ impl TelaProdutos {
     pub(super) fn apagar(&mut self, p: Produto, window: &mut Window, cx: &mut Context<Self>) {
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
-        let codigo = p.codigo.clone();
+        let apagado = p.clone();
         let aberto = self.o_que_vai();
         cx.spawn_in(window, async move |this, cx| {
             let r = cx
@@ -532,7 +532,7 @@ impl TelaProdutos {
                 .await;
             this.update_in(cx, |this, window, cx| {
                 match r {
-                    Ok((lido, config)) => this.apagou(&aberto, &codigo, lido, &config),
+                    Ok((lido, config)) => this.apagou(&aberto, &apagado, lido, &config),
                     Err(e) => window.push_notification(
                         Notification::warning(e.texto()).title("Não foi possível apagar"),
                         cx,
@@ -545,18 +545,26 @@ impl TelaProdutos {
         .detach();
     }
 
-    /// O produto de `codigo` saiu do cadastro, e a lista se releu (`lido`) da pasta de `config`. `aberto` e' o formulario como estava
+    /// O produto `p` saiu do cadastro, e a lista se releu (`lido`) da pasta de `config`. `aberto` e' o formulario como estava
     /// ao mandar apagar.
-    pub(super) fn apagou(&mut self, aberto: &Enviado, codigo: &str, lido: Lido, config: &Config) {
+    pub(super) fn apagou(&mut self, aberto: &Enviado, p: &Produto, lido: Lido, config: &Config) {
         let daqui = !crate::servicos::outra_pasta(&self.config, config);
         let releu = lido.lida;
         self.receber(lido, config);
         if daqui && !releu {
-            self.cadastro.produtos.retain(|p| p.codigo != codigo);
+            self.cadastro.produtos.retain(|q| q.codigo != p.codigo);
+        }
+        if !daqui {
+            // a lista de agora pode ter o mesmo produto, e sem o aviso pareceria que ele nao saiu
+            let texto = format!(
+                "O produto \"{}\" foi apagado do cadastro da pasta de notas de antes.",
+                p.descricao
+            );
+            self.aviso_da_troca = juntos(self.aviso_da_troca.take(), Some(texto));
         }
         // so' fecha o formulario do produto que saiu: o de outro (ou um novo) segue com o que foi digitado. Noutra pasta o mesmo
         // codigo pode ser de outro produto, e so' vale o formulario que ja' estava aberto
-        let o_que_saiu = (self.original.as_ref()).is_some_and(|o| o.codigo == codigo);
+        let o_que_saiu = (self.original.as_ref()).is_some_and(|o| o.codigo == p.codigo);
         if o_que_saiu && (daqui || self.abertura == aberto.abertura) {
             self.edicao = Edicao::Nenhuma;
             self.original = None;

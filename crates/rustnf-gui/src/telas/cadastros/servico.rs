@@ -278,8 +278,12 @@ impl TelaCadastros {
                     Ok(s) => {
                         if o_mesmo {
                             this.edicao = Edicao::Nenhuma;
-                        } else if this.abertura == abertura && this.edicao != Edicao::Nenhuma {
-                            // a pessoa seguiu digitando no mesmo: o proximo Guardar troca o que acabou de ser gravado
+                        } else if !noutra
+                            && this.abertura == abertura
+                            && this.edicao != Edicao::Nenhuma
+                        {
+                            // a pessoa seguiu digitando no mesmo: o proximo Guardar troca o que acabou de ser gravado (noutra pasta ele
+                            // nao esta', e o formulario segue como estava)
                             this.edicao = Edicao::EditarServico(s.codigo.clone());
                             this.servico_aberto = Some(s.clone());
                         }
@@ -364,6 +368,8 @@ impl TelaCadastros {
         cx: &mut Context<Self>,
     ) {
         let codigo = codigo.to_string();
+        let abertura = self.abertura;
+        let pasta = self.config.clone();
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
         cx.spawn_in(window, async move |this, cx| {
             let c = codigo.clone();
@@ -371,11 +377,19 @@ impl TelaCadastros {
                 .background_spawn(async move { servicos.apagar_cadastro::<Servico>(&config, &c) })
                 .await;
             this.update_in(cx, |this, window, cx| {
+                let noutra = crate::servicos::outra_pasta(&this.config, &pasta);
+                // noutra pasta o mesmo nome pode ser de outro cadastro: so' se fecha o formulario que ja' estava aberto
+                if r.is_ok()
+                    && this.edicao == Edicao::EditarServico(codigo.clone())
+                    && (!noutra || this.abertura == abertura)
+                {
+                    this.edicao = Edicao::Nenhuma;
+                }
                 match r {
+                    Ok(_) if noutra => this.avisar(format!(
+                        "O serviço '{codigo}' foi apagado do cadastro da pasta de notas de antes."
+                    )),
                     Ok(_) => {
-                        if this.edicao == Edicao::EditarServico(codigo.clone()) {
-                            this.edicao = Edicao::Nenhuma;
-                        }
                         window.push_notification(
                             Notification::success(format!("O serviço '{codigo}' foi apagado."))
                                 .title("Serviço apagado"),
