@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use rustnf::nfse::base::brasilia;
+use rustnf::nfse::base::fuso_do_municipio;
 use rustnf_app::certificado;
 use rustnf_app::config::Config;
 use rustnf_app::emissao::Emissor;
@@ -195,7 +195,7 @@ impl Servicos {
         let emissao = dh_emi(
             self.agora(),
             config.sefin.folga_relogio_s,
-            brasilia(),
+            fuso_do_municipio(&config.emitente.municipio),
             data_br_para_iso(&dados.competencia).as_deref(),
         );
         let mut pedido = congelar(dados, &ctx, reserva.numero, &emissao);

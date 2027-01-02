@@ -131,36 +131,42 @@ fn autorizada_guarda_o_xml_entra_no_indice_e_o_numero_avanca() {
     assert_eq!(pasta.proximo_numero("1").unwrap(), 2);
 }
 
-/// A competencia da tela e' o dia de Brasilia, e o `dhEmi` tem de ser contado no mesmo fuso: noutro, a Sefin recusa (E0015).
+/// O dia da tela (a competencia) e o do `dhEmi` se contam no mesmo fuso, o do municipio: noutro, perto da meia-noite, a Sefin recusa a
+/// nota por a competencia ser depois da emissao (E0015).
 #[test]
 fn perto_da_meia_noite_a_emissao_nunca_fica_antes_da_competencia_da_tela() {
     let mut e = ensaio(&[]);
-    // 00:00:30 de 21/11 em Brasilia, com a folga de 60 s: em Sao Paulo e em Rio Branco (onde ainda sao 22h de 20/11)
-    for (municipio, agora, esperada) in [
+    for (municipio, agora, competencia, emissao) in [
+        // 00:00:30 em Sao Paulo, com a folga de 60 s
         (
             "3550308",
             "2026-11-21T03:00:30Z",
+            "21/11/2026",
             "2026-11-21T00:00:00-03:00",
         ),
+        // o mesmo instante em Rio Branco ainda e' a vespera
         (
             "1200401",
             "2026-11-21T03:00:30Z",
-            "2026-11-21T00:00:00-03:00",
+            "20/11/2026",
+            "2026-11-20T21:59:30-05:00",
         ),
+        // 00:00:30 em Rio Branco
         (
             "1200401",
-            "2026-11-21T04:30:00Z",
-            "2026-11-21T01:29:00-03:00",
+            "2026-11-21T05:00:30Z",
+            "21/11/2026",
+            "2026-11-21T00:00:00-05:00",
         ),
     ] {
         e.config.emitente.municipio = municipio.into();
         let agora: DateTime<Utc> = agora.parse().unwrap();
         e.servicos.relogio = Arc::new(move || agora);
-        let t = e
-            .servicos
-            .congelar_pedido(&e.config, &nota_do_caso())
-            .unwrap();
-        assert_eq!(t.emissao, esperada, "{municipio} {agora}");
+        let mut nota = nota_do_caso();
+        nota.competencia = e.servicos.contexto_da_nota(&e.config).hoje();
+        assert_eq!(nota.competencia, competencia, "{municipio} {agora}");
+        let t = e.servicos.congelar_pedido(&e.config, &nota).unwrap();
+        assert_eq!(t.emissao, emissao, "{municipio} {agora}");
     }
 }
 

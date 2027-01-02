@@ -935,10 +935,10 @@ impl Motor {
         let emissao = rustnf_app::nucleo::dh_emi(
             chrono::Utc::now(),
             config.sefin.folga_relogio_s,
-            rustnf::nfse::base::brasilia(),
+            rustnf::nfse::base::fuso_do_municipio(&config.emitente.municipio),
             competencia.as_deref(),
         );
-        // a competencia e' o dia do dhEmi (Brasilia), nao o do relogio do aparelho: noutro fuso, perto da meia-noite,
+        // a competencia e' o dia do dhEmi (o do municipio da empresa), nao o do relogio do aparelho: noutro fuso, perto da meia-noite,
         // o dia local passaria do da emissao e a Sefin recusaria (E0015)
         congelado["competencia"] = Value::from(emissao.chars().take(10).collect::<String>());
         congelado["emissao"] = Value::from(emissao);
@@ -3517,7 +3517,7 @@ mod testes {
     }
 
     #[test]
-    fn competencia_e_o_dia_da_emissao_em_brasilia_nao_o_do_relogio_local() {
+    fn competencia_e_o_dia_da_emissao_no_municipio_nao_o_do_relogio_local() {
         let (_p, motor, config) = com_empresa("competencia");
         let gravador = Gravador::novo(&[(Status::Autorizada, 200, "")]);
         motor.emitir_com(&gravador, &config, &servico()).unwrap();

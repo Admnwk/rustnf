@@ -8,7 +8,8 @@
 
 use std::sync::Arc;
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
+use rustnf::nfse::base::fuso_do_municipio;
 use rustnf::reforma::aliquotas::Publicadas;
 use rustnf_app::config::{Config, Emitente};
 use rustnf_app::notas::NumeroReservado;
@@ -21,7 +22,7 @@ use super::mascara::{
 use super::nota::{DadosNota, Regime};
 
 /// O que a nota precisa saber do mundo: o emitente, as aliquotas publicadas, a folga do relogio, o ambiente e o dia
-/// de hoje (em Brasilia).
+/// de hoje (no fuso do municipio do emitente).
 #[derive(Debug, Clone)]
 pub struct Contexto {
     /// O `[emitente]` da configuracao.
@@ -45,7 +46,11 @@ impl Contexto {
             publicadas: config.publicadas(),
             folga_s: config.sefin.folga_relogio_s,
             ambiente: Ambiente::de_config(&config.sefin.ambiente),
-            hoje_iso: (agora - Duration::hours(3)).format("%Y-%m-%d").to_string(),
+            // o mesmo fuso do `dhEmi`: noutro, perto da meia-noite, a competencia da tela cairia depois da emissao (E0015)
+            hoje_iso: agora
+                .with_timezone(&fuso_do_municipio(&config.emitente.municipio))
+                .format("%Y-%m-%d")
+                .to_string(),
         }
     }
 
@@ -633,6 +638,17 @@ pub(crate) mod testes {
             let nota = Contexto::de_config(&config, agora).nota_nova();
             assert_eq!(nota.ibscbs_ativo, esperado, "op_simples {op}");
             assert_eq!(nota.competencia, "21/11/2026");
+        }
+    }
+
+    #[test]
+    fn o_dia_de_hoje_e_o_do_municipio_do_emitente() {
+        // 01:30 de 01/01 em Brasilia ainda e' 31/12 em Rio Branco
+        let agora = "2027-01-01T04:30:00Z".parse().unwrap();
+        for (municipio, hoje) in [("3550308", "01/01/2027"), ("1200401", "31/12/2026")] {
+            let mut config = config_do_caso();
+            config.emitente.municipio = municipio.into();
+            assert_eq!(Contexto::de_config(&config, agora).hoje(), hoje);
         }
     }
 

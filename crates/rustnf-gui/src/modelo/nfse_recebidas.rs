@@ -12,7 +12,7 @@
 use chrono::{DateTime, Utc};
 use rustnf::nfse::adn::ESPERA;
 use rustnf_app::notas::recebidas::{Papel, Recebida, SituacaoRecebida};
-use rustnf_app::notas::{chave_da_busca, codigo_da_busca, sem_acento, Situacao};
+use rustnf_app::notas::{chave_da_busca, codigo_da_busca, sem_acento, sem_rotulo, Situacao};
 use rustnf_app::recebidas::NumeracaoFora;
 use serde_json::Value;
 
@@ -290,7 +290,7 @@ impl ListaNfseRecebidas {
             .map(str::to_string)
             .collect();
         // uma chave colada (ou o comeco dela, 20 posicoes ou mais) acha a nota pela chave, com o `NFS` da frente ou sem ele
-        let chave = chave_da_busca(&codigo_da_busca(&self.busca));
+        let chave = chave_da_busca(sem_rotulo(&self.busca));
         self.visiveis = self
             .linhas
             .iter()
@@ -688,8 +688,18 @@ mod testes {
         assert_eq!(l.quantas(), 3);
         l.definir_busca("77");
         assert_eq!(l.quantas(), 4, "o numero da nota");
-        l.definir_busca(&"4".repeat(50));
-        assert_eq!(l.quantas(), 1);
+        for chave in ["4".repeat(50), format!("NFS{}", "4".repeat(50))] {
+            l.definir_busca(&chave);
+            assert_eq!(l.quantas(), 1, "{chave}");
+        }
+        // o documento com o nome ou com o numero da nota sao palavras, e nao uma chave
+        for palavras in [
+            "11.222.333/0001-81 sao joao",
+            "529.982.247-25 11222333000181 77",
+        ] {
+            l.definir_busca(palavras);
+            assert!(l.quantas() > 0, "{palavras}");
+        }
         l.definir_busca("zzz");
         assert!(l.sem_resultado());
         assert!(!l.vazia());

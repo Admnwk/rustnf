@@ -7,7 +7,8 @@
 * **NF-e e NFC-e de empresa com letras no CNPJ** agora saem. Antes o programa parava antes do envio, com "chave de acesso inválida", no programa para Windows, na linha de comando, na API e no MCP.
   Consultar, corrigir, cancelar, imprimir, retomar, exportar e refazer a lista também aceitam a chave com letras. A NFS-e já aceitava.
 * **Rejeição 539 (o número já foi usado por outra nota).** O programa lê a chave com letras que a SEFAZ manda e diz qual é a outra nota.
-* **Busca nas listas de notas.** O CNPJ com letras e a chave colada acham a nota, e uma empresa com os mesmos algarismos e outras letras não aparece no lugar.
+* **Busca nas listas de notas.** O CNPJ com letras e a chave colada acham a nota, e uma empresa com os mesmos algarismos e outras letras não aparece no lugar. O CNPJ junto com o nome ou com o número da nota também acha:
+  antes os dois juntos eram lidos como chave, e a lista voltava vazia.
 * **Compra governamental (`refDFeAnt`).** A chave do documento anterior aceita as letras.
 
 ### NFS-e para cliente do exterior (linha de comando, API e MCP)
@@ -19,6 +20,8 @@
 ### NFS-e logo depois da meia-noite
 
 * **Nota com a data de hoje no primeiro minuto do dia.** A folga do relógio punha a emissão em ontem, e o programa recusava a nota por a competência ser posterior (E0015). Com folga maior, a espera era maior, até 1 hora.
+* **Empresa no fuso de outro estado.** No programa para Windows e no celular, a data da nota é a do município da empresa, como já era na linha de comando e na API. Antes era a de Brasília: no Acre, a nota das 23h30 de
+  31/12 saía com a competência de janeiro.
 
 ## 0.68.0 - 2027-01-01
 

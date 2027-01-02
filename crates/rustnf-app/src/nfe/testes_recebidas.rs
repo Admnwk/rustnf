@@ -781,6 +781,41 @@ async fn listar_filtra_por_situacao_e_busca_sem_usar_a_rede() {
     assert_eq!(c.gravador.servicos().len(), 1);
 }
 
+/// A chave do fornecedor de CNPJ alfanumerico tem letras no meio: so' com os digitos dela, a busca nao acha a nota.
+#[tokio::test]
+async fn a_busca_acha_a_recebida_pela_chave_com_letras() {
+    let c = base();
+    let mut fornecedor = c.config.clone();
+    fornecedor.emitente.cnpj = "12ABC34501DE35".into();
+    let (xml, chave) = proc_nfe(&fornecedor, 1);
+    assert!(chave.contains("12ABC34501DE35"), "{chave}");
+    let outra = proc_nfe(&c.config, 2);
+    c.roteiro(vec![(
+        DIST,
+        lote(2, 2, &[doc_completa(1, &xml), doc_completa(2, &outra.0)]),
+    )]);
+    sincronizar(&c.ctx(), None).await.unwrap();
+    let em_grupos = rustnf::chave_dfe::formatar(&chave).to_lowercase();
+    for busca in [
+        chave.as_str(),
+        &em_grupos,
+        &format!("NFe{chave}"),
+        &chave[..24],
+        "12.ABC.345/01DE-35",
+    ] {
+        let achadas = listar(
+            &c.notas,
+            &FiltroRecebidas {
+                situacao: None,
+                busca: busca.to_string(),
+            },
+        )
+        .unwrap();
+        let chaves: Vec<&str> = achadas.iter().map(|r| r.chave.as_str()).collect();
+        assert_eq!(chaves, [chave.as_str()], "{busca}");
+    }
+}
+
 #[tokio::test]
 async fn sem_cnpj_ou_sem_pasta_a_mensagem_diz_o_que_configurar() {
     let c = base();
