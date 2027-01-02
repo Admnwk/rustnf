@@ -325,6 +325,7 @@ impl Servicos {
     ///
     /// [`ErroTela::Pasta`] sem a lista de notas na pasta escolhida (abrir a criaria vazia, e a nota pareceria nao existir) e
     /// [`ErroTela::LeituraDaPasta`] se a lista da pasta de agora nao se le.
+    #[cfg(windows)]
     pub fn config_da_nota_nfce(
         &self,
         agora: Config,
