@@ -22,7 +22,7 @@ pub struct Filtro {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Palavra {
     texto: String,
-    digitos: String,
+    codigo: String,
 }
 
 /// Minusculas e sem acento (so' as letras do portugues): a busca nao distingue `Joao` de `JOÃO`, nem do `JOÃO` com o
@@ -46,6 +46,30 @@ pub fn sem_acento(texto: &str) -> String {
 
 fn so_digitos(texto: &str) -> String {
     texto.chars().filter(char::is_ascii_digit).collect()
+}
+
+/// A palavra da busca como documento, numero ou chave: sem pontuacao, em maiusculas e a partir do primeiro algarismo (`CNPJ12.ABC...`
+/// e `NFe35...` perdem o rotulo). Vazia = nao tem algarismo. As letras do meio contam: sao as do CNPJ alfanumerico, e sem elas a busca
+/// acharia a empresa errada, com os mesmos algarismos.
+#[must_use]
+pub fn codigo_da_busca(texto: &str) -> String {
+    texto
+        .chars()
+        .skip_while(|c| !c.is_ascii_digit())
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_uppercase())
+        .collect()
+}
+
+/// A busca como chave da NF-e ou da NFC-e, inteira ou um trecho de 20 posicoes ou mais: so' algarismos, ou o comeco dela com letra so' no
+/// CNPJ (posicoes 7 a 18). Um nome comprido que comeca por numero nao vira chave.
+#[must_use]
+pub fn chave_dfe_da_busca(busca: &str) -> Option<String> {
+    let c = codigo_da_busca(busca);
+    let fora_do_cnpj = |(i, b): (usize, u8)| b.is_ascii_digit() || (6..18).contains(&i);
+    (c.len() >= MINIMO_DA_CHAVE
+        && (c.bytes().all(|b| b.is_ascii_digit()) || c.bytes().enumerate().all(fora_do_cnpj)))
+    .then_some(c)
 }
 
 /// `AAAA-MM-DD` com mes de 1 a 12 e dia de 1 a 31.
@@ -112,7 +136,7 @@ impl Filtro {
             palavras: sem_acento(busca)
                 .split_whitespace()
                 .map(|p| Palavra {
-                    digitos: so_digitos(p),
+                    codigo: codigo_da_busca(p),
                     texto: p.to_string(),
                 })
                 .collect(),
@@ -155,12 +179,12 @@ impl Filtro {
             return true;
         }
         let nome = sem_acento(&r.tomador_nome);
-        let documento = so_digitos(&r.tomador_documento);
+        let documento = codigo_da_busca(&r.tomador_documento);
         let numeros = format!("{} {}", so_digitos(&r.numero), so_digitos(&r.numero_dps));
         self.palavras.iter().all(|p| {
             nome.contains(p.texto.as_str())
-                || (!p.digitos.is_empty()
-                    && (documento.contains(&p.digitos) || numeros.contains(&p.digitos)))
+                || (!p.codigo.is_empty()
+                    && (documento.contains(&p.codigo) || numeros.contains(&p.codigo)))
         })
     }
 
@@ -173,7 +197,37 @@ impl Filtro {
 
 #[cfg(test)]
 mod testes {
-    use super::sem_acento;
+    use super::{chave_dfe_da_busca, codigo_da_busca, sem_acento};
+
+    #[test]
+    fn a_palavra_da_busca_perde_o_rotulo_e_a_pontuacao_e_guarda_as_letras_do_cnpj() {
+        for (digitado, codigo) in [
+            ("11.222.333/0001-81", "11222333000181"),
+            ("12.abc.345/01de-35", "12ABC34501DE35"),
+            ("CNPJ12ABC345", "12ABC345"),
+            ("padaria", ""),
+            ("", ""),
+        ] {
+            assert_eq!(codigo_da_busca(digitado), codigo, "{digitado}");
+        }
+    }
+
+    #[test]
+    fn a_chave_colada_se_reconhece_com_letra_so_no_cnpj_e_o_nome_comprido_nao_vira_chave() {
+        let chave = "35261012ABC34501DE35550010000000041000000044";
+        for busca in [chave, &format!("NFe{chave}"), &chave[..20], &"1".repeat(30)] {
+            assert!(chave_dfe_da_busca(busca).is_some(), "{busca}");
+        }
+        for busca in [
+            "24 horas sao paulo centro ltda",
+            "3M do Brasil Comercio Ltda 2026",
+            "352610 Empresa Brasileira de Testes 2",
+            &chave[..19],
+            "Maria da Conceicao",
+        ] {
+            assert_eq!(chave_dfe_da_busca(busca), None, "{busca}");
+        }
+    }
 
     #[test]
     fn busca_sem_acento_iguala_o_acento_separado_da_letra() {

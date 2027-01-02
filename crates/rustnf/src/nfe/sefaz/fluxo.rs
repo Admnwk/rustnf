@@ -59,13 +59,13 @@ pub(super) fn rejeicao(d: &Desfecho) -> Option<&str> {
     }
 }
 
-/// A chave que a rejeicao 539 traz na mensagem (`[chNFe: <44 digitos>]`).
+/// A chave que a rejeicao 539 traz na mensagem (`[chNFe: <44 posicoes>]`), com as letras do CNPJ alfanumerico.
 fn chave_do_motivo(motivo: &str) -> Option<String> {
     let i = motivo.find("chNFe:")?;
     let d: String = motivo[i + "chNFe:".len()..]
         .trim_start()
         .chars()
-        .take_while(char::is_ascii_digit)
+        .take_while(char::is_ascii_alphanumeric)
         .collect();
     (d.len() == 44).then_some(d)
 }

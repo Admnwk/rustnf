@@ -55,7 +55,8 @@ pub fn danfce() -> Value {
 #[must_use]
 pub fn consulta() -> Value {
     let mut s = schemas_nfe::consulta();
-    s["properties"]["chave"]["description"] = json!("Chave de acesso da NFC-e (44 digitos).");
+    s["properties"]["chave"]["description"] =
+        json!("Chave de acesso da NFC-e (44 posicoes, letra so' no CNPJ).");
     s
 }
 
@@ -63,7 +64,8 @@ pub fn consulta() -> Value {
 #[must_use]
 pub fn cancelamento() -> Value {
     let mut s = schemas_nfe::cancelamento();
-    s["properties"]["chave"]["description"] = json!("Chave de acesso da NFC-e (44 digitos).");
+    s["properties"]["chave"]["description"] =
+        json!("Chave de acesso da NFC-e (44 posicoes, letra so' no CNPJ).");
     s
 }
 

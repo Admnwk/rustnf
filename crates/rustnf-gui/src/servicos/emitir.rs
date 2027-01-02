@@ -7,12 +7,12 @@
 
 use std::sync::Arc;
 
-use chrono::Duration;
-use rustnf::nfse::base::{brasilia, de_datahora};
+use rustnf::nfse::base::brasilia;
 use rustnf_app::certificado;
 use rustnf_app::config::Config;
 use rustnf_app::emissao::Emissor;
 use rustnf_app::notas::{ErroNotas, Notas};
+use rustnf_app::nucleo::dh_emi;
 use rustnf_app::pedido::emitir_pedido_completo;
 use rustnf_app::segredo::Segredo;
 
@@ -20,6 +20,7 @@ use super::{frase, ErroTela, Preparo, Servicos};
 use crate::modelo::ambiente::Ambiente;
 use crate::modelo::conferencia::Pendencia;
 use crate::modelo::emissao::DesfechoEmissao;
+use crate::modelo::mascara::data_br_para_iso;
 use crate::modelo::nota::DadosNota;
 use crate::modelo::pedido::{congelar, Contexto, PedidoCongelado};
 
@@ -126,7 +127,7 @@ impl Servicos {
             dados.documento_do_tomador()
         };
         let valor = crate::modelo::mascara::dinheiro_para_decimal(&dados.valor_servico)?;
-        let dia = crate::modelo::mascara::data_br_para_iso(&dados.competencia)?;
+        let dia = data_br_para_iso(&dados.competencia)?;
         let em_teste = Ambiente::de_config(&config.sefin.ambiente) != Ambiente::Producao;
         // CALADO-OK: a pasta que nao se le nao cala nada: a propria emissao abre a mesma pasta e diz o erro
         let n = Notas::abrir(config.notas.pasta.trim())
@@ -191,9 +192,12 @@ impl Servicos {
         let reserva = notas
             .reservar_numero(&ctx.serie())
             .map_err(|_| ErroTela::Pasta)?;
-        let agora = (self.agora() - Duration::seconds(i64::from(config.sefin.folga_relogio_s)))
-            .with_timezone(&brasilia());
-        let emissao = de_datahora(&agora, "infDPS/dhEmi").map_err(|_| ErroTela::Pasta)?;
+        let emissao = dh_emi(
+            self.agora(),
+            config.sefin.folga_relogio_s,
+            brasilia(),
+            data_br_para_iso(&dados.competencia).as_deref(),
+        );
         let mut pedido = congelar(dados, &ctx, reserva.numero, &emissao);
         pedido.reserva = Some(Arc::new(reserva));
         Ok(pedido)

@@ -12,14 +12,13 @@
 use chrono::{DateTime, Utc};
 use rustnf::nfse::adn::ESPERA;
 use rustnf_app::notas::recebidas::{Papel, Recebida, SituacaoRecebida};
-use rustnf_app::notas::sem_acento;
-use rustnf_app::notas::Situacao;
+use rustnf_app::notas::{chave_da_busca, codigo_da_busca, sem_acento, Situacao};
 use rustnf_app::recebidas::NumeracaoFora;
 use serde_json::Value;
 
 use super::certificado::Gravidade;
 use super::mascara::{
-    decimal_para_dinheiro, documento_para_resumo, iso_para_data_br, limpar_documento, so_digitos,
+    decimal_para_dinheiro, documento_para_resumo, iso_para_data_br, limpar_documento,
 };
 use super::nfe_recebidas::{data_e_hora_de_brasilia, hora_de_brasilia};
 use super::nfe_resultados::contagem;
@@ -241,10 +240,10 @@ impl LinhaNfseRecebida {
             return self.chave.contains(c);
         }
         palavras.iter().all(|p| {
-            let digitos = so_digitos(p, 50);
+            let codigo = codigo_da_busca(p);
             self.nomes.contains(p.as_str())
-                || (!digitos.is_empty()
-                    && (self.numero == digitos || self.docs.iter().any(|d| d.contains(&digitos))))
+                || (!codigo.is_empty()
+                    && (self.numero == codigo || self.docs.iter().any(|d| d.contains(&codigo))))
         })
     }
 }
@@ -290,9 +289,8 @@ impl ListaNfseRecebidas {
             .split_whitespace()
             .map(str::to_string)
             .collect();
-        let digitos = so_digitos(&self.busca, 50);
-        // uma chave colada (ou o comeco dela, 20 posicoes ou mais) acha a nota pela chave
-        let chave = (digitos.len() >= 20).then_some(digitos);
+        // uma chave colada (ou o comeco dela, 20 posicoes ou mais) acha a nota pela chave, com o `NFS` da frente ou sem ele
+        let chave = chave_da_busca(&codigo_da_busca(&self.busca));
         self.visiveis = self
             .linhas
             .iter()

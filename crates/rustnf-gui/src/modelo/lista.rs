@@ -8,7 +8,7 @@
 
 use std::collections::HashSet;
 
-use rustnf_app::notas::{chave_da_busca, Registro, Situacao, Totais};
+use rustnf_app::notas::{chave_da_busca, codigo_da_busca, Registro, Situacao, Totais};
 
 use super::mascara::{
     centavos_para_dinheiro, dinheiro_para_centavos, documento_para_resumo, iso_para_data_br,
@@ -206,7 +206,7 @@ impl LinhaDeNota {
             palheiro: Palheiro {
                 nome: sem_acento(&r.tomador_nome),
                 numeros: format!("{} {}", so_digitos(&r.numero), so_digitos(&r.numero_dps)),
-                documento: so_digitos(&r.tomador_documento),
+                documento: codigo_da_busca(&r.tomador_documento),
                 dia: r.emissao.get(..10).unwrap_or(&r.emissao).to_string(),
             },
         }
@@ -226,16 +226,16 @@ impl LinhaDeNota {
         }
         termo.palavras.iter().all(|p| {
             self.palheiro.nome.contains(p.texto.as_str())
-                || (!p.digitos.is_empty()
-                    && (self.palheiro.documento.contains(&p.digitos)
-                        || self.palheiro.numeros.contains(&p.digitos)))
+                || (!p.codigo.is_empty()
+                    && (self.palheiro.documento.contains(&p.codigo)
+                        || self.palheiro.numeros.contains(&p.codigo)))
         })
     }
 }
 
 struct Palavra {
     texto: String,
-    digitos: String,
+    codigo: String,
 }
 
 /// O texto da busca, ja separado em palavras. Uma chave de acesso colada (inteira ou o comeco dela, com 20 posicoes ou
@@ -250,7 +250,7 @@ fn termo(busca: &str) -> Termo {
     let palavras = sem_acento(busca)
         .split_whitespace()
         .map(|p| Palavra {
-            digitos: so_digitos(p),
+            codigo: codigo_da_busca(p),
             texto: p.to_string(),
         })
         .collect();

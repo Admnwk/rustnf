@@ -131,6 +131,39 @@ fn autorizada_guarda_o_xml_entra_no_indice_e_o_numero_avanca() {
     assert_eq!(pasta.proximo_numero("1").unwrap(), 2);
 }
 
+/// A competencia da tela e' o dia de Brasilia, e o `dhEmi` tem de ser contado no mesmo fuso: noutro, a Sefin recusa (E0015).
+#[test]
+fn perto_da_meia_noite_a_emissao_nunca_fica_antes_da_competencia_da_tela() {
+    let mut e = ensaio(&[]);
+    // 00:00:30 de 21/11 em Brasilia, com a folga de 60 s: em Sao Paulo e em Rio Branco (onde ainda sao 22h de 20/11)
+    for (municipio, agora, esperada) in [
+        (
+            "3550308",
+            "2026-11-21T03:00:30Z",
+            "2026-11-21T00:00:00-03:00",
+        ),
+        (
+            "1200401",
+            "2026-11-21T03:00:30Z",
+            "2026-11-21T00:00:00-03:00",
+        ),
+        (
+            "1200401",
+            "2026-11-21T04:30:00Z",
+            "2026-11-21T01:29:00-03:00",
+        ),
+    ] {
+        e.config.emitente.municipio = municipio.into();
+        let agora: DateTime<Utc> = agora.parse().unwrap();
+        e.servicos.relogio = Arc::new(move || agora);
+        let t = e
+            .servicos
+            .congelar_pedido(&e.config, &nota_do_caso())
+            .unwrap();
+        assert_eq!(t.emissao, esperada, "{municipio} {agora}");
+    }
+}
+
 /// O XML fora do lugar nao diz o ambiente da nota: quando ele volta, a janela o le.
 #[test]
 fn a_nota_de_teste_se_reconhece_quando_o_xml_volta() {

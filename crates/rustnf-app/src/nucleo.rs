@@ -5,7 +5,7 @@
 //! Operacoes sem I/O que a linha de comando, a API HTTP e o MCP compartilham: cada uma le a entrada ja em memoria,
 //! chama a biblioteca e devolve o resultado. Nenhuma regra fiscal mora aqui.
 
-use chrono::Datelike;
+use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveTime, Utc};
 use rustnf::danfse::{self, Opcoes, Situacao};
 use rustnf::nfse::{self, base, Dps};
 use rustnf::reforma::aliquotas::Publicadas;
@@ -334,13 +334,45 @@ pub fn gerar_danfse(xml: &str, situacao: SituacaoNota, canhoto: bool) -> Result<
 /// Prepara a DPS para emitir: ambiente do servico e `dhEmi` com a folga do relogio quando o pedido nao traz, no fuso
 /// do municipio emissor (o dia do `dhEmi` e da competencia padrao e' o do emitente).
 pub fn preparar_emissao(dps: &mut Dps, ambiente: u8, folga_segundos: u32) {
+    preparar_emissao_em(dps, ambiente, folga_segundos, Utc::now());
+}
+
+/// [`preparar_emissao`] com o relogio em `agora`.
+fn preparar_emissao_em(dps: &mut Dps, ambiente: u8, folga_segundos: u32, agora: DateTime<Utc>) {
     dps.ambiente = ambiente;
-    if dps.emissao.as_deref().is_none_or(|e| e.trim().is_empty()) {
-        dps.emissao = Some(base::agora_com_folga_no_municipio(
-            folga_segundos,
-            &dps.cmun_emissor.0,
-        ));
+    if dps.emissao.as_deref().is_some_and(|e| !e.trim().is_empty()) {
+        return;
     }
+    dps.emissao = Some(dh_emi(
+        agora,
+        folga_segundos,
+        base::fuso_do_municipio(&dps.cmun_emissor.0),
+        dps.competencia.as_deref(),
+    ));
+}
+
+/// O `dhEmi` da nota emitida em `agora`, com a folga do relogio, no `fuso` em que o chamador conta o dia da competencia. Logo depois da
+/// meia-noite a folga cai em ontem, e a `competencia` (`AAAA-MM-DD`) de hoje ficaria depois da emissao (E0015): ai' ele para na
+/// meia-noite de hoje.
+#[must_use]
+pub fn dh_emi(
+    agora: DateTime<Utc>,
+    folga_segundos: u32,
+    fuso: FixedOffset,
+    competencia: Option<&str>,
+) -> String {
+    let agora = agora.with_timezone(&fuso);
+    let hoje = agora.date_naive();
+    let mut emissao = agora - Duration::seconds(i64::from(folga_segundos));
+    let de_hoje = competencia.and_then(|c| c.trim().get(..10)) == Some(hoje.to_string().as_str());
+    if emissao.date_naive() < hoje && de_hoje {
+        let meia_noite = hoje.and_time(NaiveTime::MIN);
+        if let Some(m) = meia_noite.and_local_timezone(agora.timezone()).single() {
+            emissao = m;
+        }
+    }
+    // CALADO-OK: os fusos do Brasil sao todos de hora cheia, e so' o de hora quebrada da' erro; vazio, a montagem poe a hora dela
+    base::de_datahora(&emissao, "infDPS/dhEmi").unwrap_or_default()
 }
 
 /// Resumo curto, para a tela, do resultado de uma emissao/consulta/cancelamento (`Value` de `emissao`).
@@ -409,4 +441,58 @@ pub fn resumo_texto(v: &Value) -> String {
 #[must_use]
 pub fn ok_simples() -> Value {
     json!({"ok": true})
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// `dhEmi` e competencia do pedido com a competencia dada, preparado no instante `agora` (UTC), com a folga em segundos.
+    fn preparada(cmun: &str, competencia: Option<&str>, agora: &str, folga: u32) -> String {
+        let mut dps: Dps = serde_json::from_value(json!({
+            "cmun_emissor": cmun, "competencia": competencia
+        }))
+        .unwrap();
+        let agora = DateTime::parse_from_rfc3339(agora).unwrap();
+        preparar_emissao_em(&mut dps, 2, folga, agora.with_timezone(&Utc));
+        dps.emissao.unwrap()
+    }
+
+    #[test]
+    fn no_primeiro_minuto_do_dia_a_folga_do_relogio_nao_poe_a_emissao_antes_da_competencia() {
+        // 00:00:30 de 02/01 em Sao Paulo
+        let agora = "2027-01-02T03:00:30Z";
+        let em = |competencia| preparada("3550308", competencia, agora, 60);
+        assert_eq!(em(Some("2027-01-02")), "2027-01-02T00:00:00-03:00");
+        // a competencia de antes aceita a emissao de ontem, e sem competencia ela e' o dia do dhEmi
+        assert_eq!(em(Some("2027-01-01")), "2027-01-01T23:59:30-03:00");
+        assert_eq!(em(None), "2027-01-01T23:59:30-03:00");
+        // passada a folga, tudo como sempre
+        let depois = preparada("3550308", Some("2027-01-02"), "2027-01-02T03:02:00Z", 60);
+        assert_eq!(depois, "2027-01-02T00:01:00-03:00");
+        // a folga de 1 hora abre a mesma janela por 1 hora
+        let meia_hora = preparada("3550308", Some("2027-01-02"), "2027-01-02T03:30:00Z", 3600);
+        assert_eq!(meia_hora, "2027-01-02T00:00:00-03:00");
+    }
+
+    #[test]
+    fn a_meia_noite_e_a_do_municipio_de_quem_emite() {
+        // 00:00:30 de 02/01 em Rio Branco (UTC-5); em Brasilia ja' sao 02:00:30
+        let agora = "2027-01-02T05:00:30Z";
+        assert_eq!(
+            preparada("1200401", Some("2027-01-02"), agora, 60),
+            "2027-01-02T00:00:00-05:00"
+        );
+    }
+
+    #[test]
+    fn a_emissao_que_o_pedido_traz_nao_muda() {
+        let mut dps: Dps = serde_json::from_value(json!({
+            "cmun_emissor": "3550308", "competencia": "2027-01-02", "emissao": "2027-01-02T08:00:00-03:00"
+        }))
+        .unwrap();
+        preparar_emissao(&mut dps, 1, 60);
+        assert_eq!(dps.emissao.as_deref(), Some("2027-01-02T08:00:00-03:00"));
+        assert_eq!(dps.ambiente, 1);
+    }
 }

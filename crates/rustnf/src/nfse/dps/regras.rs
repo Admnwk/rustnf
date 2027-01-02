@@ -269,25 +269,101 @@ pub(super) fn conferir_comext_do_leiaute(e: &ComercioExterior, ce: &str, nt009: 
     Ok(())
 }
 
-/// movTempBens x nDUIMP/nDUE (Anexo I PRODREST 24/11/2026, aba "RN DPS_NFS-e 1.01", linhas 391, 392 e 394).
-pub(super) fn regras_mov_temp_bens(mov: u8, duimp: &str, due: &str, ce: &str) -> R<()> {
+/// Servico com o exterior pede o grupo `comExt` (Anexo I PRODREST 20/10 e 10/12/2026, regras do `serv`): na DPS do prestador, o
+/// tomador ou o intermediario com endereco fora, a prestacao fora (`cPaisPrestacao`) ou o ISSQN de exportacao (`tribISSQN` 3); na do
+/// tomador ou do intermediario, o prestador com endereco fora ou a prestacao fora.
+pub(super) fn exigir_comext(dps: &Dps) -> R<()> {
+    if dps.servico.comercio_exterior.is_some() {
+        return Ok(());
+    }
+    let fora = |pais: &str| !pais.is_empty() && pais.to_uppercase() != "BR";
+    let mora_fora = |p: Option<&Pessoa>| {
+        p.and_then(|p| p.endereco.as_ref())
+            .is_some_and(|e| fora(&e.pais))
+    };
+    let prestado_fora = fora(&dps.servico.pais_prestacao);
+    let campo = "infDPS/serv/comExt";
+    if dps.emitente == 1 {
+        return regra(
+            mora_fora(dps.tomador.as_ref())
+                || mora_fora(dps.intermediario.as_ref())
+                || prestado_fora
+                || dps.valores.municipal.tributacao == 3,
+            "E0330",
+            campo,
+            "exportacao de servico (cliente ou prestacao fora do pais, ou ISSQN de exportacao): informe servico.comercio_exterior",
+        );
+    }
     regra(
-        mov == 2 && duimp.is_empty(),
+        mora_fora(Some(&dps.prestador.pessoa)) || prestado_fora,
+        "E0331",
+        campo,
+        "importacao de servico (prestador ou prestacao fora do pais): informe servico.comercio_exterior",
+    )
+}
+
+/// O valor 0 (desconhecido) do `comExt` e' so' do municipio que compartilha nota com o ADN: a Sefin o recusa (Anexo I PRODREST 20/10 e
+/// 10/12/2026).
+pub(super) fn regras_sem_zero_no_comext(e: &ComercioExterior, ce: &str) -> R<()> {
+    let zero = |v: &str| v.trim().bytes().all(|b| b == b'0');
+    regra(
+        e.modo == 0,
+        "E0333",
+        &format!("{ce}/mdPrestacao"),
+        "informe o modo de prestacao (1 = transfronteirico, 2 = consumo no Brasil, 3 = movimento temporario de \
+         pessoas, 4 = consumo no exterior): o 0 nao vale",
+    )?;
+    regra(
+        zero(e.mec_prestador.as_str()),
+        "E0341",
+        &format!("{ce}/mecAFComexP"),
+        "informe o mecanismo de apoio ao comercio exterior do prestador (01 = nenhum): o 00 nao vale",
+    )?;
+    regra(
+        zero(e.mec_tomador.as_str()),
+        "E0343",
+        &format!("{ce}/mecAFComexT"),
+        "informe o mecanismo de apoio ao comercio exterior do tomador (01 = nenhum): o 00 nao vale",
+    )?;
+    regra(
+        e.mov_temp_bens == 0,
+        "E0345",
+        &format!("{ce}/movTempBens"),
+        "informe se ha movimentacao temporaria de bens (1 = nao, 2 = importacao, 3 = exportacao): o 0 nao vale",
+    )
+}
+
+/// movTempBens x a declaracao de importacao e a de exportacao (Anexo I PRODREST, regras do `comExt`): `nDI` e `nRE` no leiaute de
+/// producao (20/10/2026), `nDUIMP` e `nDUE` no nt009 (24/11/2026).
+pub(super) fn regras_mov_temp_bens(
+    mov: u8,
+    importacao: &str,
+    exportacao: &str,
+    nt009: bool,
+    ce: &str,
+) -> R<()> {
+    let (imp, exp) = if nt009 {
+        ("nDUIMP", "nDUE")
+    } else {
+        ("nDI", "nRE")
+    };
+    regra(
+        mov == 2 && importacao.is_empty(),
         "E0352",
-        &format!("{ce}/nDUIMP"),
-        "com movTempBens 2 (vinculada a importacao) informe o numero da DUIMP",
+        &format!("{ce}/{imp}"),
+        &format!("com movTempBens 2 (vinculada a importacao) informe o {imp}"),
     )?;
     regra(
-        mov == 1 && (!duimp.is_empty() || !due.is_empty()),
+        mov == 1 && (!importacao.is_empty() || !exportacao.is_empty()),
         "E0354",
-        &format!("{ce}/nDUIMP"),
-        "com movTempBens 1 (nao vinculada) nao informe DUIMP nem DU-E",
+        &format!("{ce}/{imp}"),
+        &format!("com movTempBens 1 (nao vinculada) nao informe {imp} nem {exp}"),
     )?;
     regra(
-        mov == 3 && due.is_empty(),
+        mov == 3 && exportacao.is_empty(),
         "E0356",
-        &format!("{ce}/nDUE"),
-        "com movTempBens 3 (vinculada a exportacao) informe o numero da DU-E",
+        &format!("{ce}/{exp}"),
+        &format!("com movTempBens 3 (vinculada a exportacao) informe o {exp}"),
     )
 }
 
@@ -875,6 +951,7 @@ pub(super) fn regras_cruzadas(dps: &Dps, ident: &str, dh_emi: &str) -> R<()> {
         "infDPS/dCompet",
         "a competencia nao pode ser depois da data de emissao",
     )?;
+    exigir_comext(dps)?;
     if let Some(sb) = &dps.substituicao {
         let ch = so_alnum(&sb.chave);
         regra(

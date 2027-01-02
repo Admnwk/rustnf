@@ -33,8 +33,10 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 * **Motor:** o mesmo código Rust na biblioteca, na linha de comando, na API HTTP, no MCP, no programa para Windows e
   no app; só as telas mudam.
 
-## Novidades da 0.68, da 0.67, da 0.66, da 0.65, da 0.64, da 0.63, da 0.62, da 0.61, da 0.60, da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
+## Novidades da 0.69, da 0.68, da 0.67, da 0.66, da 0.65, da 0.64, da 0.63, da 0.62, da 0.61, da 0.60, da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.69.0: empresa com letras no CNPJ emite NF-e e NFC-e.** O programa recusava a chave de acesso antes do envio. A NFS-e para cliente do exterior diz o que falta antes de
+  ir à Sefin, e a nota de serviço emitida no primeiro minuto do dia não é mais recusada.
 * **0.68.0: trocar de empresa, de pasta ou de cliente no meio não mistura os dois.** No programa para Windows, o produto novo do Caixa fica na empresa dele, o aviso da
   última venda diz como ela acabou, e a importação só grava o arquivo conferido. O telefone com o código do país vai inteiro para a nota.
 * **0.67.0: o que a SEFAZ e a Sefin registraram não se perde quando a lista de notas some.** A nota autorizada e o cancelamento ficam guardados na pasta, e refazer a lista

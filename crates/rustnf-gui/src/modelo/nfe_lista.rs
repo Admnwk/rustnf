@@ -7,7 +7,7 @@
 //! lembra de uma vez para outra. Sem janela.
 
 use rustnf_app::notas::nfe::{Registro, Situacao};
-use rustnf_app::notas::{sem_acento, Totais};
+use rustnf_app::notas::{chave_dfe_da_busca, codigo_da_busca, sem_acento, Totais};
 use serde::{Deserialize, Serialize};
 
 use super::mascara::{
@@ -339,9 +339,9 @@ impl LinhaNfe {
             return self.chave.contains(c);
         }
         palavras.iter().all(|p| {
-            let digitos = so_digitos(p, 44);
+            let codigo = codigo_da_busca(p);
             self.nome.contains(p.as_str())
-                || (!digitos.is_empty() && (self.doc.contains(&digitos) || self.numeros == digitos))
+                || (!codigo.is_empty() && (self.doc.contains(&codigo) || self.numeros == codigo))
         })
     }
 }
@@ -412,9 +412,8 @@ impl ListaNfe {
             .split_whitespace()
             .map(str::to_string)
             .collect();
-        let digitos = so_digitos(&self.busca, 44);
         // uma chave colada (ou o comeco dela, 20 posicoes ou mais) acha a nota pela chave
-        let chave = (digitos.len() >= 20).then_some(digitos);
+        let chave = chave_dfe_da_busca(&self.busca);
         self.visiveis = self
             .linhas
             .iter()
@@ -700,6 +699,30 @@ mod testes {
         l.definir_busca("35261011222333000181550010000000021");
         assert_eq!(l.quantas(), 1);
         l.definir_busca("nada disso");
+        assert!(l.sem_resultado());
+    }
+
+    #[test]
+    fn a_busca_acha_o_cnpj_e_a_chave_com_letras() {
+        let chave = "35261012ABC34501DE35550010000000041000000044";
+        let mut notas = tres();
+        let (dia, s) = ("2026-10-04", Situacao::Autorizada);
+        notas.push(reg(chave, "4", dia, "Loja Nova", "12ABC34501DE35", s));
+        let mut l = ListaNfe::nova(&notas);
+        let em_grupos = rustnf::chave_dfe::formatar(chave).to_lowercase();
+        for busca in [
+            "12.ABC.345/01DE-35",
+            "12abc345",
+            chave,
+            &em_grupos,
+            &chave[..24],
+        ] {
+            l.definir_busca(busca);
+            assert_eq!(l.quantas(), 1, "{busca}");
+            assert_eq!(l.linha(0).unwrap().numero, "4", "{busca}");
+        }
+        // os mesmos algarismos com outras letras sao outra empresa
+        l.definir_busca("12XYZ34501WK35");
         assert!(l.sem_resultado());
     }
 
