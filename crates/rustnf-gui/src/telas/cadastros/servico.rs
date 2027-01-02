@@ -242,12 +242,14 @@ impl TelaCadastros {
         let enviado = (self.edicao.clone(), self.form_servico.clone());
         let abertura = self.abertura;
         self.salvando = true;
+        self.no_ar = Some((self.form_cliente.clone(), self.form_servico.clone()));
         self.erros_servico.clear();
         self.erro_geral = None;
         let aberto = self.servico_aberto.clone();
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
+            let pasta = config.clone();
             let r = cx
                 .background_spawn(async move {
                     match (modo, aberto) {
@@ -260,6 +262,7 @@ impl TelaCadastros {
                 .await;
             this.update_in(cx, |this, window, cx| {
                 this.salvando = false;
+                this.no_ar = None;
                 // a pessoa abriu outro (ou seguiu digitando) enquanto este gravava: o formulario de agora fica
                 let o_mesmo = enviado == (this.edicao.clone(), this.form_servico.clone());
                 match r {
@@ -275,7 +278,10 @@ impl TelaCadastros {
                             this.edicao = Edicao::EditarServico(s.codigo.clone());
                             this.servico_aberto = Some(s.clone());
                         }
-                        this.aviso = None;
+                        if !crate::servicos::outra_pasta(&this.config, &pasta) {
+                            // o da troca de empresa fala do que se digitou depois do Guardar
+                            this.aviso = None;
+                        }
                         window.push_notification(
                             Notification::success(format!(
                                 "O serviço '{}' foi guardado. O assistente já pode usá-lo pelo código.",

@@ -7,11 +7,11 @@
 //! (`rustnf_app::nfe::montar_pedido`), a mesma conferencia da janela.
 
 use rustnf_app::config::Config;
-use rustnf_app::nfe::{montar_pedido, preparar, Montado};
+use rustnf_app::nfe::{montar_pedido, Montado};
 use rustnf_app::notas::nfe::NotasNfe;
 use serde_json::Value;
 
-use super::testes::{contexto, dados_basicos, CNPJ};
+use super::testes::{contexto, dados_basicos, meio_dia, montar_em, CNPJ};
 use super::*;
 use crate::modelo::nfe_difal::nota_exige_o_grupo;
 use crate::testes_comuns::PastaTemporaria;
@@ -54,19 +54,7 @@ fn de_2026(d: &DadosNfe) -> Montado {
     let pasta = PastaTemporaria::nova("nfe-sem-ie-2026");
     let config = config_sem_ie(&pasta, "");
     let notas = NotasNfe::abrir(config.notas.pasta.trim()).unwrap();
-    let agora = "2026-12-15T15:00:00Z".parse().unwrap();
-    let p = preparar(&config, Some(&notas), pedido, agora, true, false)
-        .unwrap_or_else(|e| panic!("{}", e.mensagem()));
-    let m = rustnf::nfe::montagem::montar(&p.nota).unwrap();
-    Montado {
-        xml: m.xml,
-        chave: m.chave,
-        serie: p.serie,
-        numero: p.numero,
-        totais: m.totais,
-        avisos: m.avisos,
-        desconhecidos: p.desconhecidos,
-    }
+    montar_em(&config, &notas, pedido, meio_dia(c.hoje)).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// Sem as perguntas do ICMS (a aliquota vazia nao e' pendencia) e com a venda de bem do ativo, que sai sem a IE.

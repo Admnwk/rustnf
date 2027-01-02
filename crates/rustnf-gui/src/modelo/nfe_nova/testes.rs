@@ -5,10 +5,11 @@
 //! Testes da Nova NF-e no modelo: as respostas simples viram o pedido, e o pedido passa pela montagem da aplicacao
 //! (a mesma conferencia que a janela usa) nos casos tipicos.
 
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use rustnf_app::config::Config;
-use rustnf_app::nfe::{montar_pedido, Montado};
+use rustnf_app::nfe::{preparar, Montado};
 use rustnf_app::notas::nfe::NotasNfe;
+use serde_json::Value;
 
 use super::*;
 use crate::testes_comuns::PastaTemporaria;
@@ -41,6 +42,39 @@ pub(crate) fn contexto(crt: u8, regime: Option<RegimePisCofins>) -> ContextoNfe 
     }
 }
 
+/// O contexto em 15/01/2027: a partir de 01/03/2027 o PIS e a COFINS saem da nota do regime normal, e os testes deles sao de antes.
+fn com_pis_e_cofins(crt: u8, regime: Option<RegimePisCofins>) -> ContextoNfe {
+    ContextoNfe {
+        hoje: NaiveDate::from_ymd_opt(2027, 1, 15).unwrap(),
+        ..contexto(crt, regime)
+    }
+}
+
+/// O meio-dia de Brasilia do dia `hoje`.
+pub(crate) fn meio_dia(hoje: NaiveDate) -> DateTime<Utc> {
+    hoje.and_hms_opt(15, 0, 0).unwrap().and_utc()
+}
+
+/// O `montar_pedido` estrito da aplicacao, com o relogio em `agora` em vez do do sistema.
+pub(crate) fn montar_em(
+    config: &Config,
+    notas: &NotasNfe,
+    pedido: Value,
+    agora: DateTime<Utc>,
+) -> Result<Montado, String> {
+    let p = preparar(config, Some(notas), pedido, agora, true, false).map_err(|e| e.mensagem())?;
+    let m = rustnf::nfe::montagem::montar(&p.nota).map_err(|e| e.to_string())?;
+    Ok(Montado {
+        xml: m.xml,
+        chave: m.chave,
+        serie: p.serie,
+        numero: p.numero,
+        totais: m.totais,
+        avisos: m.avisos,
+        desconhecidos: p.desconhecidos,
+    })
+}
+
 pub(crate) fn item(descricao: &str, qtd: &str, valor: &str) -> ItemNfe {
     ItemNfe {
         codigo: "P1".into(),
@@ -69,18 +103,25 @@ pub(crate) fn dados_basicos() -> DadosNfe {
     }
 }
 
-/// O pedido do assistente, completado e conferido pela camada de aplicacao, com o relogio do sistema.
+/// O pedido do assistente, completado e conferido pela camada de aplicacao, no dia do contexto.
 fn montar(d: &DadosNfe, c: &ContextoNfe, config: &Config) -> Result<Montado, String> {
     let pedido = pedido(d, c).map_err(|p| format!("pendências: {p:?}"))?;
     let notas = NotasNfe::abrir(config.notas.pasta.trim()).map_err(|e| e.to_string())?;
-    montar_pedido(config, Some(&notas), pedido, true).map_err(|e| e.mensagem())
+    montar_em(config, &notas, pedido, meio_dia(c.hoje))
 }
 
 fn tudo_certo(d: &DadosNfe, crt: u8, regime: &str) -> Montado {
+    tudo_certo_no_contexto(
+        d,
+        regime,
+        &contexto(crt, RegimePisCofins::da_config(regime)),
+    )
+}
+
+fn tudo_certo_no_contexto(d: &DadosNfe, regime: &str, c: &ContextoNfe) -> Montado {
     let pasta = PastaTemporaria::nova("nfe-nova");
-    let config = config_de(&pasta, crt, regime);
-    let c = contexto(crt, RegimePisCofins::da_config(regime));
-    montar(d, &c, &config).unwrap_or_else(|e| panic!("{e}"))
+    let config = config_de(&pasta, c.crt, regime);
+    montar(d, c, &config).unwrap_or_else(|e| panic!("{e}"))
 }
 
 #[test]
@@ -100,7 +141,8 @@ fn simples_dentro_do_estado_para_consumidor_final_passa_na_montagem() {
 fn regime_normal_com_icms_proprio_passa_na_montagem() {
     let mut d = dados_basicos();
     d.itens[0].aliquota_icms = "18".into();
-    let m = tudo_certo(&d, 3, "nao_cumulativo");
+    let c = com_pis_e_cofins(3, Some(RegimePisCofins::NaoCumulativo));
+    let m = tudo_certo_no_contexto(&d, "nao_cumulativo", &c);
     assert_eq!(m.totais["vNF"], "31.80");
     // 31,80 x 18% = 5,72 (5,724 arredondado)
     assert_eq!(m.totais["vICMS"], "5.72", "{:?}", m.totais);
@@ -114,7 +156,8 @@ fn regime_normal_com_icms_proprio_passa_na_montagem() {
 fn regime_normal_cumulativo_usa_as_aliquotas_do_cumulativo() {
     let mut d = dados_basicos();
     d.itens[0].aliquota_icms = "18".into();
-    let m = tudo_certo(&d, 3, "cumulativo");
+    let c = com_pis_e_cofins(3, Some(RegimePisCofins::Cumulativo));
+    let m = tudo_certo_no_contexto(&d, "cumulativo", &c);
     // 0,65% de 31,80 = 0,21 e 3% = 0,95
     assert_eq!(m.totais["vPIS"], "0.21", "{:?}", m.totais);
     assert_eq!(m.totais["vCOFINS"], "0.95", "{:?}", m.totais);
@@ -298,7 +341,7 @@ fn icms_ja_cobrado_antes_no_simples_usa_o_csosn_500_e_o_cfop_5405() {
 
 #[test]
 fn o_que_a_pessoa_editou_a_mao_nunca_e_sobrescrito() {
-    let c = contexto(1, None);
+    let c = com_pis_e_cofins(1, None);
     let mut i = item("Cafe", "1", "10,00");
     // a tabela diz 5102 dentro do estado e 6102 fora
     assert_eq!(
@@ -344,7 +387,7 @@ fn a_pergunta_simples_que_nao_decide_mostra_as_opcoes() {
     // regime normal sem o regime do PIS na configuracao: a tela pergunta, o pedido nao sai
     let mut d = dados_basicos();
     d.itens[0].aliquota_icms = "18".into();
-    let c = contexto(3, None);
+    let c = com_pis_e_cofins(3, None);
     assert!(c.pergunta_o_regime_pis());
     let falta = pedido(&d, &c).unwrap_err();
     assert!(
@@ -357,7 +400,7 @@ fn a_pergunta_simples_que_nao_decide_mostra_as_opcoes() {
     d.regime_pis = Some(RegimePisCofins::NaoCumulativo);
     assert!(pedido(&d, &c).is_ok());
     // com a configuracao dizendo, nao pergunta
-    let c = contexto(3, Some(RegimePisCofins::Cumulativo));
+    let c = com_pis_e_cofins(3, Some(RegimePisCofins::Cumulativo));
     assert!(!c.pergunta_o_regime_pis());
     d.regime_pis = None;
     assert!(pedido(&d, &c).is_ok());

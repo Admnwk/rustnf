@@ -265,6 +265,10 @@ impl Servicos {
         config: &Config,
         chave: &str,
     ) -> Result<Option<DesfechoCaixa>, ErroTela> {
+        // quem tirou a nota da lista deixou a lista: sem ela, a pasta foi renomeada ou saiu do ar (e abrir a criaria vazia)
+        if !super::ha_arquivo(config, "nfce/indice.json") {
+            return Err(ErroTela::Pasta);
+        }
         match self.notas_nfce(config)?.registro(chave) {
             Ok(r) => Ok(DesfechoCaixa::do_registro(&r)),
             Err(ErroNotas::NaoEncontrada) => Ok(Some(DesfechoCaixa::fora_da_lista(chave))),

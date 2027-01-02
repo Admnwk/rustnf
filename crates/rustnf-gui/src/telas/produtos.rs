@@ -86,7 +86,7 @@ pub(super) struct TelaProdutos {
     pronta: bool,
     cadastro: Cadastro,
     aviso: Option<String>,
-    /// O aviso da troca de empresa, ate' a leitura do cadastro da nova o por na tela.
+    /// O aviso da troca de empresa: reler a lista nao o apaga, abrir um produto sim.
     aviso_da_troca: Option<String>,
     carregado: bool,
     busca: Entity<InputState>,
@@ -100,6 +100,8 @@ pub(super) struct TelaProdutos {
     entradas: BTreeMap<CampoItem, Entity<InputState>>,
     erro: Option<String>,
     salvando: bool,
+    /// O que esta' gravando agora: o formulario igual a ele nao se perde quando a empresa muda.
+    no_ar: Option<ItemNfe>,
     /// Mostra todas as situacoes do Imposto Seletivo.
     situacoes: bool,
     /// O dialogo "Buscar NCM".
@@ -202,6 +204,7 @@ impl TelaProdutos {
             entradas,
             erro: None,
             salvando: false,
+            no_ar: None,
             situacoes: false,
             buscar_ncm,
             buscar_class_trib,
@@ -215,7 +218,7 @@ impl TelaProdutos {
         self.erro.as_deref()
     }
 
-    /// O aviso do topo da tela.
+    /// O aviso da leitura da lista.
     #[cfg(test)]
     pub(super) fn aviso_atual(&self) -> Option<&str> {
         self.aviso.as_deref()
@@ -235,7 +238,12 @@ impl TelaProdutos {
 
     #[cfg(test)]
     pub(super) fn aviso_na_tela(&self) -> Option<String> {
-        self.aviso.clone()
+        self.avisos()
+    }
+
+    /// O que a tela avisa: o da troca de empresa e o da leitura da lista.
+    fn avisos(&self) -> Option<String> {
+        juntos(self.aviso_da_troca.clone(), self.aviso.clone())
     }
 
     /// A janela entrega a configuracao (a efetiva).
@@ -249,7 +257,10 @@ impl TelaProdutos {
             self.edicao = Edicao::Nenhuma;
             self.original = None;
             self.erro = None;
-            self.aviso_da_troca = Some("A pasta de notas mudou: o produto que estava aberto era do cadastro da outra pasta e não foi guardado.".into());
+            // o que ja' estava gravando termina no cadastro dele, e `salvou` diz como
+            if self.no_ar.as_ref() != Some(&self.buffer) {
+                self.aviso_da_troca = Some("A pasta de notas mudou: o produto que estava aberto era do cadastro da outra pasta e não foi guardado.".into());
+            }
         }
         self.config = config;
         self.pronta = pronta;
@@ -272,12 +283,12 @@ impl TelaProdutos {
     }
 
     /// Fica com o que foi lido de `pasta`. A leitura que falhou nao esvazia a lista (o aviso diz o que houve), e a que comecou
-    /// antes de a pasta mudar nao entra na lista da outra. O aviso da troca de pasta sai junto do que a leitura trouxer.
+    /// antes de a pasta mudar nao entra na lista da outra. O aviso da troca de pasta nao e' dela: fica ate' a pessoa abrir um produto.
     fn receber(&mut self, lido: Lido, pasta: &Config) {
         if crate::servicos::outra_pasta(&self.config, pasta) {
             return;
         }
-        self.aviso = juntos(self.aviso_da_troca.take(), lido.aviso);
+        self.aviso = lido.aviso;
         if lido.lida {
             self.cadastro = lido.cadastro;
         }
@@ -348,6 +359,7 @@ impl TelaProdutos {
         self.abertura += 1;
         self.situacoes = false;
         self.erro = None;
+        self.aviso_da_troca = None;
         for c in CAMPOS {
             let texto = c.texto(&self.buffer);
             if let Some(e) = self.entradas.get(&c) {
@@ -387,6 +399,7 @@ impl TelaProdutos {
         let anterior = self.original.clone();
         let enviado = self.o_que_vai();
         self.salvando = true;
+        self.no_ar = Some(self.buffer.clone());
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         cx.spawn(async move |this, cx| {
@@ -426,10 +439,26 @@ impl TelaProdutos {
         config: &Config,
     ) {
         self.salvando = false;
+        self.no_ar = None;
         let releu = lido.lida;
         let daqui = !crate::servicos::outra_pasta(&self.config, config);
+        if !daqui {
+            let texto = match r {
+                Ok(p) => format!(
+                    "O produto \"{}\" foi guardado no cadastro da pasta de notas de antes, como estava ao clicar em Guardar.",
+                    p.descricao
+                ),
+                Err(e) => format!(
+                    "O produto \"{}\" não foi guardado no cadastro da pasta de notas de antes. {}",
+                    enviado.descricao,
+                    e.texto()
+                ),
+            };
+            self.aviso_da_troca = juntos(self.aviso_da_troca.take(), Some(texto));
+            return;
+        }
         self.receber(lido, config);
-        if let (Ok(p), true, false) = (&r, daqui, releu) {
+        if let (Ok(p), false) = (&r, releu) {
             // gravou, e a lista nao se releu: o produto entra nela como ficou no cadastro
             self.por_na_lista(p.clone(), enviado.codigo_de_antes.as_deref());
         }
@@ -500,14 +529,7 @@ impl TelaProdutos {
                 .await;
             this.update_in(cx, |this, window, cx| {
                 match r {
-                    Ok((lido, config)) => {
-                        this.receber(lido, &config);
-                        // so' fecha o formulario do produto que saiu: o de outro (ou um novo) segue com o que foi digitado
-                        if (this.original.as_ref()).is_some_and(|o| o.codigo == codigo) {
-                            this.edicao = Edicao::Nenhuma;
-                            this.original = None;
-                        }
-                    }
+                    Ok((lido, config)) => this.apagou(&codigo, lido, &config),
                     Err(e) => window.push_notification(
                         Notification::warning(e.texto()).title("Não foi possível apagar"),
                         cx,
@@ -518,6 +540,23 @@ impl TelaProdutos {
             .ok();
         })
         .detach();
+    }
+
+    /// O produto de `codigo` saiu do cadastro, e a lista se releu (`lido`) da pasta de `config`.
+    pub(super) fn apagou(&mut self, codigo: &str, lido: Lido, config: &Config) {
+        if crate::servicos::outra_pasta(&self.config, config) {
+            return;
+        }
+        let releu = lido.lida;
+        self.receber(lido, config);
+        if !releu {
+            self.cadastro.produtos.retain(|p| p.codigo != codigo);
+        }
+        // so' fecha o formulario do produto que saiu: o de outro (ou um novo) segue com o que foi digitado
+        if (self.original.as_ref()).is_some_and(|o| o.codigo == codigo) {
+            self.edicao = Edicao::Nenhuma;
+            self.original = None;
+        }
     }
 
     /// Abre o dialogo "Buscar NCM", ja buscando pela descricao do produto em edicao.
@@ -823,7 +862,7 @@ impl Render for TelaProdutos {
             "O que a loja vende, com NCM e origem, para a próxima nota não pedir tudo de novo. Os produtos novos entram aqui quando a nota é autorizada. É o mesmo cadastro da linha de comando e do assistente de IA.",
             cx,
         ));
-        if let Some(a) = self.aviso.clone() {
+        if let Some(a) = self.avisos() {
             coluna = coluna.child(faixa(Gravidade::Aviso, a, cx).id("produtos-aviso"));
         }
         coluna = coluna.child(

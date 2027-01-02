@@ -154,6 +154,13 @@ pub(super) struct Ocupado {
     pub(super) stripe: bool,
 }
 
+impl Ocupado {
+    /// Um teste que usa a senha digitada esta' no ar: guardar ou apagar a senha agora mudaria o que ele confere.
+    pub(super) fn com_a_senha(&self) -> bool {
+        self.certificado || self.conexao || self.sefaz || self.passo
+    }
+}
+
 /// Aviso de pagina (erro que nao e' de campo, ou confirmacao).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Aviso {

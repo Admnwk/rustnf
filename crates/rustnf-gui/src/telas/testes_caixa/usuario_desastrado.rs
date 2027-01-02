@@ -991,6 +991,18 @@ fn o_aviso_de_transmitir_sai_quando_a_nota_acaba_de_outro_jeito(cx: &mut TestApp
             assert!(erro.contains("Não deu para ver"), "{erro}");
         });
         std::fs::write(&lista, boa).unwrap();
+        // a pasta fora do ar nao e' a nota fora da lista, e ela nao volta vazia
+        let guardada = c.notas.with_file_name("notas-fora-do-ar");
+        std::fs::rename(&c.notas, &guardada).unwrap();
+        a_pasta_mudou(cx);
+        assert!(
+            matches!(desfecho(cx, &c), Some(DesfechoCaixa::Offline { .. })),
+            "{:?}",
+            desfecho(cx, &c)
+        );
+        // CALADO-OK: teste: outra tela pode ter recriado a pasta vazia
+        let _ = std::fs::remove_dir_all(&c.notas);
+        std::fs::rename(&guardada, &c.notas).unwrap();
         notas
             .anotar_recusa(&chave, "778 - Informado NCM inexistente")
             .unwrap();
@@ -1062,4 +1074,30 @@ fn o_produto_novo_nao_entra_no_cupom_da_outra_empresa(cx: &mut TestAppContext) {
         };
         assert!(tem(&c.config) && !tem(&b), "gravando: {gravando}");
     }
+}
+
+/// A pasta de notas mudou com a venda no ar: a nota dela esta' na pasta em que saiu, e e' la' que o aviso a procura.
+#[gpui_kit::test]
+fn o_aviso_procura_a_nota_na_pasta_em_que_a_venda_saiu(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Fora, false, false);
+    mostrar_o_caixa(cx, &c);
+    vender_dois_cafes_com_cinquenta(cx, &c);
+    tecla(cx, &c, "ctrl-enter");
+    assert!(
+        !cx.update(|cx| c.caixa.read(cx).vendendo()),
+        "a venda no ar"
+    );
+    let mut outra = c.config.clone();
+    outra.notas.pasta = (c._pasta.caminho().join("notas-novas"))
+        .to_string_lossy()
+        .into_owned();
+    std::fs::create_dir_all(&outra.notas.pasta).unwrap();
+    configurar(cx, &c, &outra);
+    let d = esperar_o_desfecho(cx, &c);
+    assert!(matches!(d, DesfechoCaixa::Offline { .. }), "{d:?}");
+    cx.update(|cx| {
+        let k = c.caixa.read(cx);
+        assert_eq!(k.config_do_desfecho.notas.pasta, c.config.notas.pasta);
+        assert_eq!(k.config.notas.pasta, outra.notas.pasta);
+    });
 }

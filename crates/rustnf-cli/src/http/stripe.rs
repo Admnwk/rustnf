@@ -23,7 +23,6 @@ use axum::response::Response;
 use chrono::Utc;
 use rustnf_app::agente::Acao;
 use rustnf_app::config::ModoStripe;
-use rustnf_app::notas::ErroNotas;
 use rustnf_app::segredo::Segredo;
 use rustnf_app::stripe::api::Sessoes;
 use rustnf_app::stripe::evento::{self, Acao as AcaoDoEvento};
@@ -107,7 +106,7 @@ impl Estado {
 /// idempotencia (outro aviso da mesma venda em andamento: a repeticao acha o resultado gravado e tira a pendencia; com a
 /// chave ja usada com outro pedido, a pendencia fica para a pessoa), e a pasta de notas ocupada ou sem gravar por um instante.
 fn passa_sozinho(e: &Erro) -> bool {
-    matches!(e, Erro::Rede(_) | Erro::Interno | Erro::Conflito(_)) || ErroNotas::passa_sozinho(e)
+    matches!(e, Erro::Rede(_) | Erro::Interno | Erro::Conflito(_)) || e.da_pasta_agora()
 }
 
 const JA_RESOLVIDA: &str = "a venda ja foi resolvida a mao";
@@ -262,21 +261,15 @@ pub(super) async fn listar(State(e): State<Arc<Estado>>) -> Resposta {
 
 #[cfg(test)]
 mod testes {
+    use rustnf_app::notas::ErroNotas;
+
     use super::*;
 
     /// A pasta ocupada no instante do aviso respondia 200: o Stripe nao repetia, e a venda virava trabalho manual.
     #[test]
     fn a_pasta_ocupada_pede_o_aviso_de_novo_e_o_dado_errado_nao() {
-        for e in [
-            ErroNotas::Bloqueada,
-            ErroNotas::Leitura,
-            ErroNotas::Gravacao,
-        ] {
-            assert!(passa_sozinho(&Erro::from(e)), "{e}");
-        }
-        for e in [ErroNotas::SerieInvalida, ErroNotas::Corrompido] {
-            assert!(!passa_sozinho(&Erro::from(e)), "{e}");
-        }
+        assert!(passa_sozinho(&Erro::from(ErroNotas::Bloqueada)));
+        assert!(!passa_sozinho(&Erro::from(ErroNotas::Corrompido)));
         assert!(!passa_sozinho(&Erro::Entrada("valor: invalido".into())));
     }
 }

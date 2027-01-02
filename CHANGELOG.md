@@ -6,7 +6,10 @@
 
 * **Produto novo no Caixa.** Se a empresa ou a pasta de notas muda enquanto ele é gravado, ele fica no cadastro de onde saiu e não entra no cupom da outra. O formulário aberto fecha, e um aviso diz o que não foi guardado.
 * **Aviso da última venda no Caixa.** A nota que esperava a SEFAZ e foi recusada, cancelada ou saiu da lista deixa de aparecer como "transmita até". O aviso diz o que houve e o que fazer.
-  Ela é procurada na pasta da venda, mesmo depois de trocar de empresa; se a pasta não se lê, a tela diz isso.
+  Ela é procurada na pasta em que a venda saiu, mesmo depois de trocar de empresa ou de pasta; se a pasta não se lê ou está fora do ar, a tela diz isso.
+* **Troca de empresa com um cadastro em gravação.** Em Produtos, Clientes e Serviços, a tela não diz mais que se perdeu o que foi guardado, e o aviso do que se perdeu de verdade não some sozinho.
+  O produto apagado sai da lista mesmo quando ela não pode ser relida.
+* **Senha do certificado.** Guardar a senha e testar o certificado ou a conexão esperam um pelo outro: o resultado do teste não se perde.
 * **Nova NF-e: uso próprio ou revenda e inscrição estadual** que vieram da nota anterior de um cliente saem quando o documento muda, mesmo com o nome e o endereço digitados por você.
 * **Importar clientes e serviços.** Só vale a conferência do arquivo, da opção "substituir" e da pasta que estão na tela. Antes, a resposta que chegava atrasada podia liberar a importação do arquivo anterior.
 * **Testar o certificado, a conexão ou a SEFAZ.** Mudar a senha durante o teste também invalida o resultado, e a tela pede para conferir de novo. No primeiro uso, o passo do certificado não segue com um arquivo ou uma senha que ninguém conferiu.
@@ -24,7 +27,7 @@
 
 ### Notas da pasta e Stripe
 
-* **Venda da Stripe com a pasta de notas ocupada.** O servidor responde 503, e a Stripe repete o aviso. Antes ele respondia 200, e a venda esperava alguém resolver à mão.
+* **Venda da Stripe com a pasta de notas ocupada ou fora do ar por um instante.** O servidor responde 503, e a Stripe repete o aviso. Antes ele respondia 200, e a venda esperava alguém resolver à mão.
 * **NF-e cancelada por outro programa.** Refazer a lista (`reindexar`) com a lista perdida não a mostra mais como autorizada. Se não há como saber, a linha de comando avisa.
 
 ## 0.67.0 - 2027-01-01

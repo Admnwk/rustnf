@@ -209,3 +209,38 @@ fn a_importacao_que_volta_noutra_pasta_so_avisa(cx: &mut TestAppContext) {
         .unwrap();
     assert_eq!(avisos, 1);
 }
+
+/// Trocaram de empresa com o cliente gravando: o aviso de perda so' aparece se a pessoa seguiu digitando depois do Guardar.
+#[gpui_kit::test]
+fn a_troca_de_empresa_so_avisa_o_que_se_perdeu_mesmo(cx: &mut TestAppContext) {
+    for mexe in [false, true] {
+        let c = cenario(cx);
+        aberta(cx, &c, 4);
+        novo_cliente(cx, &c, "novo1", "Novo Um", "12345678909");
+        let mut outra = c.config.clone();
+        outra.emitente.cnpj = "11222333000262".into();
+        outra.notas.pasta = (c.pasta.caminho().join("outra"))
+            .to_string_lossy()
+            .into_owned();
+        std::fs::create_dir_all(&outra.notas.pasta).unwrap();
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.tela.update(cx, |t, cx| {
+                t.guardar_cliente(window, cx);
+                assert!(t.salvando);
+                if mexe {
+                    t.form_cliente.definir(CampoCliente::Nome, "Novo Um Silva");
+                }
+                t.definir_config(outra.clone(), true, cx);
+            });
+        })
+        .unwrap();
+        let tela = c.tela.clone();
+        esperar_ate(cx, "o fim da gravacao", move |cx| {
+            cx.update(|cx| !tela.read(cx).salvando)
+        });
+        cx.run_until_parked();
+        assert_eq!(clientes_do_disco(&c).len(), 5, "entrou na pasta dele");
+        let avisou = cx.update(|cx| c.tela.read(cx).aviso.is_some());
+        assert_eq!(avisou, mexe);
+    }
+}

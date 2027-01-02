@@ -66,7 +66,7 @@ impl Raiz {
     }
 
     pub(super) fn testar_certificado(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.ocupado.certificado {
+        if self.ocupado.certificado || self.ocupado.senha {
             return;
         }
         let config = self.formulario.para_config();
@@ -120,7 +120,7 @@ impl Raiz {
     }
 
     pub(super) fn guardar_senha(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.ocupado.senha {
+        if self.ocupado.senha || self.ocupado.com_a_senha() {
             return;
         }
         let Some(senha) = self.senha_digitada(cx) else {
@@ -163,7 +163,7 @@ impl Raiz {
     }
 
     pub(super) fn apagar_senha(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.ocupado.senha {
+        if self.ocupado.senha || self.ocupado.com_a_senha() {
             return;
         }
         let config = self.formulario.para_config();
@@ -197,7 +197,7 @@ impl Raiz {
 
     /// O botao "Testar conexao com a Sefin": uma chamada de rede de verdade, feita so' quando a pessoa clica.
     pub(super) fn testar_conexao(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.ocupado.conexao {
+        if self.ocupado.conexao || self.ocupado.senha {
             return;
         }
         let config = self.formulario.para_config();

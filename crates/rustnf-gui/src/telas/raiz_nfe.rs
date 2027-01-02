@@ -580,7 +580,7 @@ impl Raiz {
 
     /// "Testar conexao com a SEFAZ": so' pergunta se o servico esta no ar, com o certificado, no ambiente da NF-e.
     pub(super) fn testar_sefaz(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.ocupado.sefaz {
+        if self.ocupado.sefaz || self.ocupado.senha {
             return;
         }
         let config = self.config_para_gravar();

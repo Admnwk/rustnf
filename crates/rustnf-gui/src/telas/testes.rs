@@ -905,3 +905,45 @@ fn o_primeiro_uso_nao_segue_com_o_certificado_trocado_no_meio(cx: &mut TestAppCo
         );
     });
 }
+
+/// Guardar a senha limpa o campo: com um teste no ar, o resultado dele seria tomado pelo de outra senha. Um espera o outro.
+#[gpui_kit::test]
+fn guardar_a_senha_espera_o_teste_do_certificado(cx: &mut TestAppContext) {
+    let pasta = PastaTemporaria::nova("janela-guardar-no-teste");
+    let pfx = pasta.certificado("a.pfx", CNPJ, SENHA, 365);
+    let arquivo = arquivo_completo(&pasta, &pfx);
+    let cofre = Arc::new(CofreEmMemoria::novo());
+    let (janela, raiz) = abrir(cx, servicos(&arquivo, cofre.clone(), sem_rede()));
+    cx.run_until_parked();
+    cx.update(|cx| {
+        raiz.update(cx, |r, cx| {
+            r.tela = Tela::Configuracoes;
+            r.secao = super::raiz::Secao::Sefin;
+            cx.notify();
+        });
+    });
+    for guarda_antes in [false, true] {
+        digitar(cx, janela, "senha", SENHA, true);
+        cx.update_window(janela.into(), |_, window, cx| {
+            raiz.update(cx, |r, cx| {
+                r.resultado_cert = None;
+                if guarda_antes {
+                    r.guardar_senha(window, cx);
+                    r.testar_certificado(window, cx);
+                    assert!(r.ocupado.senha && !r.ocupado.certificado);
+                } else {
+                    r.testar_certificado(window, cx);
+                    r.guardar_senha(window, cx);
+                    assert!(r.ocupado.certificado && !r.ocupado.senha);
+                }
+            });
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update(|cx| {
+            let testou = matches!(raiz.read(cx).resultado_cert, Some(Ok(_)));
+            assert_eq!(testou, !guarda_antes);
+        });
+        assert_eq!(cofre.ler(CNPJ).unwrap().is_some(), guarda_antes);
+    }
+}

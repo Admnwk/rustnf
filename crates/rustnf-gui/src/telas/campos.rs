@@ -221,6 +221,7 @@ impl Raiz {
         let erros = self.erros_visiveis();
         let erro = erros.do_campo(Campo::Senha).map(str::to_string);
         let ocupado = self.ocupado.senha;
+        let testando = self.ocupado.com_a_senha();
         let guardada = self.senha_guardada;
         let desligado = self.servicos.cofre_desligado();
         let (grav, texto) = if desligado {
@@ -274,7 +275,7 @@ impl Raiz {
                                 .small()
                                 .outline()
                                 .loading(ocupado)
-                                .disabled(ocupado || !digitando)
+                                .disabled(ocupado || testando || !digitando)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.guardar_senha(window, cx);
                                 })),
@@ -284,7 +285,7 @@ impl Raiz {
                                 .label("Apagar do cofre")
                                 .small()
                                 .ghost()
-                                .disabled(ocupado || guardada != Some(true))
+                                .disabled(ocupado || testando || guardada != Some(true))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.pedir_para_apagar_senha(window, cx);
                                 })),

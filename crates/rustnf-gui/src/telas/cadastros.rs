@@ -134,6 +134,8 @@ pub(super) struct TelaCadastros {
     /// Quantos formularios ja' se abriram: diz se o de agora ainda e' o que um Guardar em andamento enviou.
     abertura: u64,
     pub(super) salvando: bool,
+    /// Os formularios como estavam no Guardar que ainda grava: iguais a eles, nada se perde quando a empresa muda.
+    no_ar: Option<(FormCliente, FormServico)>,
     buscando_cep: bool,
     aviso_cep: Option<String>,
     pub(super) aviso: Option<(Gravidade, String)>,
@@ -265,6 +267,7 @@ impl TelaCadastros {
             apelido_manual: false,
             abertura: 0,
             salvando: false,
+            no_ar: None,
             buscando_cep: false,
             aviso_cep: None,
             aviso: None,
@@ -285,7 +288,12 @@ impl TelaCadastros {
             self.erros_cliente.clear();
             self.erros_servico.clear();
             self.erro_geral = None;
-            self.aviso = Some((Gravidade::Aviso, "A pasta de notas mudou: o que estava aberto era do cadastro da outra pasta e não foi guardado.".into()));
+            // o que ja' estava gravando termina no cadastro dele, e o fim da gravacao diz como
+            if (self.no_ar.as_ref())
+                .is_none_or(|(c, s)| *c != self.form_cliente || *s != self.form_servico)
+            {
+                self.aviso = Some((Gravidade::Aviso, "A pasta de notas mudou: o que estava aberto era do cadastro da outra pasta e não foi guardado.".into()));
+            }
         }
         self.config = config;
         self.pronta = pronta;

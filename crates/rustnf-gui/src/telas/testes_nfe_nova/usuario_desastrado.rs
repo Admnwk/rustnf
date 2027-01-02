@@ -1250,3 +1250,78 @@ fn o_aviso_da_leitura_nao_esconde_o_do_produto_nao_guardado(cx: &mut TestAppCont
         })
     });
 }
+
+/// Trocaram de empresa com o produto gravando: ele fica no cadastro dele, e a tela nao diz que se perdeu. O que se digitou depois do
+/// Guardar, sim.
+#[gpui_kit::test]
+fn a_troca_de_empresa_nao_da_por_perdido_o_produto_que_gravava(cx: &mut TestAppContext) {
+    for mexe in [false, true] {
+        let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+        na_tela_de_produtos(cx, &c);
+        clicar(cx, &c, "produtos-novo");
+        digitar(cx, &c, "produto-Descricao", "PRODUTO DA EMPRESA A");
+        digitar(cx, &c, "produto-Ncm", "09012100");
+        digitar(cx, &c, "produto-Valor", "10,00");
+        let b = a_empresa(&c, "11222333000262", "empresa-b");
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window.click("produto-salvar", cx);
+            if mexe {
+                window.click("produto-Valor", cx);
+                window.press("ctrl-a", cx);
+                window.input("12,00", cx);
+            }
+        })
+        .unwrap();
+        cx.update(|cx| {
+            c.produtos
+                .update(cx, |p, cx| p.definir_config(b.clone(), true, cx));
+        });
+        let p = c.produtos.clone();
+        esperar_ate(cx, "o aviso de como terminou", move |cx| {
+            cx.run_until_parked();
+            cx.update(|cx| {
+                (p.read(cx).aviso_na_tela()).is_some_and(|a| a.contains("foi guardado no cadastro"))
+            })
+        });
+        // reler a lista (entrar na tela de novo) nao o apaga; abrir um produto, sim
+        cx.update(|cx| c.produtos.update(cx, |p, cx| p.recarregar(cx)));
+        cx.run_until_parked();
+        let aviso = cx.update(|cx| c.produtos.read(cx).aviso_na_tela()).unwrap();
+        assert!(aviso.contains("foi guardado no cadastro"), "{aviso}");
+        assert_eq!(aviso.contains("não foi guardado"), mexe, "{aviso}");
+        clicar(cx, &c, "produtos-novo");
+        assert_eq!(cx.update(|cx| c.produtos.read(cx).aviso_na_tela()), None);
+        let tem = |k: &Config| {
+            (c.servicos.ler_produtos(k).cadastro.produtos)
+                .iter()
+                .any(|p| p.descricao == "PRODUTO DA EMPRESA A")
+        };
+        assert!(tem(&c.config) && !tem(&b));
+    }
+}
+
+/// Apagou, e a lista nao se releu: o produto que saiu do cadastro sai da tela tambem.
+#[gpui_kit::test]
+fn o_produto_apagado_sai_da_lista_mesmo_sem_reler(cx: &mut TestAppContext) {
+    use crate::modelo::nfe_produtos::{Cadastro, Lido};
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    na_tela_de_produtos(cx, &c);
+    let p = c.servicos.ler_produtos(&c.config).cadastro.produtos[0].clone();
+    let sem_ler = || Lido {
+        cadastro: Cadastro::default(),
+        aviso: Some("não deu para ler".into()),
+        lida: false,
+    };
+    cx.update(|cx| {
+        c.produtos.update(cx, |t, _| {
+            t.apagou(&p.codigo, sem_ler(), &c.config);
+            assert_eq!(t.total(), 2);
+            // o da pasta de antes nao mexe na lista de agora
+            let mut outra = c.config.clone();
+            outra.notas.pasta.push_str("-b");
+            t.apagou("qualquer", sem_ler(), &outra);
+            assert_eq!(t.total(), 2);
+        });
+    });
+}

@@ -121,6 +121,14 @@ impl Erro {
         }
     }
 
+    /// A pasta de notas nao se leu, nao gravou ou esta' presa por outro programa agora: o mesmo pedido, mais tarde, pode dar certo.
+    #[must_use]
+    pub fn da_pasta_agora(&self) -> bool {
+        // ela vira `Entrada`, como o dado errado, e so' a frase separa os dois (o teste confere cada frase na origem)
+        matches!(self, Self::Entrada(m) if m.contains("a pasta esta em uso por outro")
+            || (m.contains("pasta de notas") && m.contains("nao foi possivel")))
+    }
+
     /// O mesmo erro (mesmo codigo e saida) com `mais` acrescentado a mensagem; `NaoAutorizado`, `Grande` e `Interno`,
     /// que nao levam texto, ficam como estao.
     #[must_use]
@@ -253,6 +261,50 @@ mod testes {
         assert_eq!(Erro::recusa("a", "b").codigo_saida(), 3);
         assert_eq!(Erro::Rede("x".into()).codigo_saida(), 4);
         assert_eq!(Erro::Interno.codigo_saida(), 1);
+    }
+
+    /// Cada falha de pasta que passa sozinha se reconhece na frase que a origem escreve, e o dado errado nao se confunde com ela.
+    #[test]
+    fn a_pasta_que_falha_agora_se_distingue_do_dado_errado() {
+        use crate::cadastros::{Cadastros, Cliente, Modo};
+        use crate::notas::ErroNotas;
+        for e in [
+            ErroNotas::Bloqueada,
+            ErroNotas::Pasta,
+            ErroNotas::Leitura,
+            ErroNotas::Gravacao,
+        ] {
+            assert!(Erro::from(e).da_pasta_agora(), "{e}");
+        }
+        for e in [ErroNotas::SerieInvalida, ErroNotas::Corrompido] {
+            assert!(!Erro::from(e).da_pasta_agora(), "{e}");
+        }
+        assert!(!Erro::Entrada("valor: invalido".into()).da_pasta_agora());
+        assert!(!Erro::Interno.da_pasta_agora());
+        // um arquivo no lugar da pasta de dentro: o cadastro e a chave de idempotencia nao gravam
+        let p = crate::testes_comuns::PastaTemporaria::nova("erro-da-pasta");
+        for nome in ["cadastros", "idempotencia"] {
+            std::fs::write(p.caminho().join(nome), b"").unwrap();
+        }
+        let cliente = Cliente {
+            apelido: "maria".into(),
+            documento: "52998224725".into(),
+            nome: "Maria de Ensaio".into(),
+            ..Cliente::default()
+        };
+        let do_cadastro = Cadastros::abrir(p.caminho())
+            .and_then(|c| c.clientes().gravar(cliente, Modo::Criar))
+            .unwrap_err();
+        let da_chave = crate::idempotencia::Idempotencia::tomar(
+            Some(p.caminho()),
+            "chave-de-ensaio-1",
+            "nfse",
+            &serde_json::json!({}),
+        )
+        .expect_err("a pasta das chaves e' um arquivo");
+        for e in [do_cadastro, da_chave] {
+            assert!(e.da_pasta_agora(), "{e}");
+        }
     }
 
     /// O erro de JSON diz o tipo, o campo e a posicao, nunca o valor que veio (pode ser um CPF).

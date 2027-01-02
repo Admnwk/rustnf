@@ -174,7 +174,8 @@ impl DesfechoCaixa {
         }
     }
 
-    /// O desfecho da nota que esperava a SEFAZ e ja' nao esta' na lista: a retomada terminou sem autoriza-la.
+    /// O desfecho da nota que esperava a SEFAZ e ja' nao esta' na lista. Quase sempre a retomada terminou sem autoriza-la, mas a pasta
+    /// pode ter sido trocada por outra: por isso nao se diz que ela nao foi autorizada, e a chave fica a' mao para conferir.
     #[must_use]
     pub fn fora_da_lista(chave: &str) -> Self {
         // na chave, o numero sao 9 algarismos depois da serie, e o tipo de emissao vem logo a seguir (9 = sem internet)
@@ -183,13 +184,16 @@ impl DesfechoCaixa {
             .map_or("", |n| n.trim_start_matches('0'))
             .to_string();
         let texto = if chave.get(34..35) == Some("9") {
-            "A nota desta venda, emitida sem internet, saiu da lista sem ser autorizada: o cupom que o cliente levou não vale como nota. Fale com o seu contador antes de emitir outra."
+            "Sem a autorização da SEFAZ, o cupom que o cliente levou não vale como nota. Fale com o seu contador antes de emitir outra"
         } else {
-            "A SEFAZ não autorizou a nota desta venda, e ela saiu da lista. Se a venda aconteceu, monte o cupom e emita de novo."
+            "Emita de novo só se, ao retomar, a tela disse que a SEFAZ não a autorizou"
         };
         Self::Encerrada {
-            titulo: format!("NFC-e nº {numero} não autorizada"),
-            texto: texto.into(),
+            titulo: format!("NFC-e nº {numero} fora da lista"),
+            texto: format!(
+                "A nota da última venda não está mais na lista da pasta de notas. {texto}. Na dúvida, consulte a chave no portal da SEFAZ: {}",
+                super::chave::em_grupos(chave)
+            ),
         }
     }
 

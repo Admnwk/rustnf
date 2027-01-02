@@ -4,10 +4,10 @@
 
 use chrono::NaiveDate;
 use rustnf_app::config::Config;
-use rustnf_app::nfe::montar_pedido;
 
 use super::*;
 use crate::modelo::nfe_fiscal::Pagamento;
+use crate::modelo::nfe_nova::testes::{meio_dia, montar_em};
 use crate::modelo::nfe_nova::ContextoNfe;
 use crate::modelo::nfe_produtos::Produto;
 use crate::testes_comuns::PastaTemporaria;
@@ -44,14 +44,15 @@ fn cupom_de_cafe() -> Cupom {
     c
 }
 
-/// O pedido passa no `montar_pedido` estrito da aplicacao, no contexto da NFC-e.
+/// O pedido passa na montagem estrita da aplicacao, no contexto da NFC-e e no dia dele.
 fn conferir(c: &Cupom, config: &Config) -> rustnf_app::nfe::Montado {
     let pasta = PastaTemporaria::nova("caixa-modelo");
     let nfce = config.como_nfce();
     let notas = rustnf_app::nfce::abrir_pasta(pasta.caminho()).unwrap();
-    let mut pedido = c.pedido(&contexto(config)).unwrap();
+    let ctx = contexto(config);
+    let mut pedido = c.pedido(&ctx).unwrap();
     pedido["modelo"] = serde_json::json!(65);
-    montar_pedido(&nfce, Some(&notas), pedido, true).unwrap()
+    montar_em(&nfce, &notas, pedido, meio_dia(ctx.hoje)).unwrap()
 }
 
 #[test]

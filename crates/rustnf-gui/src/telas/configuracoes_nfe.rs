@@ -285,7 +285,7 @@ impl Raiz {
                         .icon(IconName::Globe)
                         .outline()
                         .loading(ocupado)
-                        .disabled(ocupado)
+                        .disabled(ocupado || self.ocupado.senha)
                         .on_click(cx.listener(|this, _, window, cx| this.testar_sefaz(window, cx))),
                 ),
             )

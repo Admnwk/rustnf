@@ -380,10 +380,16 @@ fn o_registro_diz_como_a_nota_que_esperava_acabou() {
     let mut offline = chave.clone();
     offline.replace_range(25..35, "0000000419");
     let d = DesfechoCaixa::fora_da_lista(&offline);
-    assert_eq!(d.titulo(), "NFC-e nº 41 não autorizada");
+    assert_eq!(d.titulo(), "NFC-e nº 41 fora da lista");
     assert!(d.texto().contains("não vale como nota"), "{}", d.texto());
     let mut normal = chave;
     normal.replace_range(25..35, "0000000411");
     let d = DesfechoCaixa::fora_da_lista(&normal);
-    assert!(d.texto().contains("emita de novo"), "{}", d.texto());
+    // a pasta pode ser outra: a tela nao afirma que a SEFAZ recusou, e da' a chave para conferir
+    assert!(d.texto().contains("só se, ao retomar"), "{}", d.texto());
+    assert!(
+        d.texto().contains(normal.get(40..44).unwrap()),
+        "{}",
+        d.texto()
+    );
 }
