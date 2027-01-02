@@ -154,6 +154,13 @@ pub(super) struct Ocupado {
     pub(super) stripe: bool,
 }
 
+impl Ocupado {
+    /// Um teste que usa a senha digitada esta' no ar: guardar ou apagar a senha agora mudaria o que ele confere.
+    pub(super) fn com_a_senha(&self) -> bool {
+        self.certificado || self.conexao || self.sefaz || self.passo
+    }
+}
+
 /// Aviso de pagina (erro que nao e' de campo, ou confirmacao).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Aviso {
@@ -974,18 +981,21 @@ impl Raiz {
                 .background_spawn(async move {
                     // o arquivo que sumiu (pasta de rede fora) viria como configuracao vazia, e nao como erro
                     let ha = (servicos.local_do_arquivo()).is_some_and(|c| c.is_file());
-                    ha.then(|| servicos.carregar())
+                    ha.then(|| servicos.reler())
                 })
                 .await;
             this.update_in(cx, |this, window, cx| {
-                if let Some(Ok(carga)) = r {
-                    if carga.config != this.salvo {
-                        if this.alterado() {
-                            this.servicos.esquecer_a_leitura();
-                        } else {
-                            this.aplicar_carga(carga, window, cx);
-                        }
-                    }
+                let Some(Ok(lida)) = r else {
+                    return;
+                };
+                let mudou = lida.carga.config != this.salvo;
+                // com algo digitado a mudanca nao aparece, e nao conta como vista: o Salvar seguinte recusa, em vez de passar por cima
+                if mudou && this.alterado() {
+                    return;
+                }
+                // CALADO-OK: o que nao pode valer fica por ver, e o Salvar diz o motivo
+                if this.servicos.aceitar(&lida).unwrap_or(false) && mudou {
+                    this.aplicar_carga(lida.carga, window, cx);
                 }
             })
             // CALADO-OK: a janela fechou no meio; nao ha tela para atualizar

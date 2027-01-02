@@ -364,14 +364,27 @@ fn como_recebeu(d: &DadosNfe, c: &ContextoNfe, p: &mut Vec<PendenciaNfe>) {
 
 fn como_entrega(d: &DadosNfe, p: &mut Vec<PendenciaNfe>) {
     use PassoNfe::ComoEntrega as E;
-    // o peso so' vai na nota com os volumes; ilegivel, ele ficava de fora sem ninguem saber
-    let peso = d.peso_bruto.trim();
-    if d.entrega != Entrega::Balcao && !peso.is_empty() && milesimos(peso).is_none() {
-        p.push(PendenciaNfe::nova(
-            E,
-            "O peso bruto não serve.",
-            como_escrever_a_quantidade(peso),
-        ));
+    // o peso e a especie so' vao na nota com os volumes: ilegivel, ou sem eles, o dado ficava de fora sem ninguem saber
+    if d.entrega != Entrega::Balcao {
+        let peso = d.peso_bruto.trim();
+        let kg = milesimos(peso);
+        if !peso.is_empty() && kg.is_none() {
+            p.push(PendenciaNfe::nova(
+                E,
+                "O peso bruto não serve.",
+                como_escrever_a_quantidade(peso),
+            ));
+        }
+        // CALADO-OK: o que nao e' numero conta como faltando, e a pendencia pede a quantidade
+        let sem_volumes = d.volumes.trim().parse::<u64>().unwrap_or(0) == 0;
+        let tem_dados = kg.is_some_and(|k| k > 0) || !d.especie.trim().is_empty();
+        if sem_volumes && tem_dados {
+            p.push(PendenciaNfe::nova(
+                E,
+                "Falta a quantidade de volumes.",
+                "O peso e a espécie só vão na nota com ela: digite quantos volumes são, ou apague o peso e a espécie.",
+            ));
+        }
     }
     if !d.entrega.com_transportadora() {
         return;

@@ -18,7 +18,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 5] = [
     Ferramenta {
         nome: "listar_notas",
         titulo: "Listar as notas emitidas",
-        descricao: "Lista as notas que a empresa EMITIU e estao na pasta de notas, da mais recente para a mais antiga: numero, serie, data, valor, situacao, cliente (documento mascarado) e chave. Escolha o modelo (nfse, nfe ou nfce); periodo, situacao e busca filtram. Vem em paginas: total e' quantas o filtro achou e faltam e' quantas nao vieram (repita com pular). A nota com ambiente teste ou homologacao nao tem valor fiscal. Para somar o mes use totais_do_mes, nao some a pagina. So' le a pasta: nao usa a rede.",
+        descricao: "Lista as notas que a empresa EMITIU e estao na pasta de notas, da mais recente para a mais antiga: numero, serie, data, valor, situacao, cliente (documento mascarado) e chave. Escolha o modelo (nfse, nfe ou nfce); periodo, situacao e busca filtram. Vem em paginas: total e' quantas o filtro achou e faltam e' quantas nao vieram (para a pagina seguinte, mande em depois_de a chave da ultima nota; nas faixas inutilizadas, use pular). A nota com ambiente teste ou homologacao nao tem valor fiscal. Para somar o mes use totais_do_mes, nao some a pagina. So' le a pasta: nao usa a rede.",
         classe: Classe::Leitura,
         uso: Uso::Local,
         schema: schemas::lista,

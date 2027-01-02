@@ -22,7 +22,7 @@ use rustnf_app::segredo::Segredo;
 
 use super::caixa::{Fase as FaseCaixa, TelaCaixa, Vista};
 use super::nfe::TelaNfe;
-use super::nfe_dialogo::{DialogoNfe, Fase as FaseDialogo};
+use super::nfe_dialogo::{DialogoNfe, EventoDialogoNfe, Fase as FaseDialogo};
 use super::notas::Carga;
 use super::testes_nota::{abrir_janela, SemConexao, CNPJ, SENHA};
 use super::testes_notas::esperar_ate;

@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.68.0 - 2027-01-01
+
+### Trocar de empresa, de pasta ou de cliente no meio (programa para Windows)
+
+* **Produto novo no Caixa.** Se a empresa ou a pasta de notas muda enquanto ele é gravado, ele fica no cadastro de onde saiu e não entra no cupom da outra. O formulário aberto fecha, e um aviso diz o que não foi guardado.
+* **Aviso da última venda no Caixa.** A nota que esperava a SEFAZ e foi recusada, cancelada ou saiu da lista deixa de aparecer como "transmita até". O aviso diz o que houve e o que fazer.
+  Ela é procurada na pasta em que a venda saiu, mesmo depois de trocar de empresa ou de pasta; se a pasta não se lê ou está fora do ar, a tela diz isso.
+* **Troca de empresa com um cadastro em gravação.** Em Produtos, Clientes e Serviços, a tela não diz mais que se perdeu o que foi guardado, e o aviso do que se perdeu de verdade não some sozinho.
+  O produto apagado sai da lista mesmo quando ela não pode ser relida.
+* **Leitura lenta da empresa de antes.** No Caixa e na Nova NF-e, os produtos, o regime e o próximo número lidos de uma pasta que demora não entram mais na tela da empresa escolhida depois.
+  A venda a corrigir também não passa de uma empresa para a outra, e "Abrir o cupom" e "Salvar para a impressora" procuram a nota na pasta em que a venda saiu, ou na nova, se você levou as notas para lá.
+* **Apagar um produto, cliente ou serviço** e trocar de pasta logo em seguida: a tela diz de qual cadastro ele saiu e não fecha o de mesmo nome da outra empresa.
+* **Produtos novos da nota autorizada** que não entraram no cadastro, ou que ficaram no da pasta de antes: a tela avisa.
+* **Senha do certificado.** Guardar a senha e testar o certificado ou a conexão esperam um pelo outro: o resultado do teste não se perde.
+* **Nova NF-e: uso próprio ou revenda e inscrição estadual** que vieram da nota anterior de um cliente saem quando o documento muda, mesmo com o nome e o endereço digitados por você.
+* **Importar clientes e serviços.** Só vale a conferência do arquivo, da opção "substituir" e da pasta que estão na tela. Antes, a resposta que chegava atrasada podia liberar a importação do arquivo anterior.
+* **Testar o certificado, a conexão ou a SEFAZ.** Mudar a senha durante o teste também invalida o resultado, e a tela pede para conferir de novo. No primeiro uso, o passo do certificado não segue com um arquivo ou uma senha que ninguém conferiu.
+
+### Cadastros e configuração (programa para Windows)
+
+* **Telefone com o código do país** (`5511988887777`) vai inteiro para a nota. Antes ele era cortado e virava o telefone de outra pessoa. Dois telefones no mesmo campo são recusados.
+* **Produtos.** O que você continua digitando enquanto o produto é guardado não se perde quando a lista não pode ser relida. O aviso da leitura não esconde mais o do produto que não foi guardado.
+* **Produto do arquivo antigo** cujo código já é de outro produto do cadastro: a tela diz qual ficou de fora.
+* **NF-e com peso ou espécie e sem a quantidade de volumes:** a tela pede a quantidade. Antes o peso e a espécie ficavam fora da nota sem aviso.
+* **Regime do PIS e da COFINS** não fica gravado quando a empresa volta ao Simples Nacional.
+* **Configuração alterada por outro programa:** o arquivo relido só vale quando a tela o aceita.
+* **Desistir de uma nota de serviço sem resposta:** o aviso manda conferir em Notas antes de emitir de novo.
+* **Pedidos do assistente:** com outro pedido a caminho, "Confirmar mesmo assim" fica desligado.
+
+### Notas da pasta e Stripe
+
+* **Venda da Stripe com a pasta de notas ocupada ou fora do ar por um instante.** O servidor responde 503, e a Stripe repete o aviso. Antes ele respondia 200, e a venda esperava alguém resolver à mão.
+* **NF-e cancelada por outro programa.** Refazer a lista (`reindexar`) com a lista perdida não a mostra mais como autorizada. Se não há como saber, a linha de comando avisa.
+
 ## 0.67.0 - 2027-01-01
 
 ### A lista de notas que some ou estraga no meio de um envio

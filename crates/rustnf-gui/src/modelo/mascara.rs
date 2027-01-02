@@ -397,11 +397,12 @@ pub fn iso_para_data_br(texto: &str) -> String {
 }
 
 /// O telefone com mascara: `(11) 98888-7777` (11 digitos) ou `(11) 8888-7777` (10); menos que isso aparece por
-/// partes.
+/// partes. Com mais de 11 (o codigo do pais, ou digitos a mais) vai inteiro, com `+` na frente: cortado, seria outro numero.
 #[must_use]
 pub fn formatar_telefone(texto: &str) -> String {
-    let d = so_digitos(texto, 11);
+    let d = so_digitos(texto, 40);
     match d.len() {
+        12.. => format!("+{d}"),
         0 => String::new(),
         1..=2 => format!("({d}"),
         3..=6 => format!("({}) {}", &d[..2], &d[2..]),
@@ -778,6 +779,10 @@ mod testes {
         assert_eq!(formatar_data_br("21/11/2026"), "21/11/2026");
         assert_eq!(formatar_telefone("11988887777"), "(11) 98888-7777");
         assert_eq!(formatar_telefone("1188887777"), "(11) 8888-7777");
+        assert_eq!(formatar_telefone("5511988887777"), "+5511988887777");
+        assert_eq!(formatar_telefone("+5511988887777"), "+5511988887777");
+        // apagado o que sobrou, a mascara volta
+        assert_eq!(formatar_telefone("+11988887777"), "(11) 98888-7777");
         assert_eq!(formatar_telefone("119"), "(11) 9");
         assert_eq!(formatar_telefone("1"), "(1");
         assert_eq!(formatar_telefone(""), "");

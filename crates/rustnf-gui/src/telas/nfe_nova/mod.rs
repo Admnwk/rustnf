@@ -31,7 +31,7 @@ use crate::modelo::nfe_campos::{CampoItem, CampoNova};
 use crate::modelo::nfe_config::ResultadoSefaz;
 use crate::modelo::nfe_emissao::{AvisoNfe, ConferenciaNfe, DesfechoNfeEmissao};
 use crate::modelo::nfe_ibscbs::sem_o_cadastro;
-use crate::modelo::nfe_modelo::{ClienteConhecido, ModeloNfe};
+use crate::modelo::nfe_modelo::{ClienteConhecido, ModeloNfe, RespostasDoCliente};
 use crate::modelo::nfe_nova::{pendencias, ContextoNfe, DadosNfe, PassoNfe, PendenciaNfe};
 use crate::modelo::nfe_produtos::Cadastro;
 use crate::modelo::nfe_rascunho::{codificar, Rascunho};
@@ -169,6 +169,8 @@ pub(super) struct NovaNfe {
     pub(super) cliente_preenchido: Option<String>,
     /// O que a tela pos nos campos do cliente, e de quem: sai quando o CPF/CNPJ passa a ser outro.
     do_cliente: Option<Preenchido<CampoNova>>,
+    /// As respostas sobre o cliente que vieram com ele: saem do mesmo jeito.
+    respostas_do_cliente: Option<RespostasDoCliente>,
     /// O dialogo "Escolher cliente".
     pub(super) escolher: Entity<EscolherCadastro>,
     /// O dialogo "Buscar NCM" e o produto (id da linha) para quem ele foi aberto.
@@ -224,6 +226,8 @@ pub(super) struct NovaNfe {
     /// O que a mesma retomada pediu das notas que nao sao a desta tela (a trocada pelo EPEC, por exemplo).
     pub(super) outras: Vec<LinhaDaRetomada>,
     pub(super) produtos_guardados: Option<usize>,
+    /// Os produtos da nota que nao entraram todos, ou que ficaram no cadastro da pasta de antes.
+    pub(super) aviso_dos_produtos: Option<String>,
     pub(super) senha_pedida: Option<(Entity<DialogoSenha>, Acao)>,
     pub(super) sub_senha: Option<Subscription>,
     pub(super) rolagem: ScrollHandle,
@@ -309,6 +313,7 @@ impl NovaNfe {
             cliente_buscado: None,
             cliente_preenchido: None,
             do_cliente: None,
+            respostas_do_cliente: None,
             escolher,
             buscar_ncm,
             ncm_da_linha: None,
@@ -342,6 +347,7 @@ impl NovaNfe {
             retomada: None,
             outras: Vec::new(),
             produtos_guardados: None,
+            aviso_dos_produtos: None,
             senha_pedida: None,
             sub_senha: None,
             rolagem: ScrollHandle::new(),
@@ -632,10 +638,14 @@ impl NovaNfe {
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         cx.spawn(async move |this, cx| {
-            let lido = cx
-                .background_spawn(async move { servicos.ler_produtos(&config) })
+            let (lido, config) = cx
+                .background_spawn(async move { (servicos.ler_produtos(&config), config) })
                 .await;
             this.update(cx, |this, cx| {
+                // a pasta mudou enquanto se lia: os produtos sao da outra, e a leitura desta vem ai'
+                if crate::servicos::outra_pasta(&this.config, &config) {
+                    return;
+                }
                 (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
                 this.cadastro_relido = true;
                 cx.notify();
@@ -661,15 +671,20 @@ impl NovaNfe {
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         cx.spawn(async move |this, cx| {
-            let (ctx, pendentes) = cx
+            let (ctx, pendentes, config) = cx
                 .background_spawn(async move {
                     (
                         servicos.contexto_da_nfe(&config),
                         servicos.pendentes_nfe(&config),
+                        config,
                     )
                 })
                 .await;
             this.update(cx, |this, cx| {
+                // a configuracao mudou enquanto se lia, e a leitura dela vem ai': o regime de uma empresa nao vale para outra
+                if this.config != config {
+                    return;
+                }
                 this.ctx = ctx;
                 this.pendentes = pendentes;
                 cx.notify();
@@ -897,6 +912,7 @@ impl NovaNfe {
                     .into_iter()
                     .filter(|c| *c != CampoNova::Documento);
                 let antes: Vec<_> = campos.map(|c| (c, c.texto(&this.dados))).collect();
+                let sem = this.dados.clone();
                 let feitos = c.completar(&mut this.dados);
                 if feitos.is_empty() {
                     return;
@@ -909,6 +925,12 @@ impl NovaNfe {
                     .map(|(c, _, agora)| (c, agora))
                     .collect();
                 this.do_cliente = Preenchido::com_mais(this.do_cliente.take(), doc.clone(), postos);
+                this.respostas_do_cliente = RespostasDoCliente::com_mais(
+                    this.respostas_do_cliente.take(),
+                    doc.clone(),
+                    &sem,
+                    &this.dados,
+                );
                 for campo in CampoNova::TODOS {
                     let texto = campo.texto(&this.dados);
                     this.por_no_campo(campo, &texto, window, cx);
@@ -924,9 +946,11 @@ impl NovaNfe {
 
     /// Anota que os campos do cliente, como estao, sao de quem tem o documento que esta na tela.
     pub(super) fn anotar_o_cliente(&mut self) {
+        // o documento pela metade (o rascunho voltou no meio da digitacao) nao e' de ninguem: completa-lo nao troca o cliente
+        let titular = Some(self.dados.documento_limpo()).filter(|d| documento_confere(d));
+        self.respostas_do_cliente = RespostasDoCliente::de(titular.clone(), &self.dados);
         self.do_cliente = Preenchido::novo(
-            // o documento pela metade (o rascunho voltou no meio da digitacao) nao e' de ninguem: completa-lo nao troca o cliente
-            Some(self.dados.documento_limpo()).filter(|d| documento_confere(d)),
+            titular,
             CAMPOS_DO_CLIENTE_NFE
                 .into_iter()
                 .filter(|c| *c != CampoNova::Documento)
@@ -942,19 +966,27 @@ impl NovaNfe {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let sair = match &self.do_cliente {
-            Some(p) => p.a_largar(documento, |c| c.texto(&self.dados)),
-            None => return,
-        };
-        if sair.is_empty() {
+        let sair = (self.do_cliente.as_ref())
+            .map(|p| p.a_largar(documento, |c| c.texto(&self.dados)))
+            // CALADO-OK: nada veio preenchido de outro cliente, e a tela fica como a pessoa deixou
+            .unwrap_or_default();
+        // as respostas saem mesmo que o nome e o endereco tenham sido digitados: elas vieram com o outro documento
+        let respostas = (self.respostas_do_cliente.as_ref())
+            .is_some_and(|r| r.largar(documento, &mut self.dados));
+        if respostas {
+            self.respostas_do_cliente = None;
+        }
+        if sair.is_empty() && !respostas {
             return;
         }
-        for campo in sair {
-            campo.definir(&mut self.dados, "");
-            self.por_no_campo(campo, "", window, cx);
+        if !sair.is_empty() {
+            for campo in sair {
+                campo.definir(&mut self.dados, "");
+                self.por_no_campo(campo, "", window, cx);
+            }
+            (self.dados.consumo, self.dados.contribuinte) = (None, None);
+            self.do_cliente = None;
         }
-        (self.dados.consumo, self.dados.contribuinte) = (None, None);
-        self.do_cliente = None;
         self.mudou(cx);
     }
 
@@ -1210,6 +1242,7 @@ impl NovaNfe {
         self.retomada = None;
         self.outras.clear();
         self.produtos_guardados = None;
+        self.aviso_dos_produtos = None;
         self.copiada = false;
         self.aplicar_dados(DadosNfe::default(), window, cx);
         self.mudou(cx);

@@ -760,6 +760,9 @@ impl NovaNfe {
                 for a in avisos {
                     caixa = caixa.child(faixa(Gravidade::Aviso, a.clone(), cx));
                 }
+                if let Some(a) = self.aviso_dos_produtos.clone() {
+                    caixa = caixa.child(faixa(Gravidade::Aviso, a, cx));
+                }
                 if let Some(n) = self.produtos_guardados.filter(|n| *n > 0) {
                     caixa = caixa.child(faixa(
                         Gravidade::Neutro,

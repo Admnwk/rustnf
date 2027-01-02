@@ -1145,3 +1145,348 @@ fn desistir_da_contingencia_e_retomar_deixa_o_outro_rascunho(cx: &mut TestAppCon
     cx.run_until_parked();
     assert_eq!(c.servicos.ler_rascunho_nfe(&c.config), Some(dela));
 }
+
+/// Com o nome e o endereco ja' digitados, a pasta so' completa as respostas do cliente: trocado o documento, elas saem.
+#[gpui_kit::test]
+fn trocar_o_documento_tira_as_respostas_do_cliente_de_antes(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    ate_o_conferir_com_produto_do_cadastro(cx, &c);
+    clicar(cx, &c, "nfe-enviar");
+    assert!(esperar_o_desfecho(cx, &c).a_venda_tem_nota());
+    clicar(cx, &c, "nfe-nova-nota-limpa");
+    for (campo, texto) in [
+        ("nfe-Nome", "Nome que digitei"),
+        ("nfe-Logradouro", "Rua que digitei"),
+        ("nfe-Numero", "7"),
+        ("nfe-Bairro", "Centro"),
+        ("nfe-CodMunicipio", "3550308"),
+        ("nfe-Documento", "52998224725"),
+    ] {
+        digitar(cx, &c, campo, texto);
+    }
+    let nova = c.nova.clone();
+    esperar_ate(cx, "as respostas da pasta", move |cx| {
+        cx.update(|cx| nova.read(cx).dados.contribuinte.is_some())
+    });
+    digitar(cx, &c, "nfe-Documento", "11222333000181");
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let d = &c.nova.read(cx).dados;
+        assert_eq!((d.consumo, d.contribuinte), (None, None));
+        assert_eq!(
+            (d.nome.as_str(), d.logradouro.as_str()),
+            ("Nome que digitei", "Rua que digitei")
+        );
+    });
+}
+
+/// O produto gravou e a lista nao se releu: ele entra nela como ficou, e o que se digitou depois continua no formulario.
+#[gpui_kit::test]
+fn a_releitura_que_falha_nao_fecha_o_produto_que_se_edita(cx: &mut TestAppContext) {
+    use crate::modelo::nfe_produtos::{Cadastro, Lido};
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    na_tela_de_produtos(cx, &c);
+    clicar(cx, &c, "produto-editar-0");
+    digitar(cx, &c, "produto-Valor", "11,00");
+    let antes = c.servicos.ler_produtos(&c.config).cadastro.produtos[0].clone();
+    let mut novo = antes.clone();
+    novo.valor = "11,00".into();
+    let gravado = (c.servicos.salvar_produto(&c.config, &novo, Some(&antes))).unwrap();
+    let enviado = cx.update(|cx| c.produtos.read(cx).o_que_vai());
+    // seguiu digitando enquanto gravava
+    digitar(cx, &c, "produto-Valor", "12,00");
+    cx.update(|cx| {
+        c.produtos.update(cx, |p, cx| {
+            let lido = Lido {
+                cadastro: Cadastro::default(),
+                aviso: Some("não deu para ler".into()),
+                lida: false,
+            };
+            p.salvou(&enviado, Ok(gravado), lido, &c.config);
+            assert_eq!(p.total(), 3);
+            cx.notify();
+        });
+    });
+    cx.run_until_parked();
+    assert!(
+        existe(cx, &c, "produto-salvar"),
+        "o formulario segue aberto"
+    );
+    clicar(cx, &c, "produto-salvar");
+    let (servicos, config, codigo) = (Arc::clone(&c.servicos), c.config.clone(), antes.codigo);
+    esperar_ate(cx, "o segundo valor no cadastro", move |cx| {
+        cx.run_until_parked();
+        (servicos.ler_produtos(&config).cadastro.produtos)
+            .iter()
+            .any(|p| p.codigo == codigo && p.valor == "12,00")
+    });
+    assert_eq!(
+        c.servicos.ler_produtos(&c.config).cadastro.produtos.len(),
+        3
+    );
+}
+
+/// Trocou de empresa com um produto aberto, e o cadastro da nova nao se le: os dois avisos aparecem.
+#[gpui_kit::test]
+fn o_aviso_da_leitura_nao_esconde_o_do_produto_nao_guardado(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    na_tela_de_produtos(cx, &c);
+    clicar(cx, &c, "produtos-novo");
+    digitar(cx, &c, "produto-Descricao", "PRODUTO DA EMPRESA A");
+    let b = a_empresa(&c, "11222333000262", "empresa-b");
+    let cadastros = std::path::Path::new(&b.notas.pasta).join("cadastros");
+    std::fs::create_dir_all(&cadastros).unwrap();
+    std::fs::write(cadastros.join("produtos.json"), "{estragado").unwrap();
+    let da_leitura = c.servicos.ler_produtos(&b).aviso.unwrap();
+    cx.update(|cx| {
+        c.produtos
+            .update(cx, |p, cx| p.definir_config(b.clone(), true, cx))
+    });
+    let p = c.produtos.clone();
+    esperar_ate(cx, "os dois avisos", move |cx| {
+        cx.update(|cx| {
+            (p.read(cx).aviso_na_tela())
+                .is_some_and(|a| a.contains("não foi guardado") && a.contains(&da_leitura))
+        })
+    });
+}
+
+/// Trocaram de empresa com o produto gravando: ele fica no cadastro dele, e a tela nao diz que se perdeu. O que se digitou depois do
+/// Guardar, sim.
+#[gpui_kit::test]
+fn a_troca_de_empresa_nao_da_por_perdido_o_produto_que_gravava(cx: &mut TestAppContext) {
+    for mexe in [false, true] {
+        let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+        na_tela_de_produtos(cx, &c);
+        clicar(cx, &c, "produtos-novo");
+        digitar(cx, &c, "produto-Descricao", "PRODUTO DA EMPRESA A");
+        digitar(cx, &c, "produto-Ncm", "09012100");
+        digitar(cx, &c, "produto-Valor", "10,00");
+        let b = a_empresa(&c, "11222333000262", "empresa-b");
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window.click("produto-salvar", cx);
+            if mexe {
+                window.click("produto-Valor", cx);
+                window.press("ctrl-a", cx);
+                window.input("12,00", cx);
+            }
+        })
+        .unwrap();
+        cx.update(|cx| {
+            c.produtos
+                .update(cx, |p, cx| p.definir_config(b.clone(), true, cx));
+        });
+        let p = c.produtos.clone();
+        esperar_ate(cx, "o aviso de como terminou", move |cx| {
+            cx.run_until_parked();
+            cx.update(|cx| {
+                (p.read(cx).aviso_na_tela()).is_some_and(|a| a.contains("foi guardado no cadastro"))
+            })
+        });
+        // reler a lista (entrar na tela de novo) nao o apaga; abrir um produto, sim
+        cx.update(|cx| c.produtos.update(cx, |p, cx| p.recarregar(cx)));
+        cx.run_until_parked();
+        let aviso = cx.update(|cx| c.produtos.read(cx).aviso_na_tela()).unwrap();
+        assert!(aviso.contains("foi guardado no cadastro"), "{aviso}");
+        assert_eq!(aviso.contains("não foi guardado"), mexe, "{aviso}");
+        clicar(cx, &c, "produtos-novo");
+        assert_eq!(cx.update(|cx| c.produtos.read(cx).aviso_na_tela()), None);
+        let tem = |k: &Config| {
+            (c.servicos.ler_produtos(k).cadastro.produtos)
+                .iter()
+                .any(|p| p.descricao == "PRODUTO DA EMPRESA A")
+        };
+        assert!(tem(&c.config) && !tem(&b));
+    }
+}
+
+/// Apagou, e a lista nao se releu: o produto que saiu do cadastro sai da tela tambem.
+#[gpui_kit::test]
+fn o_produto_apagado_sai_da_lista_mesmo_sem_reler(cx: &mut TestAppContext) {
+    use crate::modelo::nfe_produtos::{Cadastro, Lido};
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    na_tela_de_produtos(cx, &c);
+    let p = c.servicos.ler_produtos(&c.config).cadastro.produtos[0].clone();
+    let sem_ler = || Lido {
+        cadastro: Cadastro::default(),
+        aviso: Some("não deu para ler".into()),
+        lida: false,
+    };
+    cx.update(|cx| {
+        c.produtos.update(cx, |t, _| {
+            t.apagou(&t.o_que_vai(), &p, sem_ler(), &c.config);
+            assert_eq!(t.total(), 2);
+            // o da pasta de antes nao mexe na lista de agora
+            let mut outra = c.config.clone();
+            outra.notas.pasta.push_str("-b");
+            let q = c.servicos.ler_produtos(&c.config).cadastro.produtos[1].clone();
+            t.apagou(&t.o_que_vai(), &q, sem_ler(), &outra);
+            assert_eq!(t.total(), 2);
+        });
+    });
+}
+
+/// A mesma empresa mudou so' a pasta com o Guardar (ou o Apagar) no ar: o formulario do produto que ja' foi resolvido se fecha, e
+/// Guardar de novo nao o repete.
+#[gpui_kit::test]
+fn a_pasta_que_muda_no_meio_fecha_o_produto_ja_resolvido(cx: &mut TestAppContext) {
+    for caso in ["guardou", "falhou", "apagou"] {
+        let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+        na_tela_de_produtos(cx, &c);
+        clicar(cx, &c, "produto-editar-0");
+        digitar(cx, &c, "produto-Valor", "11,00");
+        let p = c.servicos.ler_produtos(&c.config).cadastro.produtos[0].clone();
+        let mut nova = c.config.clone();
+        nova.notas.pasta = (c._pasta.caminho().join("notas-novas"))
+            .to_string_lossy()
+            .into_owned();
+        std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+        cx.update(|cx| {
+            c.produtos.update(cx, |t, cx| {
+                let aberto = t.o_que_vai();
+                t.definir_config(nova.clone(), true, cx);
+                assert!(t.tem_o_que_perder(), "a mesma empresa: o formulario fica");
+                let lido = c.servicos.ler_produtos(&c.config);
+                match caso {
+                    "apagou" => {
+                        t.apagou(&aberto, &p, lido, &c.config);
+                        assert!((t.aviso_na_tela()).is_some_and(|a| a.contains("foi apagado")));
+                    }
+                    "guardou" => {
+                        t.salvou(&aberto, Ok(p.clone()), lido, &c.config);
+                        assert!((t.aviso_na_tela()).is_some_and(|a| a.contains("foi guardado")));
+                    }
+                    _ => t.salvou(
+                        &aberto,
+                        Err(crate::servicos::ErroTela::Pasta),
+                        lido,
+                        &c.config,
+                    ),
+                }
+                // o que falhou continua aberto, com o motivo nele
+                assert_eq!(t.tem_o_que_perder(), caso == "falhou", "{caso}");
+                assert_eq!(t.erro_atual().is_some(), caso == "falhou", "{caso}");
+            });
+        });
+    }
+}
+
+/// A leitura que comecou antes da troca de empresa chega depois dela: os produtos, o regime e o numero sao da outra, e nao entram.
+#[gpui_kit::test]
+fn a_leitura_da_empresa_de_antes_nao_entra_na_de_agora(cx: &mut TestAppContext) {
+    use crate::modelo::nfe_produtos::Cadastro;
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    mostrar_a_nova_nfe(cx, &c);
+    cx.run_until_parked();
+    let b = a_empresa(&c, "11222333000262", "empresa-b");
+    for trocou in [true, false] {
+        cx.update(|cx| {
+            c.nova.update(cx, |n, cx| {
+                n.config = c.config.clone();
+                n.reler_o_cadastro(cx);
+                n.atualizar_o_contexto(cx);
+                n.cadastro = Cadastro::default();
+                n.ctx.numero_provisorio = 777;
+                if trocou {
+                    n.config = b.clone();
+                }
+            });
+        });
+        if !trocou {
+            let nova = c.nova.clone();
+            esperar_ate(cx, "a leitura desta", move |cx| {
+                cx.update(|cx| {
+                    let n = nova.read(cx);
+                    !n.cadastro.produtos.is_empty() && n.ctx.numero_provisorio != 777
+                })
+            });
+            continue;
+        }
+        for _ in 0..20 {
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        cx.update(|cx| {
+            let n = c.nova.read(cx);
+            assert!(n.cadastro.produtos.is_empty());
+            assert_eq!(n.ctx.numero_provisorio, 777);
+        });
+    }
+}
+
+/// Os produtos novos da nota autorizada gravam enquanto a pasta muda, ou nao gravam: a tela diz o que houve.
+#[gpui_kit::test]
+fn os_produtos_da_nota_dizem_onde_ficaram(cx: &mut TestAppContext) {
+    for (estraga, muda, espera) in [
+        (false, true, Some("foram guardados no cadastro da pasta")),
+        (true, true, Some("entraram no cadastro da pasta")),
+        (true, false, Some("entraram no cadastro.")),
+        (false, false, None),
+    ] {
+        let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+        mostrar_a_nova_nfe(cx, &c);
+        cx.run_until_parked();
+        let mut nova = c.config.clone();
+        nova.notas.pasta = (c._pasta.caminho().join("notas-novas"))
+            .to_string_lossy()
+            .into_owned();
+        std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+        if estraga {
+            let cadastros = std::path::Path::new(c.config.notas.pasta.trim()).join("cadastros");
+            std::fs::create_dir_all(&cadastros).unwrap();
+            std::fs::write(cadastros.join("produtos.json"), "{estragado").unwrap();
+        }
+        cx.update(|cx| {
+            c.nova.update(cx, |n, cx| {
+                let mut i = crate::modelo::nfe_nova::testes::item("PRODUTO DA NOTA", "1", "10,00");
+                i.ncm = "09012100".into();
+                i.guardar = true;
+                n.dados.itens = vec![i];
+                n.guardar_os_produtos(cx);
+                if muda {
+                    n.config = nova.clone();
+                }
+            });
+        });
+        let tela = c.nova.clone();
+        esperar_ate(cx, "o fim da gravacao", move |cx| {
+            cx.update(|cx| {
+                let n = tela.read(cx);
+                n.aviso_dos_produtos.is_some() || n.produtos_guardados.is_some()
+            })
+        });
+        let aviso = cx.update(|cx| c.nova.read(cx).aviso_dos_produtos.clone());
+        match espera {
+            Some(t) => assert!((aviso.as_ref()).is_some_and(|a| a.contains(t)), "{aviso:?}"),
+            None => assert_eq!(aviso, None),
+        }
+    }
+}
+
+/// O Apagar do produto falha depois da troca de pasta: o aviso fica, com o nome dele e o motivo.
+#[gpui_kit::test]
+fn o_produto_que_nao_se_apagou_na_pasta_de_antes_deixa_aviso(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    na_tela_de_produtos(cx, &c);
+    let p = c.servicos.ler_produtos(&c.config).cadastro.produtos[0].clone();
+    let nova = a_empresa(&c, "11222333000262", "empresa-b");
+    let cadastros = std::path::Path::new(c.config.notas.pasta.trim()).join("cadastros");
+    std::fs::create_dir_all(&cadastros).unwrap();
+    std::fs::write(cadastros.join("produtos.json"), "{estragado").unwrap();
+    let quem = format!(
+        "O produto \"{}\" não foi apagado do cadastro da pasta",
+        p.descricao
+    );
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.produtos.update(cx, |t, cx| {
+            t.apagar(p, window, cx);
+            t.definir_config(nova.clone(), true, cx);
+        });
+    })
+    .unwrap();
+    let t = c.produtos.clone();
+    esperar_ate(cx, "o aviso", move |cx| {
+        cx.update(|cx| (t.read(cx).aviso_na_tela()).is_some_and(|a| a.contains(&quem)))
+    });
+}

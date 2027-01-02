@@ -15,6 +15,7 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::{AppContext as _, Context, Entity, IntoElement, ScrollHandle, SharedString, Window};
 use rustnf_app::config::Config;
+use rustnf_app::segredo::Segredo;
 
 use super::nfe::TelaNfe;
 use super::nfe_dialogo::DialogoNfe;
@@ -579,14 +580,14 @@ impl Raiz {
 
     /// "Testar conexao com a SEFAZ": so' pergunta se o servico esta no ar, com o certificado, no ambiente da NF-e.
     pub(super) fn testar_sefaz(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.ocupado.sefaz {
+        if self.ocupado.sefaz || self.ocupado.senha {
             return;
         }
         let config = self.config_para_gravar();
         let senha = self.senha_digitada(cx);
         let servicos = Arc::clone(&self.servicos);
         let fabrica = servicos.fabrica_nfe();
-        let testado = o_que_se_testa(&config);
+        let testado = Testado::novo(&config, self.senha_digitada(cx));
         self.ocupado.sefaz = true;
         self.resultado_sefaz = None;
         cx.notify();
@@ -609,11 +610,14 @@ impl Raiz {
                     texto: texto_do_erro(&e),
                 },
             };
-            this.update_in(cx, |this, _, cx| {
+            this.update_in(cx, |this, window, cx| {
                 this.ocupado.sefaz = false;
-                // mudou o ambiente ou o certificado durante o teste: o resultado seria lido como o do novo
-                if testado == o_que_se_testa(&this.config_para_gravar()) {
+                // mudou o ambiente, o certificado ou a senha durante o teste: o resultado seria lido como o do novo
+                let agora = Testado::novo(&this.config_para_gravar(), this.senha_digitada(cx));
+                if testado.vale_para(&agora) {
                     this.resultado_sefaz = Some(resultado);
+                } else {
+                    avisar_que_mudou(window, cx);
                 }
                 cx.notify();
             })
@@ -623,16 +627,44 @@ impl Raiz {
     }
 }
 
-/// O que muda o resultado de um "Testar": o certificado, quem emite e o ambiente. Outro campo editado durante o teste nao o invalida.
-pub(super) fn o_que_se_testa(c: &Config) -> [String; 6] {
-    [
-        c.sefin.pfx.clone(),
-        c.sefin.ambiente.clone(),
-        c.emitente.cnpj.clone(),
-        c.emitente.cpf.clone(),
-        c.nfe.ambiente.clone(),
-        c.nfe.uf.clone(),
-    ]
+/// O que muda o resultado de um "Testar": o certificado, a senha digitada, quem emite e o ambiente. Outro campo editado durante o
+/// teste nao o invalida.
+pub(super) struct Testado {
+    config: [String; 6],
+    senha: Option<Segredo>,
+}
+
+impl Testado {
+    pub(super) fn novo(c: &Config, senha: Option<Segredo>) -> Self {
+        Self {
+            config: [
+                c.sefin.pfx.clone(),
+                c.sefin.ambiente.clone(),
+                c.emitente.cnpj.clone(),
+                c.emitente.cpf.clone(),
+                c.nfe.ambiente.clone(),
+                c.nfe.uf.clone(),
+            ],
+            senha,
+        }
+    }
+
+    /// O que esta' na tela agora ainda e' o que se testou.
+    pub(super) fn vale_para(&self, agora: &Self) -> bool {
+        self.config == agora.config
+            && self.senha.as_ref().map(Segredo::expor) == agora.senha.as_ref().map(Segredo::expor)
+    }
+}
+
+/// O teste terminou, mas a pessoa mudou o certificado, a senha ou o ambiente enquanto ele corria.
+pub(super) fn avisar_que_mudou(window: &mut Window, cx: &mut Context<Raiz>) {
+    window.push_notification(
+        Notification::info(
+            "O certificado, a senha, o emitente ou o ambiente mudou durante a conferência, e o resultado era do que estava antes. Confira de novo.",
+        )
+        .title("Confira de novo"),
+        cx,
+    );
 }
 
 /// A frase de um erro de certificado ou senha, com o aviso de onde se resolve (o certificado e' o da NFS-e).

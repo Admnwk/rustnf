@@ -346,3 +346,50 @@ fn a_autorizada_que_a_pasta_nao_gravou_avisa_no_caixa() {
     };
     assert!(!guardada && avisos[0].contains("OUTRO"), "{avisos:?}");
 }
+
+/// A nota que esperava a SEFAZ acabou por outro caminho: o aviso de transmitir nao fica, e so' quem segue esperando o mantem.
+#[test]
+fn o_registro_diz_como_a_nota_que_esperava_acabou() {
+    let chave = gravada().chave;
+    let r = |situacao, recusa: &str| Registro {
+        chave: chave.clone(),
+        numero: "41".into(),
+        serie: "1".into(),
+        situacao,
+        recusa: recusa.into(),
+        ..Registro::default()
+    };
+    for s in [Situacao::Pendente, Situacao::Epec] {
+        assert_eq!(DesfechoCaixa::do_registro(&r(s, "")), None, "{s:?}");
+    }
+    let d = DesfechoCaixa::do_registro(&r(Situacao::Cancelada, "")).unwrap();
+    assert_eq!(d.titulo(), "NFC-e nº 41 cancelada");
+    let d = DesfechoCaixa::do_registro(&r(Situacao::Pendente, "778 - NCM inexistente")).unwrap();
+    assert!(
+        d.texto().contains("778") && d.texto().contains("Corrigir esta venda"),
+        "{}",
+        d.texto()
+    );
+    for d in [d, DesfechoCaixa::fora_da_lista(&chave)] {
+        assert!(
+            !d.deixa_pendente() && !d.tem_cupom() && d.chave().is_none(),
+            "{d:?}"
+        );
+    }
+    // a off-line (o cliente levou o cupom) e a normal nao se dizem do mesmo jeito
+    let mut offline = chave.clone();
+    offline.replace_range(25..35, "0000000419");
+    let d = DesfechoCaixa::fora_da_lista(&offline);
+    assert_eq!(d.titulo(), "NFC-e nº 41 fora da lista");
+    assert!(d.texto().contains("não vale como nota"), "{}", d.texto());
+    let mut normal = chave;
+    normal.replace_range(25..35, "0000000411");
+    let d = DesfechoCaixa::fora_da_lista(&normal);
+    // a pasta pode ser outra: a tela nao afirma que a SEFAZ recusou, e da' a chave para conferir
+    assert!(d.texto().contains("só se, ao retomar"), "{}", d.texto());
+    assert!(
+        d.texto().contains(normal.get(40..44).unwrap()),
+        "{}",
+        d.texto()
+    );
+}

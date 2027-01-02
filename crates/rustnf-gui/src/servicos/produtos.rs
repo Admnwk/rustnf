@@ -128,7 +128,7 @@ fn migrar(pasta: &str, conj: &Conjunto<ProdutoDoCadastro>, crt: u8) -> Option<St
         Ok(l) => l,
         Err(e) => return Some(erro_geral(&e.mensagem())),
     };
-    let (mut trocados, mut recusados) = (Vec::new(), Vec::new());
+    let (mut trocados, mut recusados, mut tomados) = (Vec::new(), Vec::new(), Vec::new());
     let mut nao_gravou = false;
     for p in &lido.cadastro.produtos {
         let original = p.codigo.trim();
@@ -138,10 +138,11 @@ fn migrar(pasta: &str, conj: &Conjunto<ProdutoDoCadastro>, crt: u8) -> Option<St
             codigo_para_o_cadastro(original, &p.descricao)
         };
         // o cadastro comum vence: o produto que ele ja tem nao e' trocado pelo do arquivo antigo
-        if existentes
-            .iter()
-            .any(|e| chave(&e.codigo) == chave(&codigo))
-        {
+        if let Some(e) = (existentes.iter()).find(|e| chave(&e.codigo) == chave(&codigo)) {
+            // com outra descricao e' outro produto: quem tomou o codigo pode ter sido criado com a passagem parada no meio
+            if chave(&e.descricao) != chave(&p.descricao) {
+                tomados.push(format!("{codigo}, {}", p.descricao.trim()));
+            }
             continue;
         }
         match conj.gravar(p.para_cadastro(codigo.clone(), None, crt), Modo::Criar) {
@@ -202,6 +203,17 @@ fn migrar(pasta: &str, conj: &Conjunto<ProdutoDoCadastro>, crt: u8) -> Option<St
                 "entraram"
             },
             recusados.join("; ")
+        ));
+    }
+    if !tomados.is_empty() {
+        partes.push(format!(
+            "{} porque o cadastro já tem outro produto com o mesmo código: {}. Se ainda o vende, cadastre-o com outro código. O arquivo antigo ficou guardado como {ARQUIVO_MIGRADO} na pasta de notas.",
+            if tomados.len() == 1 {
+                "1 produto do arquivo antigo não entrou".to_string()
+            } else {
+                format!("{} produtos do arquivo antigo não entraram", tomados.len())
+            },
+            tomados.join("; ")
         ));
     }
     if !renomeou {
@@ -396,7 +408,7 @@ impl Servicos {
     /// Grava o produto editado na tela Produtos, numa trava so' da pasta. `anterior` e' ele como estava ao abrir a edicao
     /// (`None` = produto novo): trocado o codigo, o que a tela nao mostra (GTIN, beneficio, IBS/CBS) vai junto. Nada muda
     /// calado: recusa o codigo de outro produto e o produto que outro programa mudou ou apagou durante a edicao. O codigo
-    /// apagado na edicao continua o de antes. Devolve o codigo com que o produto ficou.
+    /// apagado na edicao continua o de antes. Devolve o produto como ficou no cadastro.
     ///
     /// # Errors
     ///
@@ -406,7 +418,7 @@ impl Servicos {
         config: &Config,
         novo: &Produto,
         anterior: Option<&Produto>,
-    ) -> Result<String, ErroTela> {
+    ) -> Result<Produto, ErroTela> {
         let conj = conjunto(config)
             .ok_or(ErroTela::Pasta)?
             .map_err(ErroTela::Valor)?;
@@ -423,7 +435,7 @@ impl Servicos {
         match (gravado, recusa) {
             (_, Some(frase)) => Err(ErroTela::Valor(frase)),
             (Err(e), None) => Err(ErroTela::Valor(erro_geral(&e.mensagem()))),
-            (Ok(item), None) => Ok(item.codigo),
+            (Ok(item), None) => Ok(Produto::do_cadastro(&item, crt)),
         }
     }
 

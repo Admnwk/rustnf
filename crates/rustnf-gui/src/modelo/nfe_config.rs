@@ -326,7 +326,12 @@ impl FormularioNfe {
         n.uf.clone_from(&d.uf);
         n.ie.clone_from(&d.ie);
         n.crt = d.crt;
-        n.regime_pis_cofins.clone_from(&d.regime_pis_cofins);
+        // no CRT 1 e no 4 o controle some da tela: o valor escondido iria para a nota, e nada na tela o apagaria
+        n.regime_pis_cofins = if matches!(d.crt, 2 | 3) {
+            d.regime_pis_cofins.clone()
+        } else {
+            String::new()
+        };
         // o campo so' existe para o Simples; a data incompleta fica em `erros`, e a secao nao se grava com ela
         n.ibscbs_regular_desde = if d.do_simples() {
             // CALADO-OK: a data que nao serve e' erro do campo, dito na tela, e barra o Salvar
@@ -422,7 +427,8 @@ impl FormularioNfe {
         if !cep.is_empty() && cep.len() != 8 {
             erro(CampoNfe::Cep, "O CEP tem 8 dígitos.");
         }
-        let fone = so_digitos(&d.fone, 14);
+        // sem cortar: o de 15 digitos ou mais se recusa, em vez de virar outro numero
+        let fone = so_digitos(&d.fone, 40);
         if !fone.is_empty() && !(6..=14).contains(&fone.len()) {
             erro(
                 CampoNfe::Fone,
@@ -686,6 +692,38 @@ mod testes {
         assert!(f.erros().is_empty());
         f.aplicar(&mut c);
         assert_eq!(c.nfe.ibscbs_regular_desde, "");
+    }
+
+    /// O PIS/COFINS cumulativo so' existe no regime normal: quem volta ao Simples nao o leva junto, e a tela mostra o que gravou.
+    #[test]
+    fn o_regime_do_pis_cofins_nao_fica_para_tras_no_simples() {
+        let mut c = config();
+        c.nfe.crt = 2;
+        c.nfe.regime_pis_cofins = "cumulativo".into();
+        let mut f = FormularioNfe::de_config(&c);
+        f.aplicar(&mut c);
+        assert_eq!(c.nfe.regime_pis_cofins, "cumulativo");
+        f.dados.crt = 1;
+        f.aplicar(&mut c);
+        assert_eq!(c.nfe.regime_pis_cofins, "");
+        f.dados.crt = 3;
+        f.aplicar(&mut c);
+        assert_eq!(
+            c.nfe.regime_pis_cofins, "cumulativo",
+            "desfeita a troca, a resposta volta"
+        );
+    }
+
+    #[test]
+    fn o_telefone_do_emitente_nao_se_corta() {
+        let mut f = FormularioNfe::de_config(&config());
+        assert_eq!(f.definir(CampoNfe::Fone, "5511988887777"), "+5511988887777");
+        assert!(f.erros().is_empty(), "{:?}", f.erros());
+        let mut c = config();
+        f.aplicar(&mut c);
+        assert_eq!(c.nfe.endereco.fone, "5511988887777");
+        f.definir(CampoNfe::Fone, "11988887777 / 1133334444");
+        assert!(f.erros().contains_key(&CampoNfe::Fone));
     }
 
     #[test]

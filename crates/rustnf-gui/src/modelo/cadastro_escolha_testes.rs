@@ -452,3 +452,31 @@ fn guardar_o_cliente_da_nfe_leva_o_indicador_e_a_inscricao() {
     assert_eq!(g.indicador_ie, Some(1));
     assert_eq!(g.endereco.unwrap().uf, "SP");
 }
+
+/// O telefone com o codigo do pais vai inteiro do cadastro ao pedido: cortado, ele era o telefone de outra pessoa.
+#[test]
+fn o_telefone_com_o_codigo_do_pais_vai_inteiro() {
+    let ctx = ctx_do_caso();
+    let mut d = ctx.nota_nova();
+    let c = Cliente {
+        telefone: "5511988887777".into(),
+        ..padaria()
+    };
+    cliente_para_nota(&c, &mut d).unwrap();
+    assert_eq!(d.tomador_fone, "+5511988887777");
+    assert_eq!(montar_pedido(&d, &ctx)["tomador"]["fone"], "5511988887777");
+    let do_fone = |d: &DadosNota| {
+        crate::modelo::conferencia::do_preenchimento(d, &ctx)
+            .into_iter()
+            .find(|p| p.campo == Some(CampoNota::TomadorFone))
+            .map(|p| p.mensagem)
+    };
+    assert_eq!(do_fone(&d), None);
+    // dois telefones no mesmo campo: recusa, e nao fica com o primeiro
+    d.definir(CampoNota::TomadorFone, "11988887777 / 1133334444");
+    assert!(
+        do_fone(&d).is_some_and(|m| m.contains("demais")),
+        "{}",
+        d.tomador_fone
+    );
+}

@@ -145,10 +145,15 @@ fn do_tomador(d: &DadosNota, saida: &mut Vec<Pendencia>) {
         ));
     }
     let fone = d.tomador_fone.chars().filter(char::is_ascii_digit).count();
-    if fone > 0 && !(10..=11).contains(&fone) {
+    // de 12 a 14 digitos, ele leva o codigo do pais
+    if fone > 0 && !(10..=14).contains(&fone) {
         saida.push(Pendencia::de_campo(
             CampoNota::TomadorFone,
-            "Telefone incompleto: informe o DDD e o número.",
+            if fone < 10 {
+                "Telefone incompleto: informe o DDD e o número."
+            } else {
+                "Telefone com dígitos demais: informe um número só, com o DDD."
+            },
         ));
     }
     if d.tem_endereco() {

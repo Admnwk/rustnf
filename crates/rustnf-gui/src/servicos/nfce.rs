@@ -18,7 +18,8 @@ use rustnf::nfe::vigencias::Ambiente;
 use rustnf_app::config::Config;
 use rustnf_app::erro::Erro;
 use rustnf_app::nfce::{self, danfce, Modo, Pendente};
-use rustnf_app::notas::nfe::{ambiente_de, NotasNfe, Situacao};
+use rustnf_app::notas::nfe::{ambiente_de, NotasNfe};
+use rustnf_app::notas::ErroNotas;
 use rustnf_app::segredo::Segredo;
 use serde_json::Value;
 
@@ -254,27 +255,24 @@ impl Servicos {
             .map_err(|_| ErroTela::LeituraDaPasta)
     }
 
-    /// Como ficou a NFC-e `chave` que esperava a SEFAZ, se ela ja' tem desfecho na pasta. `None` = segue esperando (ou nao deu para
-    /// ler, e a tela fica como esta).
-    #[must_use]
-    pub fn desfecho_da_nfce(&self, config: &Config, chave: &str) -> Option<DesfechoCaixa> {
-        let r = self.notas_nfce(config).ok()?.registro(chave).ok()?;
-        match r.situacao {
-            Situacao::Autorizada => Some(DesfechoCaixa::Autorizada {
-                chave: r.chave,
-                numero: r.numero,
-                serie: r.serie,
-                protocolo: r.protocolo,
-                recuperada: false,
-                corrigida: false,
-                sem_gravar: false,
-                outro_conteudo: r.outro_conteudo,
-            }),
-            Situacao::Denegada => Some(DesfechoCaixa::Denegada {
-                motivo: format!("código {} da SEFAZ", r.cstat),
-                guia: None,
-            }),
-            _ => None,
+    /// Como ficou a NFC-e `chave` que esperava a SEFAZ. `None` = segue esperando.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroTela::Pasta`] ou [`ErroTela::LeituraDaPasta`]: nao se sabe como ela ficou.
+    pub fn desfecho_da_nfce(
+        &self,
+        config: &Config,
+        chave: &str,
+    ) -> Result<Option<DesfechoCaixa>, ErroTela> {
+        // quem tirou a nota da lista deixou a lista: sem ela, a pasta foi renomeada ou saiu do ar (e abrir a criaria vazia)
+        if !super::ha_arquivo(config, "nfce/indice.json") {
+            return Err(ErroTela::Pasta);
+        }
+        match self.notas_nfce(config)?.registro(chave) {
+            Ok(r) => Ok(DesfechoCaixa::do_registro(&r)),
+            Err(ErroNotas::NaoEncontrada) => Ok(Some(DesfechoCaixa::fora_da_lista(chave))),
+            Err(_) => Err(ErroTela::LeituraDaPasta),
         }
     }
 
@@ -318,6 +316,39 @@ impl Servicos {
         let nota = rustnf::nfe::ler(xml.as_bytes()).map_err(|_| ilegivel())?;
         let c = ContextoNfe::de_config(config, self.hoje_na_uf(config), 0);
         cupom_da_recusada(&nota, &registro, produtos, &c).map_err(ErroTela::Valor)
+    }
+
+    /// A configuracao com que se acha a nota `chave` da ultima venda: a de `agora`, na mesma pasta ou se a mesma empresa levou as notas
+    /// para a pasta nova; senao a `da_venda`, porque a nota ficou na pasta dela.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroTela::Pasta`] sem a lista de notas na pasta escolhida (abrir a criaria vazia, e a nota pareceria nao existir) e
+    /// [`ErroTela::LeituraDaPasta`] se a lista da pasta de agora nao se le.
+    #[cfg(windows)]
+    pub fn config_da_nota_nfce(
+        &self,
+        agora: Config,
+        da_venda: Config,
+        chave: &str,
+    ) -> Result<Config, ErroTela> {
+        const LISTA: &str = "nfce/indice.json";
+        let escolhida = if !super::outra_pasta(&agora, &da_venda) {
+            agora
+        } else if !super::outra_empresa(&agora, &da_venda) && super::ha_arquivo(&agora, LISTA) {
+            match self.notas_nfce(&agora)?.registro(chave) {
+                Ok(_) => agora,
+                Err(ErroNotas::NaoEncontrada) => da_venda,
+                Err(_) => return Err(ErroTela::LeituraDaPasta),
+            }
+        } else {
+            da_venda
+        };
+        if super::ha_arquivo(&escolhida, LISTA) {
+            Ok(escolhida)
+        } else {
+            Err(ErroTela::Pasta)
+        }
     }
 
     /// A nota ainda espera a correcao? O que nao se le conta como sim: o cupom aberto nao se joga fora na duvida.

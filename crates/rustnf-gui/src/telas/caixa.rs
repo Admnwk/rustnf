@@ -19,6 +19,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::notification::Notification;
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, ScrollHandle, SharedString,
     Subscription, Window,
@@ -173,6 +175,8 @@ pub(super) struct TelaCaixa {
     pub(super) fase: Fase,
     pub(super) vista: Vista,
     pub(super) desfecho: Option<DesfechoCaixa>,
+    /// A configuracao com que a venda do `desfecho` saiu: a nota dela esta' naquela pasta.
+    pub(super) config_do_desfecho: Config,
     /// A configuracao de outra empresa, pasta ou ambiente que chegou com uma venda a caminho.
     pub(super) config_que_espera: Option<(Config, bool)>,
     /// A troca de empresa espera porque o rascunho do cupom nao gravou: nada se emite ate' guardar ou descartar.
@@ -352,6 +356,7 @@ impl TelaCaixa {
             fase: Fase::Vendendo,
             vista: Vista::Venda,
             desfecho: None,
+            config_do_desfecho: Config::default(),
             config_que_espera: None,
             troca_presa: false,
             cupom_do_desfecho: EstadoDoCupom::Parado,
@@ -437,6 +442,9 @@ impl TelaCaixa {
             }
         }
         self.troca_presa = false;
+        if outra_empresa && self.novo_aberto {
+            self.largar_o_produto_novo(window, cx);
+        }
         if mudou_a_pasta && (self.carregado || com_cupom_dela) {
             // a mesma empresa que so' mudou a pasta segue com tudo o que estava aberto
             if outra_empresa {
@@ -541,8 +549,10 @@ impl TelaCaixa {
                 this.cadastro = produtos.cadastro;
                 this.aviso_cadastro = produtos.aviso;
                 this.leitura_ruim = !produtos.lida;
-                this.contexto = contexto;
-                this.csc = csc;
+                if this.config == config {
+                    this.contexto = contexto;
+                    this.csc = csc;
+                }
                 if let Some(p) = pendentes {
                     this.pendentes = p;
                     this.pendentes_lidos = true;
@@ -617,10 +627,15 @@ impl TelaCaixa {
                     (
                         servicos.contexto_do_caixa(&config),
                         servicos.estado_do_csc(&config),
+                        config,
                     )
                 })
                 .await;
             this.update(cx, |this, cx| {
+                // a configuracao mudou enquanto se lia, e a leitura dela vem ai': o regime de uma empresa nao vale para outra
+                if this.config != r.2 {
+                    return;
+                }
                 this.contexto = r.0;
                 this.csc = r.1;
                 cx.notify();
@@ -646,10 +661,14 @@ impl TelaCaixa {
         }
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
         cx.spawn(async move |this, cx| {
-            let lido = cx
-                .background_spawn(async move { servicos.ler_produtos(&config) })
+            let (lido, config) = cx
+                .background_spawn(async move { (servicos.ler_produtos(&config), config) })
                 .await;
             this.update(cx, |this, cx| {
+                // a pasta mudou enquanto se lia: os produtos sao da outra, e a leitura desta vem ai'
+                if crate::servicos::outra_pasta(&this.config, &config) {
+                    return;
+                }
                 (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
                 this.seguir_a_classificacao(cx);
                 cx.notify();
@@ -667,10 +686,13 @@ impl TelaCaixa {
         }
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
         cx.spawn(async move |this, cx| {
-            let r = cx
-                .background_spawn(async move { servicos.pendentes_nfce(&config) })
+            let (r, config) = cx
+                .background_spawn(async move { (servicos.pendentes_nfce(&config), config) })
                 .await;
             this.update(cx, |this, cx| {
+                if crate::servicos::outra_pasta(&this.config, &config) {
+                    return;
+                }
                 if let Ok(p) = r {
                     this.pendentes = p;
                     this.pendentes_lidos = true;
@@ -692,19 +714,35 @@ impl TelaCaixa {
         else {
             return;
         };
-        let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
+        // depois de trocar de empresa ou de pasta, a nota pode nao estar na de agora, e isso nao quer dizer nada
+        let servicos = Arc::clone(&self.servicos);
+        let (agora, da_venda) = (self.config.clone(), self.config_do_desfecho.clone());
         cx.spawn(async move |this, cx| {
             let c = chave.clone();
             let novo = cx
-                .background_spawn(async move { servicos.desfecho_da_nfce(&config, &c) })
+                .background_spawn(async move {
+                    let config = servicos.config_da_nota_nfce(agora, da_venda, &c)?;
+                    servicos.desfecho_da_nfce(&config, &c)
+                })
                 .await;
             this.update(cx, |this, cx| {
                 // outra venda pode ter tomado o aviso enquanto se lia
                 let a_mesma = this.desfecho.as_ref().and_then(|d| d.chave()) == Some(&chave);
-                if let (Some(d), true) = (novo, a_mesma) {
-                    this.desfecho = Some(d);
-                    cx.notify();
+                if !a_mesma {
+                    return;
                 }
+                match novo {
+                    Ok(None) => return,
+                    Ok(Some(d)) => this.desfecho = Some(d),
+                    // o aviso de antes fica, mas ele pode ja' nao valer
+                    Err(e) => {
+                        this.erro = Some(format!(
+                            "Não deu para ver como ficou a nota da última venda. {} Confira em Notas.",
+                            e.texto()
+                        ));
+                    }
+                }
+                cx.notify();
             })
             // CALADO-OK: a janela fechou no meio; nao ha tela para atualizar
             .ok();
@@ -1048,7 +1086,7 @@ impl TelaCaixa {
         }
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
         cx.spawn_in(window, async move |this, cx| {
-            let (lido, r) = cx
+            let (lido, r, config) = cx
                 .background_spawn(async move {
                     let lido = servicos.ler_produtos(&config);
                     let r = if lido.lida {
@@ -1058,10 +1096,16 @@ impl TelaCaixa {
                             "O cadastro de produtos não se lê agora, e é nele que se corrige o cupom: tente de novo.".into(),
                         ))
                     };
-                    (lido, r)
+                    (lido, r, config)
                 })
                 .await;
             this.update_in(cx, |this, window, cx| {
+                // o cupom da outra pasta sairia pela empresa de agora
+                if crate::servicos::outra_pasta(&this.config, &config) {
+                    this.erro = Some("A pasta de notas mudou enquanto a nota era lida: escolha de novo a nota a corrigir.".into());
+                    cx.notify();
+                    return;
+                }
                 (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
                 // o cupom comecado enquanto a nota era lida ganha: nada se sobrescreve
                 if this.vendendo() && this.cupom.vazio() {
@@ -1133,6 +1177,27 @@ impl TelaCaixa {
         cx.notify();
     }
 
+    /// A empresa mudou com o formulario do produto novo aberto: guardado agora, ele entraria no cadastro da outra. O que ja' esta'
+    /// gravando termina no da empresa dele.
+    fn largar_o_produto_novo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let digitou = [&self.e.np_descricao, &self.e.np_valor, &self.e.np_ncm]
+            .into_iter()
+            .any(|e| !e.read(cx).value().trim().is_empty());
+        if digitou && (!self.gravando_o_novo || self.outro_formulario) {
+            window.push_notification(
+                Notification::warning(
+                    "A empresa mudou: o produto novo que estava aberto no caixa era da outra e não foi guardado.",
+                )
+                .title("Produto não guardado")
+                .autohide(false),
+                cx,
+            );
+        }
+        self.novo_aberto = false;
+        self.outro_formulario = false;
+        self.erro_do_novo = None;
+    }
+
     /// Guarda o produto novo no cadastro (o mesmo arquivo da NF-e) e o poe no cupom. O NCM de 8 digitos e' obrigatorio.
     pub(super) fn guardar_o_produto_novo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.novo_aberto || self.gravando_o_novo {
@@ -1167,17 +1232,37 @@ impl TelaCaixa {
         self.erro_do_novo = None;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
-            let (s, c) = (Arc::clone(&servicos), config.clone());
+            let (s, c, nome) = (
+                Arc::clone(&servicos),
+                config.clone(),
+                novo.descricao.clone(),
+            );
             let r = cx
                 .background_spawn(async move { s.criar_produto(&c, &novo) })
                 .await;
-            let lido = cx
-                .background_spawn(async move { servicos.ler_produtos(&config) })
+            let (lido, config) = cx
+                .background_spawn(async move { (servicos.ler_produtos(&config), config) })
                 .await;
             this.update_in(cx, |this, window, cx| {
-                (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
                 this.gravando_o_novo = false;
                 let outro = std::mem::take(&mut this.outro_formulario);
+                if crate::servicos::outra_pasta(&this.config, &config) {
+                    // a empresa ou a pasta mudou no meio: a lista e o cupom de agora nao sao os deste produto
+                    this.novo_aberto &= outro;
+                    let texto = match r {
+                        Ok(_) => format!("\"{nome}\" foi guardado no cadastro da pasta de notas de antes, e não entrou neste cupom."),
+                        Err(e) => format!("\"{nome}\" não foi guardado no cadastro da pasta de notas de antes. {}", e.texto()),
+                    };
+                    window.push_notification(
+                        Notification::warning(texto)
+                            .title("A pasta de notas mudou")
+                            .autohide(false),
+                        cx,
+                    );
+                    cx.notify();
+                    return;
+                }
+                (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
                 match r {
                     Ok(codigo) => {
                         this.novo_aberto &= outro;
@@ -1295,6 +1380,24 @@ impl TelaCaixa {
         if self.retomada_presa(cx) {
             return;
         }
+        let da_venda = &self.config_do_desfecho;
+        let chave = self.desfecho.as_ref().and_then(|d| d.chave());
+        if chave.is_some() && crate::servicos::outra_pasta(&self.config, da_venda) {
+            // a mesma empresa pode ter levado as notas para a pasta nova
+            let mesma = !crate::servicos::outra_empresa(&self.config, da_venda);
+            let veio = (self.pendentes.iter()).any(|p| Some(p.registro.chave.as_str()) == chave);
+            let falta_ler = mesma && !self.pendentes_lidos;
+            if falta_ler || !mesma || !veio {
+                self.erro = Some(if falta_ler {
+                    self.recarregar_pendentes(cx);
+                    "As notas por transmitir da pasta de agora ainda não foram lidas: tente de novo em um instante.".into()
+                } else {
+                    "A nota da última venda está na pasta de notas de antes: volte para aquela empresa ou pasta para retomar.".into()
+                });
+                cx.notify();
+                return;
+            }
+        }
         let n = self.pendentes.len().max(1);
         self.dialogo.update(cx, |d, cx| {
             d.iniciar(
@@ -1342,10 +1445,12 @@ impl TelaCaixa {
         self.cupom_do_desfecho = EstadoDoCupom::Gerando;
         self.erro = None;
         cx.notify();
-        let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
+        let servicos = Arc::clone(&self.servicos);
+        let (agora, da_venda) = (self.config.clone(), self.config_do_desfecho.clone());
         cx.spawn(async move |this, cx| {
             let r = cx
                 .background_spawn(async move {
+                    let config = servicos.config_da_nota_nfce(agora, da_venda, &chave)?;
                     servicos
                         .danfce_da_pasta(&config, &chave)
                         .map(|g| (chave, g))
@@ -1378,10 +1483,12 @@ impl TelaCaixa {
             return;
         };
         self.erro = None;
-        let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
+        let servicos = Arc::clone(&self.servicos);
+        let (agora, da_venda) = (self.config.clone(), self.config_do_desfecho.clone());
         cx.spawn(async move |this, cx| {
             let r = cx
                 .background_spawn(async move {
+                    let config = servicos.config_da_nota_nfce(agora, da_venda, &chave)?;
                     servicos
                         .escpos_da_pasta(&config, &chave)
                         .map(|g| (chave, g))

@@ -261,6 +261,7 @@ impl NotasNfe {
             .inutilizacoes
             .sort_by(|a, b| (&a.serie, a.inicio).cmp(&(&b.serie, b.inicio)));
         self.gravar_as_substituicoes(&indice)?;
+        self.gravar_as_canceladas_sem_evento(&indice)?;
         gravar_json(&self.pasta.join(INDICE), &indice)
     }
 

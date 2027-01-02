@@ -222,7 +222,8 @@ impl Trilha {
     ///
     /// # Errors
     ///
-    /// [`Erro::Interno`] se a linha nao puder ser gravada: quem chama NAO pode executar a acao.
+    /// [`Erro::Interno`] se a linha nao puder ser gravada, ou o da pasta ocupada por outro programa: quem chama NAO pode executar a
+    /// acao.
     pub fn registrar(&self, linha: &Linha) -> Result<(), Erro> {
         let mes = linha.quando.get(..7).ok_or(Erro::Interno)?;
         let mut texto = serde_json::to_string(linha).map_err(|_| Erro::Interno)?;

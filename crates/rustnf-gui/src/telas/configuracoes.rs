@@ -191,7 +191,7 @@ impl Raiz {
                                     .icon(IconName::CircleCheck)
                                     .outline()
                                     .loading(ocupado_cert)
-                                    .disabled(ocupado_cert)
+                                    .disabled(ocupado_cert || self.ocupado.senha)
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.testar_certificado(window, cx);
                                     })),
@@ -202,7 +202,7 @@ impl Raiz {
                                     .icon(IconName::Globe)
                                     .outline()
                                     .loading(ocupado_conexao)
-                                    .disabled(ocupado_conexao)
+                                    .disabled(ocupado_conexao || self.ocupado.senha)
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.testar_conexao(window, cx);
                                     })),

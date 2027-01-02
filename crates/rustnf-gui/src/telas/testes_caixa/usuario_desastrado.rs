@@ -941,3 +941,309 @@ fn esvaziar_na_pasta_nova_tira_so_o_desta_venda(cx: &mut TestAppContext) {
         assert_eq!(c.servicos.ler_rascunho_caixa(&nova).is_none(), da_propria);
     }
 }
+
+/// A venda sem internet que a SEFAZ recusou ou que foi cancelada: o aviso do caixa deixa de mandar transmitir. A nota se procura na
+/// pasta da venda, mesmo depois de trocar de empresa, e a pasta que nao se le nao vira "a nota sumiu".
+#[gpui_kit::test]
+fn o_aviso_de_transmitir_sai_quando_a_nota_acaba_de_outro_jeito(cx: &mut TestAppContext) {
+    for troca in [false, true] {
+        let c = cenario(cx, "", RoteiroNfce::Fora, false, false);
+        mostrar_o_caixa(cx, &c);
+        vender_dois_cafes_com_cinquenta(cx, &c);
+        tecla(cx, &c, "ctrl-enter");
+        let d = esperar_o_desfecho(cx, &c);
+        let DesfechoCaixa::Offline { chave, .. } = d else {
+            panic!("{d:?}")
+        };
+        if troca {
+            let b = a_empresa_b(&c);
+            std::fs::create_dir_all(&b.notas.pasta).unwrap();
+            configurar(cx, &c, &b);
+        }
+        let a_pasta_mudou = |cx: &mut TestAppContext| {
+            cx.update(|cx| {
+                c.caixa.update(cx, |k, _| k.erro = None);
+                c.dialogo
+                    .update(cx, |_, cx| cx.emit(EventoDialogoNfe::MudouAPasta));
+            });
+            for _ in 0..15 {
+                cx.run_until_parked();
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        // nada mudou na nota: o aviso fica
+        a_pasta_mudou(cx);
+        assert!(
+            matches!(desfecho(cx, &c), Some(DesfechoCaixa::Offline { .. })),
+            "{:?}",
+            desfecho(cx, &c)
+        );
+        let notas = NotasNfe::abrir_nfce(&c.notas).unwrap();
+        // a lista ilegivel: o aviso fica, e a tela diz que nao deu para conferir
+        let lista = notas.pasta().join("indice.json");
+        let boa = std::fs::read(&lista).unwrap();
+        std::fs::write(&lista, "{estragada").unwrap();
+        a_pasta_mudou(cx);
+        cx.update(|cx| {
+            let k = c.caixa.read(cx);
+            assert!(matches!(k.desfecho, Some(DesfechoCaixa::Offline { .. })));
+            let erro = k.erro.as_deref().expect("a tela diz que nao leu");
+            assert!(erro.contains("Não deu para ver"), "{erro}");
+        });
+        std::fs::write(&lista, boa).unwrap();
+        // a pasta fora do ar nao e' a nota fora da lista, e ela nao volta vazia
+        let guardada = c.notas.with_file_name("notas-fora-do-ar");
+        std::fs::rename(&c.notas, &guardada).unwrap();
+        a_pasta_mudou(cx);
+        assert!(
+            matches!(desfecho(cx, &c), Some(DesfechoCaixa::Offline { .. })),
+            "{:?}",
+            desfecho(cx, &c)
+        );
+        // CALADO-OK: teste: outra tela pode ter recriado a pasta vazia
+        let _ = std::fs::remove_dir_all(&c.notas);
+        std::fs::rename(&guardada, &c.notas).unwrap();
+        notas
+            .anotar_recusa(&chave, "778 - Informado NCM inexistente")
+            .unwrap();
+        a_pasta_mudou(cx);
+        let d = desfecho(cx, &c).unwrap();
+        assert!(d.titulo().contains("recusada"), "{d:?}");
+        assert!(!d.deixa_pendente() && d.texto().contains("778"), "{d:?}");
+    }
+}
+
+/// Trocaram de empresa enquanto o produto novo gravava: ele fica no cadastro da empresa dele, e o cupom e a lista da outra nao mudam.
+#[gpui_kit::test]
+fn o_produto_novo_nao_entra_no_cupom_da_outra_empresa(cx: &mut TestAppContext) {
+    use gpui_kit::component::WindowExt as _;
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    let b = a_empresa_b(&c);
+    std::fs::create_dir_all(&b.notas.pasta).unwrap();
+    let mut da_b = c.servicos.ler_produtos(&c.config).cadastro.produtos;
+    da_b.truncate(1);
+    da_b[0].codigo = "B1".into();
+    da_b[0].descricao = "Produto da empresa B".into();
+    c.servicos.guardar_produtos(&b, da_b).unwrap();
+    for gravando in [true, false] {
+        configurar(cx, &c, &c.config);
+        cx.run_until_parked();
+        cx.update(|cx| {
+            c.caixa.update(cx, |k, cx| {
+                k.novo_aberto = true;
+                cx.notify();
+            })
+        });
+        digitar(cx, &c, "caixa-novo-nome", "Pao de queijo");
+        digitar(cx, &c, "caixa-novo-valor", "7,50");
+        digitar(cx, &c, "caixa-novo-ncm", "19059090");
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.caixa.update(cx, |k, cx| {
+                if gravando {
+                    k.guardar_o_produto_novo(window, cx);
+                }
+                k.definir_config(b.clone(), true, window, cx);
+            });
+        })
+        .unwrap();
+        let caixa = c.caixa.clone();
+        esperar_ate(cx, "o cadastro da empresa B", move |cx| {
+            cx.update(|cx| {
+                let k = caixa.read(cx);
+                !k.gravando_o_novo && k.cadastro.tem("B1")
+            })
+        });
+        cx.run_until_parked();
+        cx.update(|cx| {
+            let k = c.caixa.read(cx);
+            assert!(k.cupom.itens.is_empty(), "{:?}", k.cupom.itens);
+            assert_eq!(k.cadastro.produtos.len(), 1, "a lista e' a da empresa B");
+            assert!(!k.novo_aberto, "o formulario era da outra empresa");
+        });
+        let avisos = cx
+            .update_window(c.janela.into(), |_, window, cx| {
+                window.notifications(cx).len()
+            })
+            .unwrap();
+        assert!(avisos > 0, "gravando: {gravando}");
+        let tem = |k: &Config| {
+            (c.servicos.ler_produtos(k).cadastro.produtos)
+                .iter()
+                .any(|p| p.descricao == "Pao de queijo")
+        };
+        assert!(tem(&c.config) && !tem(&b), "gravando: {gravando}");
+    }
+}
+
+/// A pasta de notas mudou com a venda no ar: a nota dela esta' na pasta em que saiu, e e' la' que o aviso a procura.
+#[gpui_kit::test]
+fn o_aviso_procura_a_nota_na_pasta_em_que_a_venda_saiu(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Fora, false, false);
+    mostrar_o_caixa(cx, &c);
+    vender_dois_cafes_com_cinquenta(cx, &c);
+    tecla(cx, &c, "ctrl-enter");
+    assert!(
+        !cx.update(|cx| c.caixa.read(cx).vendendo()),
+        "a venda no ar"
+    );
+    let mut outra = c.config.clone();
+    outra.notas.pasta = (c._pasta.caminho().join("notas-novas"))
+        .to_string_lossy()
+        .into_owned();
+    std::fs::create_dir_all(&outra.notas.pasta).unwrap();
+    configurar(cx, &c, &outra);
+    let d = esperar_o_desfecho(cx, &c);
+    assert!(matches!(d, DesfechoCaixa::Offline { .. }), "{d:?}");
+    cx.update(|cx| {
+        let k = c.caixa.read(cx);
+        assert_eq!(k.config_do_desfecho.notas.pasta, c.config.notas.pasta);
+        assert_eq!(k.config.notas.pasta, outra.notas.pasta);
+    });
+}
+
+/// A leitura que comecou antes da troca de empresa chega depois dela: os produtos, o regime e as notas por transmitir sao da outra, e
+/// nao entram no Caixa de agora. A nota a corrigir tambem nao.
+#[gpui_kit::test]
+fn a_leitura_da_empresa_de_antes_nao_entra_no_caixa_de_agora(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Fora, false, false);
+    mostrar_o_caixa(cx, &c);
+    vender_dois_cafes_com_cinquenta(cx, &c);
+    tecla(cx, &c, "ctrl-enter");
+    let d = esperar_o_desfecho(cx, &c);
+    let chave = d.chave().unwrap().to_string();
+    let mut b = c.config.clone();
+    b.emitente.cnpj = "11222333000262".into();
+    b.notas.pasta = (c._pasta.caminho().join("empresa-b"))
+        .to_string_lossy()
+        .into_owned();
+    std::fs::create_dir_all(&b.notas.pasta).unwrap();
+    for trocou in [true, false] {
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.caixa.update(cx, |k, cx| {
+                k.config = c.config.clone();
+                k.erro = None;
+                k.reler_o_cadastro(cx);
+                k.atualizar_o_contexto(cx);
+                k.recarregar_pendentes(cx);
+                k.corrigir_a_recusada(chave.clone(), window, cx);
+                k.cadastro.produtos.clear();
+                k.pendentes.clear();
+                k.contexto.numero_provisorio = 777;
+                if trocou {
+                    k.config = b.clone();
+                }
+            });
+        })
+        .unwrap();
+        let caixa = c.caixa.clone();
+        if !trocou {
+            esperar_ate(cx, "a leitura desta", move |cx| {
+                cx.update(|cx| {
+                    let k = caixa.read(cx);
+                    !k.cadastro.produtos.is_empty()
+                        && !k.pendentes.is_empty()
+                        && k.contexto.numero_provisorio != 777
+                })
+            });
+            continue;
+        }
+        esperar_ate(cx, "o motivo", move |cx| {
+            cx.update(|cx| (caixa.read(cx).erro.as_ref()).is_some_and(|e| e.contains("mudou")))
+        });
+        for _ in 0..20 {
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.caixa.update(cx, |k, cx| {
+                assert!(k.cadastro.produtos.is_empty() && k.pendentes.is_empty());
+                assert_eq!(k.contexto.numero_provisorio, 777);
+                // a nota da ultima venda e' da outra: retomar aqui nao a acharia
+                k.erro = None;
+                k.retomar_do_desfecho(window, cx);
+                assert!((k.erro.as_ref()).is_some_and(|e| e.contains("pasta de notas de antes")));
+                // o cupom dela, sim: o arquivo sai da pasta da venda
+                k.abrir_o_cupom(cx);
+                k.salvar_escpos(cx);
+            });
+        })
+        .unwrap();
+        let abridor = c.abridor.clone();
+        esperar_ate(cx, "o cupom e o da impressora", move |_| {
+            abridor.pedidos().len() == 2
+        });
+        assert_eq!(cx.update(|cx| c.caixa.read(cx).erro.clone()), None);
+    }
+}
+
+/// A mesma empresa mudou a pasta de lugar depois da venda: a nota foi junto, e o aviso, o cupom e o Retomar a acham la'.
+#[gpui_kit::test]
+fn a_pasta_que_muda_de_lugar_leva_a_nota_da_ultima_venda(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Fora, false, false);
+    mostrar_o_caixa(cx, &c);
+    vender_dois_cafes_com_cinquenta(cx, &c);
+    tecla(cx, &c, "ctrl-enter");
+    let d = esperar_o_desfecho(cx, &c);
+    let chave = d.chave().unwrap().to_string();
+    // na mesma pasta valem as opcoes de agora, e nao as de quando vendeu
+    let mut opcao = c.config.clone();
+    opcao.emitente.nome.push_str(" Filial");
+    let usada = (c.servicos).config_da_nota_nfce(opcao.clone(), c.config.clone(), &chave);
+    assert_eq!(usada.unwrap().emitente.nome, opcao.emitente.nome);
+
+    let nova = c._pasta.caminho().join("notas-de-lugar-novo");
+    std::fs::rename(c.config.notas.pasta.trim(), &nova).unwrap();
+    let mut mudou = c.config.clone();
+    mudou.notas.pasta = nova.to_string_lossy().into_owned();
+    configurar(cx, &c, &mudou);
+    let caixa = c.caixa.clone();
+    esperar_ate(cx, "as notas por transmitir", move |cx| {
+        cx.update(|cx| caixa.read(cx).pendentes_lidos)
+    });
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.caixa.update(cx, |k, cx| {
+            k.abrir_o_cupom(cx);
+            k.salvar_escpos(cx);
+            k.retomar_do_desfecho(window, cx);
+        });
+    })
+    .unwrap();
+    let abridor = c.abridor.clone();
+    esperar_ate(cx, "o cupom e o da impressora", move |_| {
+        abridor.pedidos().len() == 2
+    });
+    assert_eq!(cx.update(|cx| c.caixa.read(cx).erro.clone()), None);
+    assert!(!c.notas.exists(), "a pasta velha nao volta vazia");
+
+    // a lista da pasta nova nao se le agora: a tela diz isso, e a pasta velha continua sem voltar
+    let lista = nova.join("nfce").join("indice.json");
+    let boa = std::fs::read(&lista).unwrap();
+    std::fs::write(&lista, "{estragado").unwrap();
+    cx.update(|cx| c.caixa.update(cx, |k, cx| k.abrir_o_cupom(cx)));
+    let caixa = c.caixa.clone();
+    esperar_ate(cx, "o motivo", move |cx| {
+        cx.update(|cx| caixa.read(cx).erro.is_some())
+    });
+    let erro = cx.update(|cx| c.caixa.read(cx).erro.clone()).unwrap();
+    assert_eq!(erro, crate::servicos::ErroTela::LeituraDaPasta.texto());
+    assert!(!c.notas.exists());
+    std::fs::write(&lista, boa).unwrap();
+
+    // Retomar com a lista por ler, e com ela lida e sem a nota: nao abre sobre a pasta errada
+    for (lidos, espera) in [
+        (false, "ainda não foram lidas"),
+        (true, "pasta de notas de antes"),
+    ] {
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.caixa.update(cx, |k, cx| {
+                k.erro = None;
+                k.pendentes.clear();
+                k.pendentes_lidos = lidos;
+                k.retomar_do_desfecho(window, cx);
+                assert!((k.erro.as_ref()).is_some_and(|e| e.contains(espera)));
+            });
+        })
+        .unwrap();
+    }
+}

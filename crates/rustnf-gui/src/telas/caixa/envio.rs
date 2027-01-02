@@ -63,6 +63,8 @@ impl TelaCaixa {
         let servicos = Arc::clone(&self.servicos);
         let fabrica = servicos.fabrica_nfe();
         let config = self.config.clone();
+        // a pasta pode mudar com a venda no ar, e a nota fica na de agora
+        self.config_do_desfecho = config.clone();
         let digitou = digitada.is_some();
         cx.spawn_in(window, async move |this, cx| {
             let (s2, c2) = (Arc::clone(&servicos), config.clone());
