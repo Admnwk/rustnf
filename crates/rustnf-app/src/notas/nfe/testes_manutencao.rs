@@ -193,6 +193,11 @@ async fn filtro_por_periodo_situacao_e_busca() {
         3
     );
     assert_eq!(conta(Filtro::novo(None, None, None, "joao").unwrap()), 0);
+    // o documento com o numero da nota passa de 20 algarismos quando o numero e' comprido, mas sao palavras
+    assert_eq!(
+        conta(Filtro::novo(None, None, None, "529.982.247-25 52998224725").unwrap()),
+        3
+    );
     assert_eq!(
         Filtro::novo(Some("03/10/2026"), None, None, "").unwrap_err(),
         ErroNotas::DataInvalida

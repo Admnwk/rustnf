@@ -103,8 +103,8 @@ impl Filtro {
         {
             return false;
         }
-        if let Some(chave) = &self.chave {
-            return r.chave.contains(chave.as_str());
+        if (self.chave.as_deref()).is_some_and(|c| r.chave.contains(c)) {
+            return true;
         }
         let nome = sem_acento(&r.destinatario_nome);
         let numeros = format!(

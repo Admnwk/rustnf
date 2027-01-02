@@ -256,8 +256,8 @@ impl LinhaRecebida {
     }
 
     fn casa(&self, palavras: &[String], chave: Option<&str>) -> bool {
-        if let Some(c) = chave {
-            return self.chave.contains(c);
+        if chave.is_some_and(|c| self.chave.contains(c)) {
+            return true;
         }
         palavras.iter().all(|p| {
             let codigo = codigo_da_busca(p);

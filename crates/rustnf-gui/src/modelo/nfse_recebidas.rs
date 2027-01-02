@@ -12,7 +12,7 @@
 use chrono::{DateTime, Utc};
 use rustnf::nfse::adn::ESPERA;
 use rustnf_app::notas::recebidas::{Papel, Recebida, SituacaoRecebida};
-use rustnf_app::notas::{chave_da_busca, codigo_da_busca, sem_acento, sem_rotulo, Situacao};
+use rustnf_app::notas::{chave_da_busca, codigo_da_busca, sem_acento, Situacao};
 use rustnf_app::recebidas::NumeracaoFora;
 use serde_json::Value;
 
@@ -236,8 +236,8 @@ impl LinhaNfseRecebida {
     }
 
     fn casa(&self, palavras: &[String], chave: Option<&str>) -> bool {
-        if let Some(c) = chave {
-            return self.chave.contains(c);
+        if chave.is_some_and(|c| self.chave.contains(c)) {
+            return true;
         }
         palavras.iter().all(|p| {
             let codigo = codigo_da_busca(p);
@@ -290,7 +290,7 @@ impl ListaNfseRecebidas {
             .map(str::to_string)
             .collect();
         // uma chave colada (ou o comeco dela, 20 posicoes ou mais) acha a nota pela chave, com o `NFS` da frente ou sem ele
-        let chave = chave_da_busca(sem_rotulo(&self.busca));
+        let chave = chave_da_busca(&self.busca);
         self.visiveis = self
             .linhas
             .iter()
@@ -688,7 +688,12 @@ mod testes {
         assert_eq!(l.quantas(), 3);
         l.definir_busca("77");
         assert_eq!(l.quantas(), 4, "o numero da nota");
-        for chave in ["4".repeat(50), format!("NFS{}", "4".repeat(50))] {
+        let chave = "4".repeat(50);
+        for chave in [
+            chave.clone(),
+            format!("Id=\"NFS{chave}\";"),
+            format!("{} {}", &chave[..7], &chave[7..30]),
+        ] {
             l.definir_busca(&chave);
             assert_eq!(l.quantas(), 1, "{chave}");
         }

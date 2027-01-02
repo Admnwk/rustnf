@@ -61,38 +61,15 @@ pub fn codigo_da_busca(texto: &str) -> String {
         .collect()
 }
 
-/// O texto da busca a partir do primeiro algarismo: sem o rotulo da frente (`NFe`, `chave`, `CNPJ`).
-#[must_use]
-pub fn sem_rotulo(busca: &str) -> &str {
-    busca.trim_start_matches(|c: char| !c.is_ascii_digit())
-}
-
-/// O trecho de chave vem numa palavra so' ou em grupos do mesmo tamanho, de ate' 10 posicoes (o ultimo pode ser menor). `CNPJ nome` e
-/// `numero CNPJ` tambem passam do minimo, mas sao palavras a procurar, e nao chave.
-fn em_grupos_de_chave(busca: &str) -> bool {
-    let tamanhos: Vec<usize> = busca
-        .split_whitespace()
-        .map(|p| p.chars().filter(char::is_ascii_alphanumeric).count())
-        .filter(|n| *n > 0)
-        .collect();
-    let Some((ultimo, antes)) = tamanhos.split_last() else {
-        return false;
-    };
-    let Some(grupo) = antes.first() else {
-        return true;
-    };
-    *grupo <= 10 && ultimo <= grupo && antes.iter().all(|n| n == grupo)
-}
-
 /// A busca como chave da NF-e ou da NFC-e, inteira ou um trecho de 20 posicoes ou mais: so' algarismos, ou o comeco dela com letra so' no
-/// CNPJ (posicoes 7 a 18). Um nome comprido que comeca por numero nao vira chave, nem o CNPJ junto com o nome ou com o numero da nota.
+/// CNPJ (posicoes 7 a 18). Um nome comprido que comeca por numero nao vira chave. E' so' um palpite: o CNPJ junto com o numero da nota
+/// tambem passa daqui, e por isso a lista mostra a nota que casa com a chave OU com todas as palavras da busca.
 #[must_use]
 pub fn chave_dfe_da_busca(busca: &str) -> Option<String> {
     let c = codigo_da_busca(busca);
     let fora_do_cnpj = |(i, b): (usize, u8)| b.is_ascii_digit() || (6..18).contains(&i);
     (c.len() >= MINIMO_DA_CHAVE
-        && (c.bytes().all(|b| b.is_ascii_digit()) || c.bytes().enumerate().all(fora_do_cnpj))
-        && (c.len() == 44 || em_grupos_de_chave(sem_rotulo(busca))))
+        && (c.bytes().all(|b| b.is_ascii_digit()) || c.bytes().enumerate().all(fora_do_cnpj)))
     .then_some(c)
 }
 
@@ -120,24 +97,12 @@ pub(super) fn dia(data: Option<&str>) -> Result<Option<String>, ErroNotas> {
     }
 }
 
-/// A busca como parte de uma chave de acesso: so' letras e digitos (com espacos ou pontuacao de agrupamento),
-/// comecando pelos 7 digitos do municipio, com pelo menos 20 posicoes. Devolve a chave limpa, em maiusculas. Um nome
-/// comprido, mesmo com numero no meio, nao vira chave por engano, nem o CNPJ junto com o nome ou com o numero da nota.
+/// A busca como chave da NFS-e, inteira ou um trecho do comeco com 20 posicoes ou mais: comeca pelos 7 algarismos do municipio. Sem a
+/// pontuacao nem o rotulo da frente, e em maiusculas ([`codigo_da_busca`]). Como em [`chave_dfe_da_busca`], e' so' um palpite.
 #[must_use]
 pub fn chave_da_busca(busca: &str) -> Option<String> {
-    let limpa: String = busca
-        .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .map(|c| c.to_ascii_uppercase())
-        .collect();
-    let so_chave = busca
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c.is_whitespace() || matches!(c, '.' | '-' | '/'));
-    (so_chave
-        && limpa.len() >= MINIMO_DA_CHAVE
-        && limpa.bytes().take(7).all(|b| b.is_ascii_digit())
-        && (super::chave_estrita(&limpa).is_ok() || em_grupos_de_chave(busca)))
-    .then_some(limpa)
+    let c = codigo_da_busca(busca);
+    (c.len() >= MINIMO_DA_CHAVE && c.bytes().take(7).all(|b| b.is_ascii_digit())).then_some(c)
 }
 
 impl Filtro {
@@ -197,10 +162,8 @@ impl Filtro {
         {
             return false;
         }
-        if let Some(chave) = &self.chave {
-            return r.chave.contains(chave.as_str());
-        }
-        if self.palavras.is_empty() {
+        if self.palavras.is_empty() || (self.chave.as_deref()).is_some_and(|c| r.chave.contains(c))
+        {
             return true;
         }
         let nome = sem_acento(&r.tomador_nome);
@@ -222,7 +185,7 @@ impl Filtro {
 
 #[cfg(test)]
 mod testes {
-    use super::{chave_da_busca, chave_dfe_da_busca, codigo_da_busca, sem_acento};
+    use super::{chave_dfe_da_busca, codigo_da_busca, sem_acento};
 
     #[test]
     fn a_palavra_da_busca_perde_o_rotulo_e_a_pontuacao_e_guarda_as_letras_do_cnpj() {
@@ -246,10 +209,10 @@ mod testes {
             &format!("chave {chave}"),
             &chave[..20],
             &"1".repeat(30),
-            // em grupos de 4, inteira e so' o comeco, e quebrada em duas linhas
+            // em grupos, quebrada em duas linhas de tamanhos diferentes e com a pontuacao que veio junto
             &rustnf::chave_dfe::formatar(chave),
-            "3526 1012 ABC3 4501 DE35 55",
-            "3526101 2ABC34501DE35550010000000041000000044",
+            "3526101 2ABC34501DE355500100",
+            &format!("Id=\"NFe{chave}\";"),
         ] {
             assert!(chave_dfe_da_busca(busca).is_some(), "{busca}");
         }
@@ -261,19 +224,6 @@ mod testes {
             "Maria da Conceicao",
         ] {
             assert_eq!(chave_dfe_da_busca(busca), None, "{busca}");
-        }
-    }
-
-    #[test]
-    fn o_cnpj_junto_com_o_nome_ou_com_o_numero_da_nota_nao_vira_chave() {
-        for busca in [
-            "11.222.333/0001-81 padaria",
-            "11222333000181 000000123",
-            "000000123 11222333000181",
-            "11.222.333/0001-81 52998224725",
-        ] {
-            assert_eq!(chave_dfe_da_busca(busca), None, "{busca}");
-            assert_eq!(chave_da_busca(busca), None, "{busca}");
         }
     }
 

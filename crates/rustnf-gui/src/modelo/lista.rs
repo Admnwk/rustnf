@@ -221,8 +221,9 @@ impl LinhaDeNota {
 
     /// A linha casa com o termo (todas as palavras dele, em qualquer ordem, no nome, no documento ou nos numeros).
     fn casa(&self, termo: &Termo) -> bool {
-        if let Some(chave) = &termo.chave_inteira {
-            return self.chave.contains(chave.as_str());
+        let pela_chave = termo.chave_inteira.as_deref();
+        if pela_chave.is_some_and(|c| self.chave.contains(c)) {
+            return true;
         }
         termo.palavras.iter().all(|p| {
             self.palheiro.nome.contains(p.texto.as_str())
@@ -660,6 +661,10 @@ mod testes {
         l.definir_busca(&reg[1].chave);
         assert_eq!(l.quantas(), 1);
         assert_eq!(l.linha(0).unwrap().numero, "2");
+        // o documento com o nome passa de 20 posicoes e comeca por 7 algarismos, mas sao palavras
+        l.definir_busca("11.222.333/0001-81 clinica");
+        assert_eq!(l.quantas(), 1);
+        assert_eq!(l.linha(0).unwrap().numero, "1");
     }
 
     #[test]

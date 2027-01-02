@@ -150,6 +150,8 @@ fn chave_colada_acha_a_nota_e_nome_comprido_com_numero_nao_vira_chave() {
     // nome comprido com numero no meio: continua busca por nome
     assert_eq!(busca("Clinica 24 Horas Sao Paulo Centro"), ["3"]);
     assert_eq!(busca("24 horas sao paulo centro ltda"), ["3"]);
+    // o documento com o nome passa de 20 posicoes e comeca por 7 algarismos, mas sao palavras
+    assert_eq!(busca("11.222.333/0001-81 pao quente"), ["2"]);
 }
 
 #[test]

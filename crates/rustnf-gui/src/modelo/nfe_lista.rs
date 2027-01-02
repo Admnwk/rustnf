@@ -335,8 +335,8 @@ impl LinhaNfe {
     }
 
     fn casa(&self, palavras: &[String], chave: Option<&str>) -> bool {
-        if let Some(c) = chave {
-            return self.chave.contains(c);
+        if chave.is_some_and(|c| self.chave.contains(c)) {
+            return true;
         }
         palavras.iter().all(|p| {
             let codigo = codigo_da_busca(p);
@@ -698,6 +698,15 @@ mod testes {
         assert_eq!(l.quantas(), 1);
         l.definir_busca("35261011222333000181550010000000021");
         assert_eq!(l.quantas(), 1);
+        // o numero com o documento passa de 20 algarismos, mas sao palavras
+        let (numero, doc) = ("000000123", "11222333000181");
+        let (dia, s) = ("2026-10-04", Situacao::Autorizada);
+        let outra = reg(&"9".repeat(44), numero, dia, "Loja Nova", doc, s);
+        let mut l = ListaNfe::nova(&[outra]);
+        for busca in [format!("{numero} {doc}"), format!("{doc} {numero}")] {
+            l.definir_busca(&busca);
+            assert_eq!(l.quantas(), 1, "{busca}");
+        }
         l.definir_busca("nada disso");
         assert!(l.sem_resultado());
     }
