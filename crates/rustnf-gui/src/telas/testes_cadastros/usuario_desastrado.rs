@@ -240,7 +240,55 @@ fn a_troca_de_empresa_so_avisa_o_que_se_perdeu_mesmo(cx: &mut TestAppContext) {
         });
         cx.run_until_parked();
         assert_eq!(clientes_do_disco(&c).len(), 5, "entrou na pasta dele");
-        let avisou = cx.update(|cx| c.tela.read(cx).aviso.is_some());
-        assert_eq!(avisou, mexe);
+        let (_, aviso) = cx.update(|cx| c.tela.read(cx).aviso.clone()).unwrap();
+        assert!(aviso.contains("O cliente 'novo1' foi guardado"), "{aviso}");
+        assert_eq!(aviso.contains("não foi guardado"), mexe, "{aviso}");
+    }
+}
+
+/// A gravacao falha depois da troca de empresa: o aviso fica na tela, com o nome do cadastro e o motivo.
+#[gpui_kit::test]
+fn o_cadastro_que_falha_depois_da_troca_de_empresa_deixa_aviso(cx: &mut TestAppContext) {
+    for servico in [false, true] {
+        let c = cenario(cx);
+        aberta(cx, &c, 4);
+        let mut outra = c.config.clone();
+        outra.emitente.cnpj = "11222333000262".into();
+        outra.notas.pasta = (c.pasta.caminho().join("outra"))
+            .to_string_lossy()
+            .into_owned();
+        std::fs::create_dir_all(&outra.notas.pasta).unwrap();
+        let (arquivo, quem) = if servico {
+            ("servicos.json", "O serviço 'S-9' não foi guardado")
+        } else {
+            novo_cliente(cx, &c, "novo1", "Novo Um", "12345678909");
+            ("clientes.json", "O cliente 'novo1' não foi guardado")
+        };
+        let cadastros = std::path::Path::new(c.config.notas.pasta.trim()).join("cadastros");
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.tela.update(cx, |t, cx| {
+                if servico {
+                    let mut f = crate::modelo::cadastro_form::FormServico::novo();
+                    f.definir(crate::modelo::cadastro_form::CampoServico::Codigo, "S-9");
+                    t.novo_servico_com(f, window, cx);
+                }
+                std::fs::write(cadastros.join(arquivo), "{estragado").unwrap();
+                if servico {
+                    t.guardar_servico(window, cx);
+                } else {
+                    t.guardar_cliente(window, cx);
+                }
+                assert!(t.salvando);
+                t.definir_config(outra.clone(), true, cx);
+            });
+        })
+        .unwrap();
+        let tela = c.tela.clone();
+        esperar_ate(cx, "o fim da gravacao", move |cx| {
+            cx.update(|cx| !tela.read(cx).salvando)
+        });
+        cx.run_until_parked();
+        let (_, aviso) = cx.update(|cx| c.tela.read(cx).aviso.clone()).unwrap();
+        assert!(aviso.contains(quem), "{aviso}");
     }
 }

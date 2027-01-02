@@ -1315,13 +1315,55 @@ fn o_produto_apagado_sai_da_lista_mesmo_sem_reler(cx: &mut TestAppContext) {
     };
     cx.update(|cx| {
         c.produtos.update(cx, |t, _| {
-            t.apagou(&p.codigo, sem_ler(), &c.config);
+            t.apagou(&t.o_que_vai(), &p.codigo, sem_ler(), &c.config);
             assert_eq!(t.total(), 2);
             // o da pasta de antes nao mexe na lista de agora
             let mut outra = c.config.clone();
             outra.notas.pasta.push_str("-b");
-            t.apagou("qualquer", sem_ler(), &outra);
+            t.apagou(&t.o_que_vai(), "qualquer", sem_ler(), &outra);
             assert_eq!(t.total(), 2);
         });
     });
+}
+
+/// A mesma empresa mudou so' a pasta com o Guardar (ou o Apagar) no ar: o formulario do produto que ja' foi resolvido se fecha, e
+/// Guardar de novo nao o repete.
+#[gpui_kit::test]
+fn a_pasta_que_muda_no_meio_fecha_o_produto_ja_resolvido(cx: &mut TestAppContext) {
+    for caso in ["guardou", "falhou", "apagou"] {
+        let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+        na_tela_de_produtos(cx, &c);
+        clicar(cx, &c, "produto-editar-0");
+        digitar(cx, &c, "produto-Valor", "11,00");
+        let p = c.servicos.ler_produtos(&c.config).cadastro.produtos[0].clone();
+        let mut nova = c.config.clone();
+        nova.notas.pasta = (c._pasta.caminho().join("notas-novas"))
+            .to_string_lossy()
+            .into_owned();
+        std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+        cx.update(|cx| {
+            c.produtos.update(cx, |t, cx| {
+                let aberto = t.o_que_vai();
+                t.definir_config(nova.clone(), true, cx);
+                assert!(t.tem_o_que_perder(), "a mesma empresa: o formulario fica");
+                let lido = c.servicos.ler_produtos(&c.config);
+                match caso {
+                    "apagou" => t.apagou(&aberto, &p.codigo, lido, &c.config),
+                    "guardou" => {
+                        t.salvou(&aberto, Ok(p.clone()), lido, &c.config);
+                        assert!((t.aviso_na_tela()).is_some_and(|a| a.contains("foi guardado")));
+                    }
+                    _ => t.salvou(
+                        &aberto,
+                        Err(crate::servicos::ErroTela::Pasta),
+                        lido,
+                        &c.config,
+                    ),
+                }
+                // o que falhou continua aberto, com o motivo nele
+                assert_eq!(t.tem_o_que_perder(), caso == "falhou", "{caso}");
+                assert_eq!(t.erro_atual().is_some(), caso == "falhou", "{caso}");
+            });
+        });
+    }
 }

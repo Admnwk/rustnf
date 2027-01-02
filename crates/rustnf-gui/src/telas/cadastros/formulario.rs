@@ -303,6 +303,7 @@ impl TelaCadastros {
             Modo::Trocar
         };
         let cliente = self.form_cliente.para_cliente();
+        let quem = format!("O cliente '{}'", cliente.apelido.trim());
         let enviado = (self.edicao.clone(), self.form_cliente.clone());
         let abertura = self.abertura;
         self.salvando = true;
@@ -329,7 +330,11 @@ impl TelaCadastros {
                 this.no_ar = None;
                 // a pessoa abriu outro (ou seguiu digitando) enquanto este gravava: o formulario de agora fica
                 let o_mesmo = enviado == (this.edicao.clone(), this.form_cliente.clone());
+                let noutra = crate::servicos::outra_pasta(&this.config, &pasta);
                 match r {
+                    Err(e) if !o_mesmo && noutra => {
+                        this.avisar_da_outra_pasta(&quem, Some(e.texto()));
+                    }
                     Err(e) if !o_mesmo => window.push_notification(
                         Notification::warning(e.texto()).title("Não foi guardado"),
                         cx,
@@ -342,18 +347,20 @@ impl TelaCadastros {
                             this.edicao = Edicao::EditarCliente(c.apelido.clone());
                             this.cliente_aberto = Some(c.clone());
                         }
-                        if !crate::servicos::outra_pasta(&this.config, &pasta) {
-                            // o da troca de empresa fala do que se digitou depois do Guardar
+                        if noutra {
+                            // junto do da troca de empresa, que fala do que se digitou depois do Guardar
+                            this.avisar_da_outra_pasta(&quem, None);
+                        } else {
                             this.aviso = None;
+                            window.push_notification(
+                                Notification::success(format!(
+                                    "O cliente '{}' foi guardado. O assistente já pode usá-lo pelo apelido.",
+                                    c.apelido
+                                ))
+                                .title("Cliente guardado"),
+                                cx,
+                            );
                         }
-                        window.push_notification(
-                            Notification::success(format!(
-                                "O cliente '{}' foi guardado. O assistente já pode usá-lo pelo apelido.",
-                                c.apelido
-                            ))
-                            .title("Cliente guardado"),
-                            cx,
-                        );
                         this.recarregar(cx);
                     }
                     Err(ErroDoCadastro::Recusa(m)) => {

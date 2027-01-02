@@ -309,6 +309,19 @@ impl TelaCadastros {
         cx.notify();
     }
 
+    /// A gravacao terminou com a tela ja' noutra pasta: a lista daqui nao mostra o que houve, e a notificacao sumiria sozinha.
+    fn avisar_da_outra_pasta(&mut self, o_que: &str, erro: Option<String>) {
+        let texto = match erro {
+            None => format!("{o_que} foi guardado no cadastro da pasta de notas de antes, como estava ao clicar em Guardar."),
+            Some(e) => format!("{o_que} não foi guardado no cadastro da pasta de notas de antes. {e}"),
+        };
+        let texto = match self.aviso.take() {
+            Some((_, antes)) => format!("{antes} {texto}"),
+            None => texto,
+        };
+        self.aviso = Some((Gravidade::Aviso, texto));
+    }
+
     /// Le a pasta de novo, fora da tela: a lista da aba aberta (pela busca) e quantos cadastros cada aba tem.
     pub(super) fn recarregar(&mut self, cx: &mut Context<Self>) {
         if !self.pronta {

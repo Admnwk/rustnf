@@ -442,32 +442,33 @@ impl TelaProdutos {
         self.no_ar = None;
         let releu = lido.lida;
         let daqui = !crate::servicos::outra_pasta(&self.config, config);
-        if !daqui {
-            let texto = match r {
-                Ok(p) => format!(
-                    "O produto \"{}\" foi guardado no cadastro da pasta de notas de antes, como estava ao clicar em Guardar.",
-                    p.descricao
-                ),
-                Err(e) => format!(
-                    "O produto \"{}\" não foi guardado no cadastro da pasta de notas de antes. {}",
-                    enviado.descricao,
-                    e.texto()
-                ),
-            };
-            self.aviso_da_troca = juntos(self.aviso_da_troca.take(), Some(texto));
-            return;
-        }
         self.receber(lido, config);
-        if let (Ok(p), false) = (&r, releu) {
+        if let (Ok(p), true, false) = (&r, daqui, releu) {
             // gravou, e a lista nao se releu: o produto entra nela como ficou no cadastro
             self.por_na_lista(p.clone(), enviado.codigo_de_antes.as_deref());
         }
         // a pessoa abriu outro (ou seguiu digitando) enquanto este gravava: o formulario de agora fica
         let o_mesmo = enviado.edicao == self.edicao && enviado.buffer == self.buffer;
         let o_aberto = self.abertura == enviado.abertura && self.edicao != Edicao::Nenhuma;
+        if !daqui {
+            // a lista na tela e' de outra pasta e nao mostra o que houve: o aviso fica (o erro do formulario aberto vai nele)
+            let texto = match &r {
+                Ok(p) => Some(format!(
+                    "O produto \"{}\" foi guardado no cadastro da pasta de notas de antes, como estava ao clicar em Guardar.",
+                    p.descricao
+                )),
+                Err(_) if o_mesmo || o_aberto => None,
+                Err(e) => Some(format!(
+                    "O produto \"{}\" não foi guardado no cadastro da pasta de notas de antes. {}",
+                    enviado.descricao,
+                    e.texto()
+                )),
+            };
+            self.aviso_da_troca = juntos(self.aviso_da_troca.take(), texto);
+        }
         match r {
             Ok(_) if o_mesmo => self.edicao = Edicao::Nenhuma,
-            Ok(gravado) if o_aberto => {
+            Ok(gravado) if o_aberto && daqui => {
                 // seguiu digitando no mesmo: o proximo Guardar troca o que acabou de ser gravado, achado pelo codigo (outro
                 // produto pode ter a mesma descricao)
                 let i = (self.cadastro.produtos.iter()).position(|p| p.codigo == gravado.codigo);
@@ -482,6 +483,7 @@ impl TelaProdutos {
             }
             Ok(_) => {}
             Err(e) if o_mesmo || o_aberto => self.erro = Some(e.texto()),
+            Err(_) if !daqui => {}
             // o erro e' do produto de antes, e nao do que esta' na tela
             Err(e) => {
                 let texto = format!(
@@ -519,6 +521,7 @@ impl TelaProdutos {
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         let codigo = p.codigo.clone();
+        let aberto = self.o_que_vai();
         cx.spawn_in(window, async move |this, cx| {
             let r = cx
                 .background_spawn(async move {
@@ -529,7 +532,7 @@ impl TelaProdutos {
                 .await;
             this.update_in(cx, |this, window, cx| {
                 match r {
-                    Ok((lido, config)) => this.apagou(&codigo, lido, &config),
+                    Ok((lido, config)) => this.apagou(&aberto, &codigo, lido, &config),
                     Err(e) => window.push_notification(
                         Notification::warning(e.texto()).title("Não foi possível apagar"),
                         cx,
@@ -542,18 +545,19 @@ impl TelaProdutos {
         .detach();
     }
 
-    /// O produto de `codigo` saiu do cadastro, e a lista se releu (`lido`) da pasta de `config`.
-    pub(super) fn apagou(&mut self, codigo: &str, lido: Lido, config: &Config) {
-        if crate::servicos::outra_pasta(&self.config, config) {
-            return;
-        }
+    /// O produto de `codigo` saiu do cadastro, e a lista se releu (`lido`) da pasta de `config`. `aberto` e' o formulario como estava
+    /// ao mandar apagar.
+    pub(super) fn apagou(&mut self, aberto: &Enviado, codigo: &str, lido: Lido, config: &Config) {
+        let daqui = !crate::servicos::outra_pasta(&self.config, config);
         let releu = lido.lida;
         self.receber(lido, config);
-        if !releu {
+        if daqui && !releu {
             self.cadastro.produtos.retain(|p| p.codigo != codigo);
         }
-        // so' fecha o formulario do produto que saiu: o de outro (ou um novo) segue com o que foi digitado
-        if (self.original.as_ref()).is_some_and(|o| o.codigo == codigo) {
+        // so' fecha o formulario do produto que saiu: o de outro (ou um novo) segue com o que foi digitado. Noutra pasta o mesmo
+        // codigo pode ser de outro produto, e so' vale o formulario que ja' estava aberto
+        let o_que_saiu = (self.original.as_ref()).is_some_and(|o| o.codigo == codigo);
+        if o_que_saiu && (daqui || self.abertura == aberto.abertura) {
             self.edicao = Edicao::Nenhuma;
             self.original = None;
         }

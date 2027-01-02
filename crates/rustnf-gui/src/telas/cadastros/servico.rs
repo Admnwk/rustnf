@@ -239,6 +239,7 @@ impl TelaCadastros {
             Modo::Trocar
         };
         let servico = self.form_servico.para_servico();
+        let quem = format!("O serviço '{}'", servico.codigo.trim());
         let enviado = (self.edicao.clone(), self.form_servico.clone());
         let abertura = self.abertura;
         self.salvando = true;
@@ -265,7 +266,11 @@ impl TelaCadastros {
                 this.no_ar = None;
                 // a pessoa abriu outro (ou seguiu digitando) enquanto este gravava: o formulario de agora fica
                 let o_mesmo = enviado == (this.edicao.clone(), this.form_servico.clone());
+                let noutra = crate::servicos::outra_pasta(&this.config, &pasta);
                 match r {
+                    Err(e) if !o_mesmo && noutra => {
+                        this.avisar_da_outra_pasta(&quem, Some(e.texto()));
+                    }
                     Err(e) if !o_mesmo => window.push_notification(
                         Notification::warning(e.texto()).title("Não foi guardado"),
                         cx,
@@ -278,18 +283,20 @@ impl TelaCadastros {
                             this.edicao = Edicao::EditarServico(s.codigo.clone());
                             this.servico_aberto = Some(s.clone());
                         }
-                        if !crate::servicos::outra_pasta(&this.config, &pasta) {
-                            // o da troca de empresa fala do que se digitou depois do Guardar
+                        if noutra {
+                            // junto do da troca de empresa, que fala do que se digitou depois do Guardar
+                            this.avisar_da_outra_pasta(&quem, None);
+                        } else {
                             this.aviso = None;
+                            window.push_notification(
+                                Notification::success(format!(
+                                    "O serviço '{}' foi guardado. O assistente já pode usá-lo pelo código.",
+                                    s.codigo
+                                ))
+                                .title("Serviço guardado"),
+                                cx,
+                            );
                         }
-                        window.push_notification(
-                            Notification::success(format!(
-                                "O serviço '{}' foi guardado. O assistente já pode usá-lo pelo código.",
-                                s.codigo
-                            ))
-                            .title("Serviço guardado"),
-                            cx,
-                        );
                         this.recarregar(cx);
                     }
                     Err(ErroDoCadastro::Recusa(m)) => {
