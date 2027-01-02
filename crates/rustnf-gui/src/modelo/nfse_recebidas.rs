@@ -12,14 +12,13 @@
 use chrono::{DateTime, Utc};
 use rustnf::nfse::adn::ESPERA;
 use rustnf_app::notas::recebidas::{Papel, Recebida, SituacaoRecebida};
-use rustnf_app::notas::sem_acento;
-use rustnf_app::notas::Situacao;
+use rustnf_app::notas::{chave_da_busca, codigo_da_busca, sem_acento, Situacao};
 use rustnf_app::recebidas::NumeracaoFora;
 use serde_json::Value;
 
 use super::certificado::Gravidade;
 use super::mascara::{
-    decimal_para_dinheiro, documento_para_resumo, iso_para_data_br, limpar_documento, so_digitos,
+    decimal_para_dinheiro, documento_para_resumo, iso_para_data_br, limpar_documento,
 };
 use super::nfe_recebidas::{data_e_hora_de_brasilia, hora_de_brasilia};
 use super::nfe_resultados::contagem;
@@ -237,14 +236,14 @@ impl LinhaNfseRecebida {
     }
 
     fn casa(&self, palavras: &[String], chave: Option<&str>) -> bool {
-        if let Some(c) = chave {
-            return self.chave.contains(c);
+        if chave.is_some_and(|c| self.chave.contains(c)) {
+            return true;
         }
         palavras.iter().all(|p| {
-            let digitos = so_digitos(p, 50);
+            let codigo = codigo_da_busca(p);
             self.nomes.contains(p.as_str())
-                || (!digitos.is_empty()
-                    && (self.numero == digitos || self.docs.iter().any(|d| d.contains(&digitos))))
+                || (!codigo.is_empty()
+                    && (self.numero == codigo || self.docs.iter().any(|d| d.contains(&codigo))))
         })
     }
 }
@@ -290,9 +289,8 @@ impl ListaNfseRecebidas {
             .split_whitespace()
             .map(str::to_string)
             .collect();
-        let digitos = so_digitos(&self.busca, 50);
-        // uma chave colada (ou o comeco dela, 20 posicoes ou mais) acha a nota pela chave
-        let chave = (digitos.len() >= 20).then_some(digitos);
+        // uma chave colada (ou o comeco dela, 20 posicoes ou mais) acha a nota pela chave, com o `NFS` da frente ou sem ele
+        let chave = chave_da_busca(&self.busca);
         self.visiveis = self
             .linhas
             .iter()
@@ -690,8 +688,23 @@ mod testes {
         assert_eq!(l.quantas(), 3);
         l.definir_busca("77");
         assert_eq!(l.quantas(), 4, "o numero da nota");
-        l.definir_busca(&"4".repeat(50));
-        assert_eq!(l.quantas(), 1);
+        let chave = "4".repeat(50);
+        for chave in [
+            chave.clone(),
+            format!("Id=\"NFS{chave}\";"),
+            format!("{} {}", &chave[..7], &chave[7..30]),
+        ] {
+            l.definir_busca(&chave);
+            assert_eq!(l.quantas(), 1, "{chave}");
+        }
+        // o documento com o nome ou com o numero da nota sao palavras, e nao uma chave
+        for palavras in [
+            "11.222.333/0001-81 sao joao",
+            "529.982.247-25 11222333000181 77",
+        ] {
+            l.definir_busca(palavras);
+            assert!(l.quantas() > 0, "{palavras}");
+        }
         l.definir_busca("zzz");
         assert!(l.sem_resultado());
         assert!(!l.vazia());

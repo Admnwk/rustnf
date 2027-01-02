@@ -22,7 +22,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rustnf::assinatura::cert_a1::{self, Certificado};
-use rustnf::nfse::base::agora_com_folga;
 use rustnf::nfse::sefin::{Resultado, Status};
 use rustnf_app::cadastros::{Cadastros, Cliente, Conjunto, Mensal, Servico};
 use rustnf_app::certificado::Enderecos;
@@ -932,15 +931,21 @@ impl Motor {
         let mut congelado = self.montar(config, pedido)?;
         congelado["serie"] = Value::from(serie);
         congelado["numero"] = Value::from(numero);
-        let emissao = agora_com_folga(config.sefin.folga_relogio_s);
-        // a competencia e' o dia do dhEmi (Brasilia), nao o do relogio do aparelho: noutro fuso, perto da meia-noite,
+        let competencia = competencia.filter(|c| !c.trim().is_empty());
+        let emissao = rustnf_app::nucleo::dh_emi(
+            chrono::Utc::now(),
+            config.sefin.folga_relogio_s,
+            rustnf::nfse::base::fuso_do_municipio(&config.emitente.municipio),
+            competencia.as_deref(),
+        );
+        // a competencia e' o dia do dhEmi (o do municipio da empresa), nao o do relogio do aparelho: noutro fuso, perto da meia-noite,
         // o dia local passaria do da emissao e a Sefin recusaria (E0015)
         congelado["competencia"] = Value::from(emissao.chars().take(10).collect::<String>());
         congelado["emissao"] = Value::from(emissao);
         if let Some(s) = substituicao {
             congelado["substituicao"] = s;
         }
-        if let Some(c) = competencia.filter(|c| !c.trim().is_empty()) {
+        if let Some(c) = competencia {
             congelado["competencia"] = Value::from(c.trim().chars().take(10).collect::<String>());
         }
         self.enviar(emissor, config, &notas, congelado, pedido)
@@ -3030,7 +3035,7 @@ mod testes {
         let mut v = motor.montar(&config, pedido).map_err(|e| e.to_string())?;
         v["serie"] = Value::from("1");
         v["numero"] = Value::from(1);
-        v["emissao"] = Value::from(agora_com_folga(60));
+        v["emissao"] = Value::from(rustnf::nfse::base::agora_com_folga(60));
         rustnf_app::config::aplicar_emitente(&mut v, &config.emitente);
         let dps = serde_json::from_value::<rustnf::nfse::Dps>(v).map_err(|e| e.to_string())?;
         rustnf::nfse::montar(&dps).map_err(|e| e.to_string())
@@ -3512,7 +3517,7 @@ mod testes {
     }
 
     #[test]
-    fn competencia_e_o_dia_da_emissao_em_brasilia_nao_o_do_relogio_local() {
+    fn competencia_e_o_dia_da_emissao_no_municipio_nao_o_do_relogio_local() {
         let (_p, motor, config) = com_empresa("competencia");
         let gravador = Gravador::novo(&[(Status::Autorizada, 200, "")]);
         motor.emitir_com(&gravador, &config, &servico()).unwrap();

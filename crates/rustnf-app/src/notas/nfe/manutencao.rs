@@ -12,7 +12,7 @@ use rustnf::nfe::cstat::{AUTORIZADA, DENEGADA};
 use rustnf::nfe::sefaz::resposta_evento::ler_proc_evento;
 use rustnf::nfe::sefaz::{protocolo_epec_danfe, DesfechoEvento, ResultadoEvento};
 
-use super::super::filtro::{dia, dia_valido, sem_acento};
+use super::super::filtro::{chave_dfe_da_busca, codigo_da_busca, dia, dia_valido, sem_acento};
 use super::super::manutencao::{campo, subpastas};
 use super::super::{ErroNotas, Reindexado};
 use super::{
@@ -46,10 +46,8 @@ pub struct Filtro {
     ate: Option<String>,
     situacao: Option<Situacao>,
     palavras: Vec<String>,
-}
-
-fn so_digitos(texto: &str) -> String {
-    texto.chars().filter(char::is_ascii_digit).collect()
+    /// A chave de acesso colada na busca (inteira, com a pontuacao que tiver, ou um trecho comprido).
+    chave: Option<String>,
 }
 
 impl Filtro {
@@ -73,6 +71,7 @@ impl Filtro {
                 .split_whitespace()
                 .map(String::from)
                 .collect(),
+            chave: chave_dfe_da_busca(busca),
         })
     }
 
@@ -104,16 +103,19 @@ impl Filtro {
         {
             return false;
         }
+        if (self.chave.as_deref()).is_some_and(|c| r.chave.contains(c)) {
+            return true;
+        }
         let nome = sem_acento(&r.destinatario_nome);
         let numeros = format!(
             "{} {} {}",
-            so_digitos(&r.destinatario_documento),
-            so_digitos(&r.numero),
+            codigo_da_busca(&r.destinatario_documento),
+            codigo_da_busca(&r.numero),
             r.chave
         );
         self.palavras.iter().all(|p| {
-            let digitos = so_digitos(p);
-            nome.contains(p.as_str()) || (!digitos.is_empty() && numeros.contains(&digitos))
+            let codigo = codigo_da_busca(p);
+            nome.contains(p.as_str()) || (!codigo.is_empty() && numeros.contains(&codigo))
         })
     }
 

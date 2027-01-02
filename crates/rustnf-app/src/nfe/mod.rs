@@ -42,6 +42,8 @@ mod testes;
 #[cfg(test)]
 mod testes_ambiente_nacional;
 #[cfg(test)]
+mod testes_cnpj_com_letras;
+#[cfg(test)]
 mod testes_com_estado;
 #[cfg(test)]
 pub(crate) mod testes_comuns;
@@ -239,7 +241,7 @@ pub(crate) fn precisa_da_pasta() -> Erro {
     )
 }
 
-/// A chave sem espacos nem pontuacao, como a pessoa a cola.
+/// A chave sem espacos, pontuacao nem o `NFe` da frente, como a pessoa a cola. As letras do CNPJ alfanumerico ficam.
 pub(crate) fn chave_limpa(chave: &str) -> String {
-    chave.chars().filter(char::is_ascii_digit).collect()
+    rustnf::chave_dfe::limpar(chave)
 }

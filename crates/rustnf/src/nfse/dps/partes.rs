@@ -400,6 +400,7 @@ pub(super) fn servico(s: &Servico, cmun_emissor: &str, estrito: bool, leiaute: &
         let ce = format!("{c}/comExt");
         let r2 = leiaute == LEIAUTE_NT009;
         conferir_comext_do_leiaute(e, &ce, r2)?;
+        regras_sem_zero_no_comext(e, &ce)?;
         let x = n.grupo("comExt");
         // XSD prodrest 24/11/2026: TSModoPrestacao ganha o 5 (consumo concomitante no pais e no exterior)
         x.add(
@@ -491,18 +492,15 @@ pub(super) fn servico(s: &Servico, cmun_emissor: &str, estrito: bool, leiaute: &
             };
             let duimp = texto(&e.num_duimp, &format!("{ce}/nDUIMP"), exato(15))?;
             let due = texto(&e.num_due, &format!("{ce}/nDUE"), exato(14))?;
-            regras_mov_temp_bens(e.mov_temp_bens, &duimp, &due, &ce)?;
+            regras_mov_temp_bens(e.mov_temp_bens, &duimp, &due, true, &ce)?;
             x.opc("nDUIMP", &duimp);
             x.opc("nDUE", &due);
         } else {
-            x.opc(
-                "nDI",
-                &texto(&e.num_di, &format!("{ce}/nDI"), Txt::opc(12))?,
-            );
-            x.opc(
-                "nRE",
-                &texto(&e.num_re, &format!("{ce}/nRE"), Txt::opc(12))?,
-            );
+            let di = texto(&e.num_di, &format!("{ce}/nDI"), Txt::opc(12))?;
+            let re = texto(&e.num_re, &format!("{ce}/nRE"), Txt::opc(12))?;
+            regras_mov_temp_bens(e.mov_temp_bens, &di, &re, false, &ce)?;
+            x.opc("nDI", &di);
+            x.opc("nRE", &re);
         }
         x.add("mdic", en(e.mdic, SIM_NAO, &format!("{ce}/mdic"))?);
         if r2 && !e.contrato_cambio.trim().is_empty() {

@@ -115,7 +115,7 @@ pub fn pedido_emissao() -> Value {
 pub fn pedido_epec() -> Value {
     let mut s = pedido();
     s["properties"]["substitui"] = texto(
-        "Chave de acesso (44 digitos) da NF-e que ficou SEM RESPOSTA da SEFAZ e cuja venda este EPEC registra. O EPEC sai com \
+        "Chave de acesso (44 posicoes, letra so' no CNPJ) da NF-e que ficou SEM RESPOSTA da SEFAZ e cuja venda este EPEC registra. O EPEC sai com \
          o proximo numero livre (Manual de Contingencia da NF-e, item 2.3.3) e a nota sem resposta passa a ser so' consultada \
          pela retomada: se a SEFAZ a autorizou, cancele-a; se nao a tem, ela diz o que fazer com o numero. Sem o campo, e' um EPEC comum.",
     );
@@ -142,7 +142,7 @@ pub fn danfe() -> Value {
 pub fn consulta() -> Value {
     json!({
         "type": "object",
-        "properties": {"chave": texto("Chave de acesso da NF-e (44 digitos).")},
+        "properties": {"chave": texto("Chave de acesso da NF-e (44 posicoes, letra so' no CNPJ).")},
         "required": ["chave"],
         "additionalProperties": false
     })
@@ -154,7 +154,7 @@ pub fn cancelamento() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "chave": texto("Chave de acesso da NF-e (44 digitos)."),
+            "chave": texto("Chave de acesso da NF-e (44 posicoes, letra so' no CNPJ)."),
             "justificativa": texto("Justificativa (15 a 255 caracteres); fica no documento fiscal."),
             "protocolo": texto("Protocolo de autorizacao; so' se a nota nao esta na pasta de notas do servidor.")
         },
@@ -169,7 +169,7 @@ pub fn correcao() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "chave": texto("Chave de acesso da NF-e (44 digitos)."),
+            "chave": texto("Chave de acesso da NF-e (44 posicoes, letra so' no CNPJ)."),
             "texto": texto("Texto da correcao (15 a 1000 caracteres)."),
             "sequencia": {"type": "integer", "minimum": 1, "description": "Sequencia do evento; sem ela a pasta de notas numera."}
         },
@@ -196,7 +196,7 @@ pub fn comprovante_entrega() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "chave": texto("Chave de acesso da NF-e (44 digitos)."),
+            "chave": texto("Chave de acesso da NF-e (44 posicoes, letra so' no CNPJ)."),
             "imagem_base64": texto("A imagem capturada na entrega (assinatura de quem recebeu, foto), em base64. So' o hash dela vai a SEFAZ: GUARDE a imagem."),
             "documento": texto("Documento de identificacao de quem recebeu (2 a 20 caracteres)."),
             "nome": texto("Nome de quem recebeu (2 a 60 caracteres)."),
@@ -217,7 +217,7 @@ pub fn insucesso_entrega() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "chave": texto("Chave de acesso da NF-e (44 digitos)."),
+            "chave": texto("Chave de acesso da NF-e (44 posicoes, letra so' no CNPJ)."),
             "imagem_base64": texto("A imagem capturada na tentativa (foto da fachada, por exemplo), em base64. So' o hash dela vai a SEFAZ: GUARDE a imagem."),
             "motivo": {"type": "string", "enum": ["recebedor_nao_encontrado", "recusa", "endereco_inexistente", "outro"], "description": "Por que a entrega nao aconteceu; `outro` exige a justificativa."},
             "justificativa": texto("Justificativa, de 25 a 250 caracteres: so' e sempre com o motivo `outro`."),
@@ -238,7 +238,7 @@ pub fn cancelamento_entrega() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "chave": texto("Chave de acesso da NF-e (44 digitos)."),
+            "chave": texto("Chave de acesso da NF-e (44 posicoes, letra so' no CNPJ)."),
             "tipo": {"type": "string", "enum": ["comprovante", "insucesso"], "description": "Qual evento se cancela: o comprovante (110131) ou o insucesso (110193)."},
             "protocolo": texto("Protocolo do REGISTRO do evento que se cancela: so' para a nota que nao esta na pasta de notas do servidor."),
             "sequencia": sequencia_fora_da_pasta()
@@ -346,7 +346,7 @@ pub fn baixa() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "chave": texto("Chave de acesso da NF-e (44 digitos)."),
+            "chave": texto("Chave de acesso da NF-e (44 posicoes, letra so' no CNPJ)."),
             "ciencia": {"type": "boolean", "description": "Registra a ciencia da operacao (evento fiscal 210210) antes, se a nota ainda nao tem manifestacao; sem ela o Ambiente Nacional entrega so' o resumo. Padrao false. Com true e' efeito fiscal: so' o token de emitir executa; o de preparar cria um pedido aguardando confirmacao."}
         },
         "required": ["chave"],
@@ -360,7 +360,7 @@ pub fn manifestacao() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "chave": texto("Chave de acesso da NF-e (44 digitos)."),
+            "chave": texto("Chave de acesso da NF-e (44 posicoes, letra so' no CNPJ)."),
             "tipo": {
                 "type": "string",
                 "enum": ["ciencia", "confirmacao", "desconhecimento", "nao_realizada"],

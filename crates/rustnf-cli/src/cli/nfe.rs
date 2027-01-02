@@ -656,7 +656,7 @@ fn danfe(a: &ArgDanfeNfe, config: Option<&Path>) -> Result<(), Erro> {
         return match &a.saida {
             Some(saida) => gravar_pdf(saida, &pdf),
             None => {
-                let limpa: String = chave.chars().filter(char::is_ascii_digit).collect();
+                let limpa = rustnf::chave_dfe::limpar(chave);
                 let caminho = notas.guardar_danfe(&limpa, &pdf)?;
                 eprintln!("DANFE gravado: {} bytes", pdf.len());
                 escrever_stdout(format!("{}\n", caminho.to_string_lossy()).as_bytes())

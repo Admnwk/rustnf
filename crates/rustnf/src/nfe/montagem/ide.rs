@@ -257,7 +257,8 @@ pub(crate) fn compra_gov(n: &Nota) -> Res<Option<CompraGov>> {
         return Err(erro("gCompraGov: maximo 99 refDFeAnt", "refDFeAnt"));
     }
     for (i, c) in refs.iter().enumerate() {
-        if c.len() != 44 || !c.bytes().all(|b| b.is_ascii_digit()) {
+        // o `TChDFeRTC` aceita as letras do CNPJ alfanumerico
+        if chave_dfe::decompor(c, false).is_err() {
             return Err(erro_r(
                 format!(
                     "refDFeAnt {} com tamanho/formato invalido (44 digitos) -- BB05-60",

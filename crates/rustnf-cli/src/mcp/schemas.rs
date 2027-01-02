@@ -110,7 +110,7 @@ fn servico() -> Value {
             ("cod_interno", texto("Codigo interno do contribuinte.")),
             (
                 "comercio_exterior",
-                objeto("Comercio exterior: modo, vinculo, moeda, mec_prestador, mec_tomador, mov_temp_bens, mdic; no leiaute de producao valor_moeda, num_di e num_re; no nt009 num_fatura, valor_fatura, num_duimp, num_due e contrato_cambio."),
+                objeto("Comercio exterior, obrigatorio quando o cliente ou a prestacao e' de fora do pais: modo (1 a 4; no nt009 tambem 5), vinculo (0 = nenhum), moeda (codigo do BACEN), mec_prestador e mec_tomador (01 = nenhum), mov_temp_bens (1 = nao), mdic (0 ou 1); no leiaute de producao valor_moeda, num_di e num_re; no nt009 num_fatura, valor_fatura, num_duimp, num_due e contrato_cambio."),
             ),
             (
                 "obra",

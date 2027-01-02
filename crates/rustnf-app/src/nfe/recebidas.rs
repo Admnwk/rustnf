@@ -28,7 +28,7 @@ use super::resposta::{erro_do_evento, json_do_evento};
 use super::{chave_limpa, Contexto};
 use crate::erro::Erro;
 use crate::notas::nfe::{NotasNfe, NotasRecebidas, ParaReler, Recebida, SituacaoRecebida};
-use crate::notas::{sem_acento, ErroNotas};
+use crate::notas::{chave_dfe_da_busca, sem_acento, ErroNotas};
 
 /// Quantos lotes (de ate 50 documentos) uma sincronizacao le por chamada, se a pessoa nao disser.
 pub const LOTES_PADRAO: usize = 20;
@@ -881,6 +881,7 @@ pub fn listar(notas: &NotasNfe, filtro: &FiltroRecebidas) -> Result<Vec<Recebida
         .filter(char::is_ascii_alphanumeric)
         .map(|c| c.to_ascii_uppercase())
         .collect();
+    let chave = chave_dfe_da_busca(&busca);
     let todas = notas.recebidas()?.listar()?;
     // com o CNPJ de letras achado, os digitos soltos dele trariam nota de outros; sem achar (`CNPJ 11.222...`, `NFe` + a chave), as
     // letras sao rotulo, e valem os digitos
@@ -894,6 +895,7 @@ pub fn listar(notas: &NotasNfe, filtro: &FiltroRecebidas) -> Result<Vec<Recebida
         .filter(|r| {
             busca.is_empty()
                 || sem_acento(&r.emitente_nome).contains(&busca)
+                || chave.as_deref().is_some_and(|c| r.chave.contains(c))
                 || (!digitos.is_empty()
                     && !com_letras
                     && (r.emitente.contains(&digitos) || r.chave.contains(&digitos)))

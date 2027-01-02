@@ -270,10 +270,10 @@ fn pendentes_local(a: &ArgPendentesNfce, config: Option<&Path>) -> Result<(), Er
     }
 }
 
-/// A chave da nota (44 digitos) se o alvo for uma; senao o alvo e' um arquivo ou `-`.
+/// A chave da nota (44 posicoes) se o alvo for uma; senao o alvo e' um arquivo ou `-`.
 fn chave_do_alvo(alvo: &str) -> Option<String> {
-    let digitos: String = alvo.chars().filter(char::is_ascii_digit).collect();
-    (digitos.len() == 44 && !alvo.contains(['.', '/', '\\']) && alvo != "-").then_some(digitos)
+    let chave = rustnf::chave_dfe::limpar(alvo);
+    (chave.len() == 44 && !alvo.contains(['.', '/', '\\']) && alvo != "-").then_some(chave)
 }
 
 fn gravar(saida: &str, bytes: &[u8], o_que: &str) -> Result<(), Erro> {
@@ -397,6 +397,30 @@ fn csc(acao: AcaoCsc, config: Option<&Path>, cofre: &dyn Cofre) -> Result<(), Er
             nfce::csc::apagar(cofre, &cfg)?;
             eprintln!("CSC apagado do cofre do sistema");
             Ok(())
+        }
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::chave_do_alvo;
+
+    #[test]
+    fn a_chave_com_letras_e_reconhecida_e_o_arquivo_nao_vira_chave() {
+        let chave = "35261012ABC34501DE35650010000000041000000044";
+        let em_grupos = rustnf::chave_dfe::formatar(chave).to_lowercase();
+        for alvo in [chave, em_grupos.as_str(), &format!("NFe{chave}")] {
+            assert_eq!(chave_do_alvo(alvo).as_deref(), Some(chave), "{alvo}");
+        }
+        for alvo in [
+            "-",
+            "nota.xml",
+            "",
+            &format!("{chave}.xml"),
+            &format!("notas/{chave}"),
+            &chave[..43],
+        ] {
+            assert_eq!(chave_do_alvo(alvo), None, "{alvo}");
         }
     }
 }

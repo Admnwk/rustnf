@@ -272,6 +272,41 @@ async fn duplicidade_539_diz_que_o_numero_e_de_outra_chave_e_qual() {
 }
 
 #[tokio::test]
+async fn duplicidade_539_da_empresa_de_cnpj_com_letras_le_a_chave_inteira_da_mensagem() {
+    let com_letras = |codigo: i64| {
+        let mut p = pedido(16, 2);
+        p["emit"]["documento"] = "12ABC34501DE35".into();
+        p["codigo"] = codigo.into();
+        nfe_de(&p)
+    };
+    let (xml, chave) = com_letras(10_203_040);
+    let (_, outra) = com_letras(50_607_080);
+    assert_ne!(chave, outra);
+    assert_eq!(&outra[6..20], "12ABC34501DE35");
+    let motivo = format!("Rejeicao: Duplicidade de NF-e com diferenca na Chave de Acesso [chNFe:{outra}][nRec:351000000000048]");
+    let f = Gravador::novo(vec![
+        (
+            AUT,
+            ok(AUT, &ret_envi_sinc(&prot(&chave, "539", &motivo, ""))),
+        ),
+        (
+            CON,
+            ok(
+                CON,
+                &ret_sit(&outra, "100", "Autorizado o uso da NF-e", &prot_ok(&outra)),
+            ),
+        ),
+    ]);
+    let (c, _) = cliente(f.clone());
+    let r = c.autorizar(&xml).await.unwrap();
+    assert!(
+        matches!(&r.desfecho, Desfecho::NumeroJaUsado { chave_existente: Some(c), .. } if *c == outra),
+        "{r:?}"
+    );
+    assert_eq!(f.restantes(), 0);
+}
+
+#[tokio::test]
 async fn duplicidade_539_com_chave_de_outro_emitente_ou_numero_nao_e_consultada() {
     let (xml, chave) = nfe(17, 2);
     // a chave da mensagem e' de outro numero: nao e' a duplicidade desta nota, o cliente nao confia

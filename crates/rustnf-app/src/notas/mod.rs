@@ -52,7 +52,7 @@ use rustnf::nfse::leitura::chave_substituida;
 use serde::{Deserialize, Serialize};
 
 pub use eventos::{EventoGuardado, EVENTOS_DE_CANCELAMENTO};
-pub use filtro::{chave_da_busca, sem_acento, Filtro};
+pub use filtro::{chave_da_busca, chave_dfe_da_busca, codigo_da_busca, sem_acento, Filtro};
 pub(crate) use manutencao::campo as campo_csv;
 pub use manutencao::{csv, Exportadas, Reindexado, INDICE_ANTERIOR, INDICE_ILEGIVEL, LISTA_CSV};
 pub use mes::{NotasDoMes, Por};

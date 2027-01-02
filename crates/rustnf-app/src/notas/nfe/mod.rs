@@ -118,14 +118,15 @@ pub struct NotasNfe {
     modelo: &'static str,
 }
 
-/// So' digitos, 44 posicoes, digito verificador e emitente certos e modelo 55: a chave vira nome de arquivo.
+/// 44 posicoes (letra so' no CNPJ alfanumerico), digito verificador e emitente certos e modelo 55: a chave vira nome de arquivo.
 pub(crate) fn chave_estrita(chave: &str) -> Result<&str, ErroNotas> {
     chave_do_modelo(chave, "55")
 }
 
 /// Como [`chave_estrita`], para o modelo dado (`"55"` ou `"65"`).
 pub(crate) fn chave_do_modelo<'a>(chave: &'a str, modelo: &str) -> Result<&'a str, ErroNotas> {
-    let forma = chave.len() == 44 && chave.bytes().all(|b| b.is_ascii_digit());
+    // a biblioteca ignora pontuacao, prefixo e minuscula; aqui a chave tem de estar limpa
+    let forma = chave.len() == 44 && chave_dfe::limpar(chave) == chave;
     let valida = forma
         && chave_dfe::decompor(chave, true)
             .map(|c| c.valida() && c.modelo == modelo)

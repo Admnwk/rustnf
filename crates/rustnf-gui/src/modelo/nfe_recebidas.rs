@@ -13,11 +13,11 @@
 use chrono::{DateTime, FixedOffset, Utc};
 use rustnf::nfe::sefaz::evento::{CIENCIA, CONFIRMACAO, DESCONHECIMENTO, NAO_REALIZADA};
 use rustnf_app::notas::nfe::Recebida;
-use rustnf_app::notas::sem_acento;
+use rustnf_app::notas::{chave_dfe_da_busca, codigo_da_busca, sem_acento};
 
 use super::certificado::Gravidade;
 use super::mascara::{
-    decimal_para_dinheiro, documento_para_resumo, iso_para_data_br, limpar_documento, so_digitos,
+    decimal_para_dinheiro, documento_para_resumo, iso_para_data_br, limpar_documento,
 };
 use super::nfe_resultados::contagem;
 
@@ -256,12 +256,12 @@ impl LinhaRecebida {
     }
 
     fn casa(&self, palavras: &[String], chave: Option<&str>) -> bool {
-        if let Some(c) = chave {
-            return self.chave.contains(c);
+        if chave.is_some_and(|c| self.chave.contains(c)) {
+            return true;
         }
         palavras.iter().all(|p| {
-            let digitos = so_digitos(p, 44);
-            self.nome.contains(p.as_str()) || (!digitos.is_empty() && self.doc.contains(&digitos))
+            let codigo = codigo_da_busca(p);
+            self.nome.contains(p.as_str()) || (!codigo.is_empty() && self.doc.contains(&codigo))
         })
     }
 }
@@ -304,9 +304,8 @@ impl ListaRecebidas {
             .split_whitespace()
             .map(str::to_string)
             .collect();
-        let digitos = so_digitos(&self.busca, 44);
         // uma chave colada (ou o comeco dela, 20 posicoes ou mais) acha a nota pela chave
-        let chave = (digitos.len() >= 20).then_some(digitos);
+        let chave = chave_dfe_da_busca(&self.busca);
         self.visiveis = self
             .linhas
             .iter()
@@ -643,6 +642,23 @@ mod testes {
         assert_eq!(l.contagem(), "0 de 4 notas");
         l.definir_busca("");
         assert_eq!(l.contagem(), "4 notas");
+    }
+
+    #[test]
+    fn a_busca_acha_o_fornecedor_e_a_chave_com_letras() {
+        let chave = "35261012ABC34501DE35550010000000041000000044";
+        let (cnpj, quando) = ("12ABC34501DE35", "2026-10-03T09:00:00-03:00");
+        let mut l = ListaRecebidas::nova(&[
+            rec(chave, "Loja Nova", cnpj, quando, ""),
+            rec(&"1".repeat(44), "Alfa", "11222333000181", quando, ""),
+        ]);
+        let em_grupos = rustnf::chave_dfe::formatar(chave).to_lowercase();
+        for busca in ["12.ABC.345/01DE-35", "12abc345", chave, &em_grupos] {
+            l.definir_busca(busca);
+            assert_eq!(l.quantas(), 1, "{busca}");
+        }
+        l.definir_busca("12XYZ34501WK35");
+        assert!(l.sem_resultado());
     }
 
     #[test]

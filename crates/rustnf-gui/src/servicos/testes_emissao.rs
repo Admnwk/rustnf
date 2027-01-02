@@ -131,6 +131,45 @@ fn autorizada_guarda_o_xml_entra_no_indice_e_o_numero_avanca() {
     assert_eq!(pasta.proximo_numero("1").unwrap(), 2);
 }
 
+/// O dia da tela (a competencia) e o do `dhEmi` se contam no mesmo fuso, o do municipio: noutro, perto da meia-noite, a Sefin recusa a
+/// nota por a competencia ser depois da emissao (E0015).
+#[test]
+fn perto_da_meia_noite_a_emissao_nunca_fica_antes_da_competencia_da_tela() {
+    let mut e = ensaio(&[]);
+    for (municipio, agora, competencia, emissao) in [
+        // 00:00:30 em Sao Paulo, com a folga de 60 s
+        (
+            "3550308",
+            "2026-11-21T03:00:30Z",
+            "21/11/2026",
+            "2026-11-21T00:00:00-03:00",
+        ),
+        // o mesmo instante em Rio Branco ainda e' a vespera
+        (
+            "1200401",
+            "2026-11-21T03:00:30Z",
+            "20/11/2026",
+            "2026-11-20T21:59:30-05:00",
+        ),
+        // 00:00:30 em Rio Branco
+        (
+            "1200401",
+            "2026-11-21T05:00:30Z",
+            "21/11/2026",
+            "2026-11-21T00:00:00-05:00",
+        ),
+    ] {
+        e.config.emitente.municipio = municipio.into();
+        let agora: DateTime<Utc> = agora.parse().unwrap();
+        e.servicos.relogio = Arc::new(move || agora);
+        let mut nota = nota_do_caso();
+        nota.competencia = e.servicos.contexto_da_nota(&e.config).hoje();
+        assert_eq!(nota.competencia, competencia, "{municipio} {agora}");
+        let t = e.servicos.congelar_pedido(&e.config, &nota).unwrap();
+        assert_eq!(t.emissao, emissao, "{municipio} {agora}");
+    }
+}
+
 /// O XML fora do lugar nao diz o ambiente da nota: quando ele volta, a janela o le.
 #[test]
 fn a_nota_de_teste_se_reconhece_quando_o_xml_volta() {

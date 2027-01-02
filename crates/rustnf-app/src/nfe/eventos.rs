@@ -597,7 +597,7 @@ pub fn separar_substitui(pedido: &mut Value) -> Result<Option<String>, Erro> {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(c)) if !chave_limpa(&c).is_empty() => Ok(Some(c)),
         Some(_) => Err(Erro::Entrada(
-            "substitui: informe a chave de acesso (44 digitos) da NF-e pendente que o EPEC substitui".into(),
+            "substitui: informe a chave de acesso (44 posicoes) da NF-e pendente que o EPEC substitui".into(),
         )),
     }
 }

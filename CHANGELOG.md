@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.69.0 - 2027-01-02
+
+### Empresa com CNPJ alfanumérico
+
+* **NF-e e NFC-e de empresa com letras no CNPJ** agora saem. Antes o programa parava antes do envio, com "chave de acesso inválida", no programa para Windows, na linha de comando, na API e no MCP.
+  Consultar, corrigir, cancelar, imprimir, retomar, exportar e refazer a lista também aceitam a chave com letras. A NFS-e já aceitava.
+* **Rejeição 539 (o número já foi usado por outra nota).** O programa lê a chave com letras que a SEFAZ manda e diz qual é a outra nota.
+* **Busca nas listas de notas.** O CNPJ com letras e a chave colada acham a nota, e uma empresa com os mesmos algarismos e outras letras não aparece no lugar. O CNPJ junto com o nome ou com o número da nota também acha:
+  antes os dois juntos eram lidos como chave, e a lista voltava vazia.
+* **Compra governamental (`refDFeAnt`).** A chave do documento anterior aceita as letras.
+
+### NFS-e para cliente do exterior (linha de comando, API e MCP)
+
+* **Grupo do comércio exterior que falta.** Com o cliente, o intermediário ou a prestação fora do país, ou com o ISSQN de exportação, o programa pede `servico.comercio_exterior` antes do envio. Antes a Sefin recusava a nota (E0330 e E0331).
+* **Campo que não pode ir com zero.** `modo`, `mec_prestador`, `mec_tomador` e `mov_temp_bens` sem valor são recusados aqui, com o valor a informar (E0333, E0341, E0343 e E0345). Antes iam com zero, e a Sefin recusava.
+* **Declaração de importação ou de exportação** (`num_di` e `num_re`) conferida com `mov_temp_bens` também no leiaute de produção (E0352, E0354 e E0356).
+
+### NFS-e logo depois da meia-noite
+
+* **Nota com a data de hoje no primeiro minuto do dia.** A folga do relógio punha a emissão em ontem, e o programa recusava a nota por a competência ser posterior (E0015). Com folga maior, a espera era maior, até 1 hora.
+* **Empresa no fuso de outro estado.** No programa para Windows e no celular, a data da nota é a do município da empresa, como já era na linha de comando e na API. Antes era a de Brasília: no Acre, a nota das 23h30 de
+  31/12 saía com a competência de janeiro.
+
 ## 0.68.0 - 2027-01-01
 
 ### Trocar de empresa, de pasta ou de cliente no meio (programa para Windows)
