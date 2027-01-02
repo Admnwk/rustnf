@@ -1176,3 +1176,43 @@ fn a_leitura_da_empresa_de_antes_nao_entra_no_caixa_de_agora(cx: &mut TestAppCon
         assert_eq!(cx.update(|cx| c.caixa.read(cx).erro.clone()), None);
     }
 }
+
+/// A mesma empresa mudou a pasta de lugar depois da venda: a nota foi junto, e o aviso, o cupom e o Retomar a acham la'.
+#[gpui_kit::test]
+fn a_pasta_que_muda_de_lugar_leva_a_nota_da_ultima_venda(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Fora, false, false);
+    mostrar_o_caixa(cx, &c);
+    vender_dois_cafes_com_cinquenta(cx, &c);
+    tecla(cx, &c, "ctrl-enter");
+    let d = esperar_o_desfecho(cx, &c);
+    let chave = d.chave().unwrap().to_string();
+    // na mesma pasta valem as opcoes de agora, e nao as de quando vendeu
+    let mut opcao = c.config.clone();
+    opcao.emitente.nome.push_str(" Filial");
+    let usada = (c.servicos).config_da_nota_nfce(opcao.clone(), c.config.clone(), &chave);
+    assert_eq!(usada.emitente.nome, opcao.emitente.nome);
+
+    let nova = c._pasta.caminho().join("notas-de-lugar-novo");
+    std::fs::rename(c.config.notas.pasta.trim(), &nova).unwrap();
+    let mut mudou = c.config.clone();
+    mudou.notas.pasta = nova.to_string_lossy().into_owned();
+    configurar(cx, &c, &mudou);
+    let caixa = c.caixa.clone();
+    esperar_ate(cx, "as notas por transmitir", move |cx| {
+        cx.update(|cx| caixa.read(cx).pendentes_lidos)
+    });
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.caixa.update(cx, |k, cx| {
+            k.abrir_o_cupom(cx);
+            k.salvar_escpos(cx);
+            k.retomar_do_desfecho(window, cx);
+        });
+    })
+    .unwrap();
+    let abridor = c.abridor.clone();
+    esperar_ate(cx, "o cupom e o da impressora", move |_| {
+        abridor.pedidos().len() == 2
+    });
+    assert_eq!(cx.update(|cx| c.caixa.read(cx).erro.clone()), None);
+    assert!(!c.notas.exists(), "a pasta velha nao volta vazia");
+}

@@ -318,6 +318,20 @@ impl Servicos {
         cupom_da_recusada(&nota, &registro, produtos, &c).map_err(ErroTela::Valor)
     }
 
+    /// A configuracao com que se acha a nota `chave` da ultima venda: a de `agora`, na mesma pasta ou se a mesma empresa levou as notas
+    /// para a pasta nova; senao a `da_venda`, porque a nota ficou na pasta dela.
+    #[must_use]
+    pub fn config_da_nota_nfce(&self, agora: Config, da_venda: Config, chave: &str) -> Config {
+        let veio = !super::outra_empresa(&agora, &da_venda)
+            && super::ha_arquivo(&agora, "nfce/indice.json")
+            && (self.notas_nfce(&agora)).is_ok_and(|n| n.registro(chave).is_ok());
+        if veio || !super::outra_pasta(&agora, &da_venda) {
+            agora
+        } else {
+            da_venda
+        }
+    }
+
     /// A nota ainda espera a correcao? O que nao se le conta como sim: o cupom aberto nao se joga fora na duvida.
     #[must_use]
     pub fn ainda_se_corrige(&self, config: &Config, chave: &str) -> bool {

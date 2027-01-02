@@ -520,7 +520,7 @@ impl TelaProdutos {
     pub(super) fn apagar(&mut self, p: Produto, window: &mut Window, cx: &mut Context<Self>) {
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
-        let apagado = p.clone();
+        let (apagado, pasta) = (p.clone(), config.clone());
         let aberto = self.o_que_vai();
         cx.spawn_in(window, async move |this, cx| {
             let r = cx
@@ -533,6 +533,14 @@ impl TelaProdutos {
             this.update_in(cx, |this, window, cx| {
                 match r {
                     Ok((lido, config)) => this.apagou(&aberto, &apagado, lido, &config),
+                    Err(e) if crate::servicos::outra_pasta(&this.config, &pasta) => {
+                        let texto = format!(
+                            "O produto \"{}\" não foi apagado do cadastro da pasta de notas de antes. {}",
+                            apagado.descricao,
+                            e.texto()
+                        );
+                        this.aviso_da_troca = juntos(this.aviso_da_troca.take(), Some(texto));
+                    }
                     Err(e) => window.push_notification(
                         Notification::warning(e.texto()).title("Não foi possível apagar"),
                         cx,

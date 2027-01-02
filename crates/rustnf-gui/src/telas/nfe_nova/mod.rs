@@ -226,6 +226,8 @@ pub(super) struct NovaNfe {
     /// O que a mesma retomada pediu das notas que nao sao a desta tela (a trocada pelo EPEC, por exemplo).
     pub(super) outras: Vec<LinhaDaRetomada>,
     pub(super) produtos_guardados: Option<usize>,
+    /// Os produtos da nota que nao entraram todos, ou que ficaram no cadastro da pasta de antes.
+    pub(super) aviso_dos_produtos: Option<String>,
     pub(super) senha_pedida: Option<(Entity<DialogoSenha>, Acao)>,
     pub(super) sub_senha: Option<Subscription>,
     pub(super) rolagem: ScrollHandle,
@@ -345,6 +347,7 @@ impl NovaNfe {
             retomada: None,
             outras: Vec::new(),
             produtos_guardados: None,
+            aviso_dos_produtos: None,
             senha_pedida: None,
             sub_senha: None,
             rolagem: ScrollHandle::new(),
@@ -1239,6 +1242,7 @@ impl NovaNfe {
         self.retomada = None;
         self.outras.clear();
         self.produtos_guardados = None;
+        self.aviso_dos_produtos = None;
         self.copiada = false;
         self.aplicar_dados(DadosNfe::default(), window, cx);
         self.mudou(cx);

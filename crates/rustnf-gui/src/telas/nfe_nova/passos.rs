@@ -275,6 +275,13 @@ impl NovaNfe {
                 .into_any_element(),
             );
         }
+        if let Some(a) = self.aviso_dos_produtos.clone() {
+            avisos.push(
+                faixa(Gravidade::Aviso, a, cx)
+                    .id("nfe-aviso-dos-produtos")
+                    .into_any_element(),
+            );
+        }
         if let Some(a) = self.aviso_cadastro.clone() {
             avisos.push(
                 faixa(Gravidade::Aviso, a, cx)

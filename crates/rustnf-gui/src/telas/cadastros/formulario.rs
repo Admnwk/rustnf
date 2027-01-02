@@ -458,14 +458,20 @@ impl TelaCadastros {
                             cx,
                         );
                     }
-                    Err(e) => window.push_notification(
-                        Notification::warning(match e {
+                    Err(e) => {
+                        let motivo = match e {
                             ErroDoCadastro::Recusa(m) => erro_do_cliente(&m).texto,
                             outro => outro.texto(),
-                        })
-                        .title("Não foi possível apagar"),
-                        cx,
-                    ),
+                        };
+                        if noutra {
+                            this.avisar(format!("O cliente '{apelido}' não foi apagado do cadastro da pasta de notas de antes. {motivo}"));
+                        } else {
+                            window.push_notification(
+                                Notification::warning(motivo).title("Não foi possível apagar"),
+                                cx,
+                            );
+                        }
+                    }
                 }
                 this.recarregar(cx);
                 cx.notify();

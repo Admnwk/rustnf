@@ -714,12 +714,16 @@ impl TelaCaixa {
         else {
             return;
         };
-        // a da venda: depois de trocar de empresa ou de pasta, a nota nao esta' na de agora, e isso nao quer dizer nada
-        let (servicos, config) = (Arc::clone(&self.servicos), self.config_do_desfecho.clone());
+        // depois de trocar de empresa ou de pasta, a nota pode nao estar na de agora, e isso nao quer dizer nada
+        let servicos = Arc::clone(&self.servicos);
+        let (agora, da_venda) = (self.config.clone(), self.config_do_desfecho.clone());
         cx.spawn(async move |this, cx| {
             let c = chave.clone();
             let novo = cx
-                .background_spawn(async move { servicos.desfecho_da_nfce(&config, &c) })
+                .background_spawn(async move {
+                    let config = servicos.config_da_nota_nfce(agora, da_venda, &c);
+                    servicos.desfecho_da_nfce(&config, &c)
+                })
                 .await;
             this.update(cx, |this, cx| {
                 // outra venda pode ter tomado o aviso enquanto se lia
@@ -1376,9 +1380,13 @@ impl TelaCaixa {
         if self.retomada_presa(cx) {
             return;
         }
-        if self.desfecho.is_some()
-            && crate::servicos::outra_pasta(&self.config, &self.config_do_desfecho)
-        {
+        let da_venda = &self.config_do_desfecho;
+        let chave = self.desfecho.as_ref().and_then(|d| d.chave());
+        // a mesma empresa pode ter levado as notas para a pasta nova
+        let veio = !crate::servicos::outra_empresa(&self.config, da_venda)
+            && (!self.pendentes_lidos
+                || (self.pendentes.iter()).any(|p| Some(p.registro.chave.as_str()) == chave));
+        if chave.is_some() && crate::servicos::outra_pasta(&self.config, da_venda) && !veio {
             self.erro = Some("A nota da última venda está na pasta de notas de antes: volte para aquela empresa ou pasta para retomar.".into());
             cx.notify();
             return;
@@ -1430,10 +1438,12 @@ impl TelaCaixa {
         self.cupom_do_desfecho = EstadoDoCupom::Gerando;
         self.erro = None;
         cx.notify();
-        let (servicos, config) = (Arc::clone(&self.servicos), self.config_do_desfecho.clone());
+        let servicos = Arc::clone(&self.servicos);
+        let (agora, da_venda) = (self.config.clone(), self.config_do_desfecho.clone());
         cx.spawn(async move |this, cx| {
             let r = cx
                 .background_spawn(async move {
+                    let config = servicos.config_da_nota_nfce(agora, da_venda, &chave);
                     servicos
                         .danfce_da_pasta(&config, &chave)
                         .map(|g| (chave, g))
@@ -1466,10 +1476,12 @@ impl TelaCaixa {
             return;
         };
         self.erro = None;
-        let (servicos, config) = (Arc::clone(&self.servicos), self.config_do_desfecho.clone());
+        let servicos = Arc::clone(&self.servicos);
+        let (agora, da_venda) = (self.config.clone(), self.config_do_desfecho.clone());
         cx.spawn(async move |this, cx| {
             let r = cx
                 .background_spawn(async move {
+                    let config = servicos.config_da_nota_nfce(agora, da_venda, &chave);
                     servicos
                         .escpos_da_pasta(&config, &chave)
                         .map(|g| (chave, g))

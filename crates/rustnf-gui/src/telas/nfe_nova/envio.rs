@@ -721,9 +721,10 @@ impl NovaNfe {
     }
 
     /// Autorizada: os produtos novos da nota entram no cadastro (os que a pessoa deixou marcados), fora da tela.
-    fn guardar_os_produtos(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::telas) fn guardar_os_produtos(&mut self, cx: &mut Context<Self>) {
         let novos = self.cadastro.novos_da_nota(&self.dados.itens);
         self.produtos_guardados = None;
+        self.aviso_dos_produtos = None;
         if novos.is_empty() {
             return;
         }
@@ -738,8 +739,20 @@ impl NovaNfe {
                 .background_spawn(async move { (servicos.ler_produtos(&config), config) })
                 .await;
             this.update(cx, |this, cx| {
-                // a pasta ja' e' outra: os produtos entraram no cadastro da nota, e nao no que a tela mostra
-                if crate::servicos::outra_pasta(&this.config, &config) {
+                let noutra = crate::servicos::outra_pasta(&this.config, &config);
+                this.aviso_dos_produtos = match &r {
+                    Ok(n) if noutra && *n > 0 => Some(
+                        "Os produtos novos da nota foram guardados no cadastro da pasta de notas de antes.".into(),
+                    ),
+                    Ok(_) => None,
+                    Err(e) => Some(format!(
+                        "Nem todos os produtos novos da nota entraram no cadastro{}. {}",
+                        if noutra { " da pasta de notas de antes" } else { "" },
+                        e.texto()
+                    )),
+                };
+                cx.notify();
+                if noutra {
                     return;
                 }
                 if let Ok(n) = r {

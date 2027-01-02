@@ -1414,3 +1414,79 @@ fn a_leitura_da_empresa_de_antes_nao_entra_na_de_agora(cx: &mut TestAppContext) 
         });
     }
 }
+
+/// Os produtos novos da nota autorizada gravam enquanto a pasta muda, ou nao gravam: a tela diz o que houve.
+#[gpui_kit::test]
+fn os_produtos_da_nota_dizem_onde_ficaram(cx: &mut TestAppContext) {
+    for (estraga, muda, espera) in [
+        (false, true, Some("foram guardados no cadastro da pasta")),
+        (true, true, Some("entraram no cadastro da pasta")),
+        (true, false, Some("entraram no cadastro.")),
+        (false, false, None),
+    ] {
+        let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+        mostrar_a_nova_nfe(cx, &c);
+        cx.run_until_parked();
+        let mut nova = c.config.clone();
+        nova.notas.pasta = (c._pasta.caminho().join("notas-novas"))
+            .to_string_lossy()
+            .into_owned();
+        std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+        if estraga {
+            let cadastros = std::path::Path::new(c.config.notas.pasta.trim()).join("cadastros");
+            std::fs::create_dir_all(&cadastros).unwrap();
+            std::fs::write(cadastros.join("produtos.json"), "{estragado").unwrap();
+        }
+        cx.update(|cx| {
+            c.nova.update(cx, |n, cx| {
+                let mut i = crate::modelo::nfe_nova::testes::item("PRODUTO DA NOTA", "1", "10,00");
+                i.ncm = "09012100".into();
+                i.guardar = true;
+                n.dados.itens = vec![i];
+                n.guardar_os_produtos(cx);
+                if muda {
+                    n.config = nova.clone();
+                }
+            });
+        });
+        let tela = c.nova.clone();
+        esperar_ate(cx, "o fim da gravacao", move |cx| {
+            cx.update(|cx| {
+                let n = tela.read(cx);
+                n.aviso_dos_produtos.is_some() || n.produtos_guardados.is_some()
+            })
+        });
+        let aviso = cx.update(|cx| c.nova.read(cx).aviso_dos_produtos.clone());
+        match espera {
+            Some(t) => assert!((aviso.as_ref()).is_some_and(|a| a.contains(t)), "{aviso:?}"),
+            None => assert_eq!(aviso, None),
+        }
+    }
+}
+
+/// O Apagar do produto falha depois da troca de pasta: o aviso fica, com o nome dele e o motivo.
+#[gpui_kit::test]
+fn o_produto_que_nao_se_apagou_na_pasta_de_antes_deixa_aviso(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    na_tela_de_produtos(cx, &c);
+    let p = c.servicos.ler_produtos(&c.config).cadastro.produtos[0].clone();
+    let nova = a_empresa(&c, "11222333000262", "empresa-b");
+    let cadastros = std::path::Path::new(c.config.notas.pasta.trim()).join("cadastros");
+    std::fs::create_dir_all(&cadastros).unwrap();
+    std::fs::write(cadastros.join("produtos.json"), "{estragado").unwrap();
+    let quem = format!(
+        "O produto \"{}\" não foi apagado do cadastro da pasta",
+        p.descricao
+    );
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.produtos.update(cx, |t, cx| {
+            t.apagar(p, window, cx);
+            t.definir_config(nova.clone(), true, cx);
+        });
+    })
+    .unwrap();
+    let t = c.produtos.clone();
+    esperar_ate(cx, "o aviso", move |cx| {
+        cx.update(|cx| (t.read(cx).aviso_na_tela()).is_some_and(|a| a.contains(&quem)))
+    });
+}

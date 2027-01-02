@@ -399,3 +399,48 @@ fn o_apagar_da_outra_empresa_nao_fecha_o_cadastro_desta(cx: &mut TestAppContext)
         );
     }
 }
+
+/// O Apagar falha depois da troca de pasta: o aviso fica na tela, com o nome do cadastro e o motivo.
+#[gpui_kit::test]
+fn o_apagar_que_falha_depois_da_troca_de_pasta_deixa_aviso(cx: &mut TestAppContext) {
+    let c = cenario(cx);
+    aberta(cx, &c, 4);
+    let (um, outro) = (
+        clientes_do_disco(&c)[0].clone(),
+        servicos_do_disco(&c)[0].clone(),
+    );
+    let cadastros = std::path::Path::new(c.config.notas.pasta.trim()).join("cadastros");
+    for arquivo in ["clientes.json", "servicos.json"] {
+        std::fs::write(cadastros.join(arquivo), "{estragado").unwrap();
+    }
+    let mut nova = c.config.clone();
+    nova.notas.pasta = (c.pasta.caminho().join("notas-novas"))
+        .to_string_lossy()
+        .into_owned();
+    std::fs::create_dir_all(&nova.notas.pasta).unwrap();
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.tela.update(cx, |t, cx| {
+            t.apagar_cliente(&um.apelido, window, cx);
+            t.apagar_servico(&outro.codigo, window, cx);
+            t.definir_config(nova.clone(), true, cx);
+        });
+    })
+    .unwrap();
+    let quem = [
+        format!(
+            "O cliente '{}' não foi apagado do cadastro da pasta",
+            um.apelido
+        ),
+        format!(
+            "O serviço '{}' não foi apagado do cadastro da pasta",
+            outro.codigo
+        ),
+    ];
+    let tela = c.tela.clone();
+    esperar_ate(cx, "os dois avisos", move |cx| {
+        cx.update(|cx| {
+            (tela.read(cx).aviso.as_ref())
+                .is_some_and(|(_, a)| quem.iter().all(|q| a.contains(q.as_str())))
+        })
+    });
+}

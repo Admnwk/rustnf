@@ -10,8 +10,9 @@
 * **Troca de empresa com um cadastro em gravação.** Em Produtos, Clientes e Serviços, a tela não diz mais que se perdeu o que foi guardado, e o aviso do que se perdeu de verdade não some sozinho.
   O produto apagado sai da lista mesmo quando ela não pode ser relida.
 * **Leitura lenta da empresa de antes.** No Caixa e na Nova NF-e, os produtos, o regime e o próximo número lidos de uma pasta que demora não entram mais na tela da empresa escolhida depois.
-  A venda a corrigir também não passa de uma empresa para a outra, e "Abrir o cupom" e "Salvar para a impressora" procuram a nota na pasta em que a venda saiu.
+  A venda a corrigir também não passa de uma empresa para a outra, e "Abrir o cupom" e "Salvar para a impressora" procuram a nota na pasta em que a venda saiu, ou na nova, se você levou as notas para lá.
 * **Apagar um produto, cliente ou serviço** e trocar de pasta logo em seguida: a tela diz de qual cadastro ele saiu e não fecha o de mesmo nome da outra empresa.
+* **Produtos novos da nota autorizada** que não entraram no cadastro, ou que ficaram no da pasta de antes: a tela avisa.
 * **Senha do certificado.** Guardar a senha e testar o certificado ou a conexão esperam um pelo outro: o resultado do teste não se perde.
 * **Nova NF-e: uso próprio ou revenda e inscrição estadual** que vieram da nota anterior de um cliente saem quando o documento muda, mesmo com o nome e o endereço digitados por você.
 * **Importar clientes e serviços.** Só vale a conferência do arquivo, da opção "substituir" e da pasta que estão na tela. Antes, a resposta que chegava atrasada podia liberar a importação do arquivo anterior.
