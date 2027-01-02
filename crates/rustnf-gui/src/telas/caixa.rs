@@ -721,7 +721,7 @@ impl TelaCaixa {
             let c = chave.clone();
             let novo = cx
                 .background_spawn(async move {
-                    let config = servicos.config_da_nota_nfce(agora, da_venda, &c);
+                    let config = servicos.config_da_nota_nfce(agora, da_venda, &c)?;
                     servicos.desfecho_da_nfce(&config, &c)
                 })
                 .await;
@@ -1382,14 +1382,21 @@ impl TelaCaixa {
         }
         let da_venda = &self.config_do_desfecho;
         let chave = self.desfecho.as_ref().and_then(|d| d.chave());
-        // a mesma empresa pode ter levado as notas para a pasta nova
-        let veio = !crate::servicos::outra_empresa(&self.config, da_venda)
-            && (!self.pendentes_lidos
-                || (self.pendentes.iter()).any(|p| Some(p.registro.chave.as_str()) == chave));
-        if chave.is_some() && crate::servicos::outra_pasta(&self.config, da_venda) && !veio {
-            self.erro = Some("A nota da última venda está na pasta de notas de antes: volte para aquela empresa ou pasta para retomar.".into());
-            cx.notify();
-            return;
+        if chave.is_some() && crate::servicos::outra_pasta(&self.config, da_venda) {
+            // a mesma empresa pode ter levado as notas para a pasta nova
+            let mesma = !crate::servicos::outra_empresa(&self.config, da_venda);
+            let veio = (self.pendentes.iter()).any(|p| Some(p.registro.chave.as_str()) == chave);
+            let falta_ler = mesma && !self.pendentes_lidos;
+            if falta_ler || !mesma || !veio {
+                self.erro = Some(if falta_ler {
+                    self.recarregar_pendentes(cx);
+                    "As notas por transmitir da pasta de agora ainda não foram lidas: tente de novo em um instante.".into()
+                } else {
+                    "A nota da última venda está na pasta de notas de antes: volte para aquela empresa ou pasta para retomar.".into()
+                });
+                cx.notify();
+                return;
+            }
         }
         let n = self.pendentes.len().max(1);
         self.dialogo.update(cx, |d, cx| {
@@ -1443,7 +1450,7 @@ impl TelaCaixa {
         cx.spawn(async move |this, cx| {
             let r = cx
                 .background_spawn(async move {
-                    let config = servicos.config_da_nota_nfce(agora, da_venda, &chave);
+                    let config = servicos.config_da_nota_nfce(agora, da_venda, &chave)?;
                     servicos
                         .danfce_da_pasta(&config, &chave)
                         .map(|g| (chave, g))
@@ -1481,7 +1488,7 @@ impl TelaCaixa {
         cx.spawn(async move |this, cx| {
             let r = cx
                 .background_spawn(async move {
-                    let config = servicos.config_da_nota_nfce(agora, da_venda, &chave);
+                    let config = servicos.config_da_nota_nfce(agora, da_venda, &chave)?;
                     servicos
                         .escpos_da_pasta(&config, &chave)
                         .map(|g| (chave, g))

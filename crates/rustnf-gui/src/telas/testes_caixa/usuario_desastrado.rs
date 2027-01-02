@@ -1190,7 +1190,7 @@ fn a_pasta_que_muda_de_lugar_leva_a_nota_da_ultima_venda(cx: &mut TestAppContext
     let mut opcao = c.config.clone();
     opcao.emitente.nome.push_str(" Filial");
     let usada = (c.servicos).config_da_nota_nfce(opcao.clone(), c.config.clone(), &chave);
-    assert_eq!(usada.emitente.nome, opcao.emitente.nome);
+    assert_eq!(usada.unwrap().emitente.nome, opcao.emitente.nome);
 
     let nova = c._pasta.caminho().join("notas-de-lugar-novo");
     std::fs::rename(c.config.notas.pasta.trim(), &nova).unwrap();
@@ -1215,4 +1215,35 @@ fn a_pasta_que_muda_de_lugar_leva_a_nota_da_ultima_venda(cx: &mut TestAppContext
     });
     assert_eq!(cx.update(|cx| c.caixa.read(cx).erro.clone()), None);
     assert!(!c.notas.exists(), "a pasta velha nao volta vazia");
+
+    // a lista da pasta nova nao se le agora: a tela diz isso, e a pasta velha continua sem voltar
+    let lista = nova.join("nfce").join("indice.json");
+    let boa = std::fs::read(&lista).unwrap();
+    std::fs::write(&lista, "{estragado").unwrap();
+    cx.update(|cx| c.caixa.update(cx, |k, cx| k.abrir_o_cupom(cx)));
+    let caixa = c.caixa.clone();
+    esperar_ate(cx, "o motivo", move |cx| {
+        cx.update(|cx| caixa.read(cx).erro.is_some())
+    });
+    let erro = cx.update(|cx| c.caixa.read(cx).erro.clone()).unwrap();
+    assert_eq!(erro, crate::servicos::ErroTela::LeituraDaPasta.texto());
+    assert!(!c.notas.exists());
+    std::fs::write(&lista, boa).unwrap();
+
+    // Retomar com a lista por ler, e com ela lida e sem a nota: nao abre sobre a pasta errada
+    for (lidos, espera) in [
+        (false, "ainda não foram lidas"),
+        (true, "pasta de notas de antes"),
+    ] {
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.caixa.update(cx, |k, cx| {
+                k.erro = None;
+                k.pendentes.clear();
+                k.pendentes_lidos = lidos;
+                k.retomar_do_desfecho(window, cx);
+                assert!((k.erro.as_ref()).is_some_and(|e| e.contains(espera)));
+            });
+        })
+        .unwrap();
+    }
 }

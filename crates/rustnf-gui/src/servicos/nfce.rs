@@ -320,15 +320,33 @@ impl Servicos {
 
     /// A configuracao com que se acha a nota `chave` da ultima venda: a de `agora`, na mesma pasta ou se a mesma empresa levou as notas
     /// para a pasta nova; senao a `da_venda`, porque a nota ficou na pasta dela.
-    #[must_use]
-    pub fn config_da_nota_nfce(&self, agora: Config, da_venda: Config, chave: &str) -> Config {
-        let veio = !super::outra_empresa(&agora, &da_venda)
-            && super::ha_arquivo(&agora, "nfce/indice.json")
-            && (self.notas_nfce(&agora)).is_ok_and(|n| n.registro(chave).is_ok());
-        if veio || !super::outra_pasta(&agora, &da_venda) {
+    ///
+    /// # Errors
+    ///
+    /// [`ErroTela::Pasta`] sem a lista de notas na pasta escolhida (abrir a criaria vazia, e a nota pareceria nao existir) e
+    /// [`ErroTela::LeituraDaPasta`] se a lista da pasta de agora nao se le.
+    pub fn config_da_nota_nfce(
+        &self,
+        agora: Config,
+        da_venda: Config,
+        chave: &str,
+    ) -> Result<Config, ErroTela> {
+        const LISTA: &str = "nfce/indice.json";
+        let escolhida = if !super::outra_pasta(&agora, &da_venda) {
             agora
+        } else if !super::outra_empresa(&agora, &da_venda) && super::ha_arquivo(&agora, LISTA) {
+            match self.notas_nfce(&agora)?.registro(chave) {
+                Ok(_) => agora,
+                Err(ErroNotas::NaoEncontrada) => da_venda,
+                Err(_) => return Err(ErroTela::LeituraDaPasta),
+            }
         } else {
             da_venda
+        };
+        if super::ha_arquivo(&escolhida, LISTA) {
+            Ok(escolhida)
+        } else {
+            Err(ErroTela::Pasta)
         }
     }
 
